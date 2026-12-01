@@ -46,41 +46,64 @@ is_content_scan_exempt() {
   return 1
 }
 
-has_forbidden_commercial_path_token() {
-  local lower_path
-  lower_path="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
-  case "${lower_path}" in
-    *obsidian*|*notion*|*velog*|*tistory*|*evernote*|*typora*)
-      return 0
+is_forbidden_agent_path() {
+  local file="$1"
+  local base="${file##*/}"
+  local matched=1
+  shopt -s nocasematch
+  case "${base}" in
+    AGENTS.md|CLAUDE.md|GEMINI.md|CURSOR.md|COPILOT.md|.coderabbit.yaml|.coderabbit.yml|.aider*)
+      matched=0
       ;;
   esac
-  return 1
+  if [[ "${matched}" -ne 0 ]]; then
+    case "/${file}/" in
+      */.agents/*|*/.gemini/*|*/.cursor/*|*/.claude/*|*/.aider/*|*/.windsurf/*|*/.codex/*|*/.ai/*)
+        matched=0
+        ;;
+    esac
+  fi
+  shopt -u nocasematch
+  return "${matched}"
+}
+
+has_forbidden_commercial_path_token() {
+  local matched=1
+  shopt -s nocasematch
+  case "$1" in
+    *obsidian*|*notion*|*velog*|*tistory*|*evernote*|*typora*)
+      matched=0
+      ;;
+  esac
+  shopt -u nocasematch
+  return "${matched}"
 }
 
 declare -a targets=()
 declare -a content_targets=()
 while IFS= read -r -d '' file; do
-  case "${file}" in
-    docs/*)
-      if ! is_allowed_markdown "${file}"; then
-        targets+=("${file}")
-      fi
-      ;;
-    AGENTS.md|CLAUDE.md|GEMINI.md|CURSOR.md|COPILOT.md|.agents|.agents/*|.gemini|.gemini/*|.cursor/*|.claude/*|.aider/*|.aider*|.windsurf/*|.codex/*|.ai/*|.coderabbit.yaml|.coderabbit.yml)
-      targets+=("${file}")
-      ;;
-    *.md)
-      if ! is_allowed_markdown "${file}"; then
-        targets+=("${file}")
-      fi
-      ;;
-  esac
+  path_forbidden=0
+  if is_forbidden_agent_path "${file}"; then
+    path_forbidden=1
+  else
+    case "${file}" in
+      docs/*|*.md)
+        if ! is_allowed_markdown "${file}"; then
+          path_forbidden=1
+        fi
+        ;;
+    esac
+  fi
 
   if ! is_content_scan_exempt "${file}"; then
-    if has_forbidden_commercial_path_token "${file}"; then
-      targets+=("${file}")
+    if [[ "${path_forbidden}" -eq 0 ]] && has_forbidden_commercial_path_token "${file}"; then
+      path_forbidden=1
     fi
     content_targets+=("${file}")
+  fi
+
+  if [[ "${path_forbidden}" -eq 1 ]]; then
+    targets+=("${file}")
   fi
 done < <(
   if [[ "${mode}" == "--staged" ]]; then
@@ -90,30 +113,101 @@ done < <(
   fi
 )
 
-content_pattern='(^|[^[:alnum:]_])(obsidian|notion\.so|medium\.com|evernote|typora|velog|tistory|coderabbit|codex[[:space:]]+cli|chatgpt|antigravity)([^[:alnum:]_]|$)|co[- ]authored[- ]by[[:space:]]*:.*(claude|anthropic|openai|codex|gemini|copilot|cursor|aider|chatgpt|windsurf)|(generated|assisted)[- ]+(with|by)[[:space:]:]+.*(claude|anthropic|openai|codex|gemini|copilot|cursor|aider|chatgpt|windsurf)|https?://(chatgpt\.com|claude\.ai|gemini\.google\.com)/'
+# Run git grep under LC_ALL=C so Hangul particles (e.g. Obsidian에서) act as ASCII non-word boundaries.
+# Split fixed-string word matches (-w -F) from regex rules (-E) to keep full-repo scans fast (~0.15s).
+declare -a fixed_word_patterns=(
+  -e "obsidian"
+  -e "notion.so"
+  -e "medium.com"
+  -e "evernote"
+  -e "typora"
+  -e "velog"
+  -e "tistory"
+  -e "coderabbit"
+  -e "chatgpt"
+  -e "antigravity"
+)
+declare -a regex_patterns=(
+  -e '(^|[^A-Za-z0-9_])codex[[:space:]]+cli([^A-Za-z0-9_]|$)'
+  -e 'co[- ]authored[- ]by[[:space:]]*:.*(claude|anthropic|openai|codex|gemini|copilot|cursor|aider|chatgpt|windsurf)'
+  -e '(generated|assisted)[- ]+(with|by)[[:space:]:]+.*(claude|anthropic|openai|codex|gemini|copilot|cursor|aider|chatgpt|windsurf)'
+  -e 'https?://(chatgpt\.com|claude\.ai|gemini\.google\.com)(/|[^A-Za-z0-9_.-]|$)'
+)
 
 content_hits=""
 grep_status=1
-if [[ "${mode}" == "--staged" ]]; then
-  if [[ "${#content_targets[@]}" -gt 0 ]]; then
-    set +e
-    content_hits="$(git grep --cached -I -i -n -E -e "${content_pattern}" -- "${content_targets[@]}" 2>&1)"
-    grep_status=$?
-    set -e
+
+append_grep_result() {
+  local run_status="$1"
+  local run_hits="$2"
+  if [[ "${run_status}" -gt 1 ]]; then
+    content_hits="${run_hits}"
+    grep_status="${run_status}"
+    return 1
   fi
-else
-  declare -a grep_args=(-I -i -n -E -e "${content_pattern}")
-  if [[ -n "${GIT_INDEX_FILE:-}" ]]; then
-    grep_args=(--cached "${grep_args[@]}")
+  if [[ "${run_status}" -eq 0 ]]; then
+    grep_status=0
+    if [[ -n "${content_hits}" ]]; then
+      content_hits="${content_hits}"$'\n'"${run_hits}"
+    else
+      content_hits="${run_hits}"
+    fi
   fi
+  return 0
+}
+
+run_content_grep() {
+  local literal_mode="$1"
+  shift
+  local hits status
   set +e
-  content_hits="$(git grep "${grep_args[@]}" -- . \
-    ':!THIRD_PARTY_NOTICES.md' \
-    ':!CHANGELOG.md' \
-    ':!tools/guards/check-forbidden-tracked-files.sh' \
-    ':!tools/test/check-forbidden-tracked-files.test.sh' 2>&1)"
-  grep_status=$?
+  if [[ "${literal_mode}" == "literal" ]]; then
+    hits="$(LC_ALL=C git --literal-pathspecs grep --cached -I -i -n -w -F "${fixed_word_patterns[@]}" -- "$@" 2>&1)"
+  else
+    hits="$(LC_ALL=C git grep "$@" -I -i -n -w -F "${fixed_word_patterns[@]}" -- . \
+      ':!THIRD_PARTY_NOTICES.md' \
+      ':!CHANGELOG.md' \
+      ':!tools/guards/check-forbidden-tracked-files.sh' \
+      ':!tools/test/check-forbidden-tracked-files.test.sh' 2>&1)"
+  fi
+  status=$?
   set -e
+  if ! append_grep_result "${status}" "${hits}"; then
+    return 1
+  fi
+
+  set +e
+  if [[ "${literal_mode}" == "literal" ]]; then
+    hits="$(LC_ALL=C git --literal-pathspecs grep --cached -I -i -n -E "${regex_patterns[@]}" -- "$@" 2>&1)"
+  else
+    hits="$(LC_ALL=C git grep "$@" -I -i -n -E "${regex_patterns[@]}" -- . \
+      ':!THIRD_PARTY_NOTICES.md' \
+      ':!CHANGELOG.md' \
+      ':!tools/guards/check-forbidden-tracked-files.sh' \
+      ':!tools/test/check-forbidden-tracked-files.test.sh' 2>&1)"
+  fi
+  status=$?
+  set -e
+  append_grep_result "${status}" "${hits}"
+}
+
+if [[ "${mode}" == "--staged" ]]; then
+  total_targets="${#content_targets[@]}"
+  batch_size=200
+  offset=0
+  while [[ "${offset}" -lt "${total_targets}" ]]; do
+    declare -a batch=("${content_targets[@]:offset:batch_size}")
+    if ! run_content_grep literal "${batch[@]}"; then
+      break
+    fi
+    offset=$((offset + batch_size))
+  done
+else
+  if [[ -n "${GIT_INDEX_FILE:-}" ]]; then
+    run_content_grep repo --cached || true
+  else
+    run_content_grep repo || true
+  fi
 fi
 
 if [[ "${grep_status}" -gt 1 ]]; then

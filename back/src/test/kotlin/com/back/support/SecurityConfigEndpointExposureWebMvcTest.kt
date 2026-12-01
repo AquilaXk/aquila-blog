@@ -316,6 +316,19 @@ class SecurityConfigProdEndpointExposureWebMvcTest : SecurityConfigEndpointExpos
             status { isNotFound() }
         }
     }
+
+    @Test
+    @DisplayName("제거된 미구현 공개 글 하위 경로(meta, content)는 익명 접근을 허용하지 않는다")
+    fun `removed unimplemented public post subpaths require authentication`() {
+        listOf(
+            "/post/api/v1/posts/1/meta",
+            "/post/api/v1/posts/1/content",
+        ).forEach { path ->
+            mvc.get(path).andExpect {
+                status { isUnauthorized() }
+            }
+        }
+    }
 }
 
 @ActiveProfiles("test")

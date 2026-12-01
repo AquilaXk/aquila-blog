@@ -19,6 +19,8 @@ class PublicApiCaddyDriftTest {
         assertThat(exported)
             .describedAs("Kotlin SoT export vs tools/guards/public-api-read-caddy-paths.sot")
             .isEqualTo(snapshot)
+        assertThat(exported)
+            .doesNotContain("/post/api/v1/posts/*/meta", "/post/api/v1/posts/*/content")
         assertThat(caddyPaths)
             .describedAs("Caddyfile @publicReadFallback vs SoT snapshot")
             .isEqualTo(snapshot)

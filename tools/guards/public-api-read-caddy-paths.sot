@@ -3,8 +3,6 @@
 /post/api/v1/posts/*
 /post/api/v1/posts/*/adjacent
 /post/api/v1/posts/*/backlinks
-/post/api/v1/posts/*/content
-/post/api/v1/posts/*/meta
 /post/api/v1/posts/*/series
 /post/api/v1/posts/bootstrap
 /post/api/v1/posts/explore

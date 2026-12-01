@@ -178,4 +178,4 @@ Web 저장소 계약 반영:
 ## 참고
 
 - 운영 환경값은 GitHub Actions의 `HOME_SERVER_ENV`가 배포 시 `.env.prod`로 주입됩니다.
-- 실운영 트리아지는 [`../docs/session-handoff.md`](../docs/session-handoff.md)를 기준으로 진행합니다.
+- 실운영 트리아지와 장애 대응은 [`../docs/design/observability-operations.md`](../docs/design/observability-operations.md)와 [`../docs/ops/security-incident-runbook.md`](../docs/ops/security-incident-runbook.md)를 기준으로 진행합니다.

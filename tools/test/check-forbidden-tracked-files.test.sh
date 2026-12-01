@@ -6,8 +6,14 @@ cd "${repo_root}"
 
 guard="tools/guards/check-forbidden-tracked-files.sh"
 readme_blob="$(git rev-parse HEAD:README.md)"
+git_common_objects="$(cd "$(git rev-parse --git-common-dir)" && pwd)/objects"
+tmp_objects_dir="$(mktemp -d)"
 guard_output="$(mktemp)"
-trap 'rm -f "${guard_output}"' EXIT
+trap 'rm -rf "${guard_output}" "${tmp_objects_dir}"' EXIT
+
+create_temp_blob() {
+  printf '%s\n' "$1" | GIT_OBJECT_DIRECTORY="${tmp_objects_dir}" git hash-object -w --stdin
+}
 
 run_with_temp_index() {
   local command="$1"
@@ -19,7 +25,10 @@ run_with_temp_index() {
   GIT_INDEX_FILE="${tmp_index}" git rm -r --cached --ignore-unmatch infra >/dev/null
   GIT_INDEX_FILE="${tmp_index}" git rm -r --cached --ignore-unmatch .github/pull_request_template.md tools/templates >/dev/null
   set +e
-  GIT_INDEX_FILE="${tmp_index}" bash -c "${command}"
+  GIT_INDEX_FILE="${tmp_index}" \
+    GIT_OBJECT_DIRECTORY="${tmp_objects_dir}" \
+    GIT_ALTERNATE_OBJECT_DIRECTORIES="${git_common_objects}" \
+    bash -c "${command}"
   local status=$?
   set -e
   rm -f "${tmp_index}"
@@ -105,7 +114,9 @@ for forbidden_path in \
   ".agents/rules/domain.md" \
   ".agents/hooks.json" \
   ".gemini/GEMINI.md" \
-  ".gemini/settings.json"
+  ".gemini/settings.json" \
+  ".coderabbit.yaml" \
+  "docs/design/obsidian-notes.md"
 do
   if run_with_temp_index "git update-index --add --cacheinfo 100644 '${readme_blob}' '${forbidden_path}' && bash '${guard}' >'${guard_output}' 2>&1"; then
     echo "[test] expected tracked ${forbidden_path} to be rejected" >&2
@@ -116,5 +127,46 @@ do
     exit 1
   fi
 done
+
+commercial_app_blob="$(create_temp_blob "Styled after Obsidian Live Preview.")"
+commercial_url_blob="$(create_temp_blob "See https://www.notion.so/example for reference.")"
+ai_trailer_blob="$(create_temp_blob "Co-Authored-By: Claude <noreply@example.com>")"
+ai_tool_blob="$(create_temp_blob "Verified with CodeRabbit review.")"
+clean_doc_blob="$(create_temp_blob "CommonMark and GFM specification notes.")"
+
+for bad_blob in "${commercial_app_blob}" "${commercial_url_blob}" "${ai_trailer_blob}" "${ai_tool_blob}"; do
+  if run_with_temp_index "git update-index --add --cacheinfo 100644 '${bad_blob}' docs/design/hygiene-check.md && bash '${guard}' >'${guard_output}' 2>&1"; then
+    echo "[test] expected tracked hygiene violation blob ${bad_blob} to be rejected" >&2
+    exit 1
+  fi
+  if run_with_temp_index "git update-index --add --cacheinfo 100644 '${bad_blob}' docs/design/hygiene-check.md && bash '${guard}' --staged >'${guard_output}' 2>&1"; then
+    echo "[test] expected staged hygiene violation blob ${bad_blob} to be rejected" >&2
+    exit 1
+  fi
+done
+
+if ! run_with_temp_index "git update-index --add --cacheinfo 100644 '${clean_doc_blob}' docs/design/hygiene-check.md && bash '${guard}' >'${guard_output}' 2>&1"; then
+  echo "[test] expected clean tracked docs/design/hygiene-check.md to be allowed" >&2
+  cat "${guard_output}" >&2
+  exit 1
+fi
+
+if ! run_with_temp_index "git update-index --add --cacheinfo 100644 '${clean_doc_blob}' docs/design/hygiene-check.md && bash '${guard}' --staged >'${guard_output}' 2>&1"; then
+  echo "[test] expected clean staged docs/design/hygiene-check.md to be allowed" >&2
+  cat "${guard_output}" >&2
+  exit 1
+fi
+
+if ! run_with_temp_index "git update-index --add --cacheinfo 100644 '${commercial_app_blob}' THIRD_PARTY_NOTICES.md && bash '${guard}' >'${guard_output}' 2>&1"; then
+  echo "[test] expected THIRD_PARTY_NOTICES.md to stay exempt from content hygiene scan (tracked)" >&2
+  cat "${guard_output}" >&2
+  exit 1
+fi
+
+if ! run_with_temp_index "git update-index --add --cacheinfo 100644 '${commercial_app_blob}' THIRD_PARTY_NOTICES.md && bash '${guard}' --staged >'${guard_output}' 2>&1"; then
+  echo "[test] expected THIRD_PARTY_NOTICES.md to stay exempt from content hygiene scan (--staged)" >&2
+  cat "${guard_output}" >&2
+  exit 1
+fi
 
 echo "[test] forbidden tracked docs guard passed"

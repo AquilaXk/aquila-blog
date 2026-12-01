@@ -219,7 +219,7 @@ class HtmlContentSanitizerTest {
     }
 
     @Test
-    @DisplayName("Obsidian/GFM 시맨틱 태그와 비활성 체크박스는 유지하고 일반 input 태그는 제거한다")
+    @DisplayName("확장 마크다운/GFM 시맨틱 태그와 비활성 체크박스는 유지하고 일반 input 태그는 제거한다")
     fun preservesSemanticTagsAndDisabledTaskListCheckboxesWhileStrippingOtherInputs() {
         // given
         val rawHtml =

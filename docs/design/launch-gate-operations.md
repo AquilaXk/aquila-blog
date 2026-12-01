@@ -50,7 +50,7 @@ a temporary launch gate.
 | P0/P1 issue 상태 | GitHub issue list와 release PR 관련 issue 링크 | P0는 모두 closed, P1 launch-blocking은 closed. P1을 defer하려면 먼저 non-blocking으로 재분류하고 추적 issue와 사유를 기록 | P0 open, P1 launch-blocking open, non-blocking 재분류 없는 P1 defer |
 | CI | PR checks와 main merge 후 CI run | backend/frontend CI가 success | required check failure 또는 stale run |
 | Security | Security workflow, CodeQL result, dependency-check run/artifact | CodeQL success와 backend dependency-check 실제 run 또는 artifact evidence 확인. dependency-check skip은 pass가 아니며 block 또는 명시적 defer 필요 | CodeQL/dependency check failure, dependency-check skip 사유 미기록 |
-| Code review | CodeRabbit review 또는 Codex CLI fallback PR review | unresolved thread와 requested changes 없음 | review 미실행, unresolved actionable thread, requested changes |
+| Code review | 사전 코드 리뷰 결과 | unresolved thread와 requested changes 없음 | review 미실행, unresolved actionable thread, requested changes |
 | Deploy workflow | `Deploy to Home Server` workflow run | main merge 후 workflow가 success 또는 docs-only skip 사유 확인 | deploy 대상 변경인데 deploy/live verify 미실행 또는 failure |
 | Sitemap/metadata/404/structured data | frontend smoke, sitemap E2E, live URL 확인 결과 | sitemap, metadata, canonical, 404, JSON-LD 계약 통과 | public discovery 또는 canonical/404 계약 실패 |
 | Upload architecture | 관련 issue/PR 또는 design evidence | 현재 출시 범위에서 upload blocking 없음 | upload 경로가 launch path인데 검증 누락 |
@@ -68,7 +68,7 @@ a temporary launch gate.
 Merge 전 PR 본문 또는 review note에는 다음 항목을 남긴다.
 
 - 관련 issue: #958 및 launch blocker issue 목록
-- PR checks: CI, Security, CodeRabbit 또는 Codex CLI fallback review 결과
+- 변경 검증: CI, Security, 사전 코드 리뷰 결과
 - 배포 영향: docs-only, frontend, backend, deploy 중 하나로 분류
 - post-merge 확인: main CI run, deploy workflow run, live verification run 또는 skip 사유
 - QA evidence: release UI QA matrix 문서 또는 Actions artifact
@@ -128,7 +128,7 @@ Before merge:
 - [ ] CI, CodeQL, backend dependency-check run/artifact evidence를 확인했다. dependency-check skip이면 block 또는 명시적 defer note를 기록했다.
 - [ ] Confirm both PR fast-check evidence and the standalone full check, including
   Testcontainers and combined coverage; keep the main full check after merge.
-- [ ] CodeRabbit review 또는 Codex CLI fallback review가 PR review로 남아 있다.
+- [ ] 사전 코드 리뷰에서 미해결 결함이 없음을 확인했다.
 - [ ] unresolved review thread와 requested changes가 없다.
 - [ ] 배포 영향 범위를 `docs-only`, `frontend`, `backend`, `deploy` 중 하나로 기록했다.
 - [ ] 필요한 QA/backup-restore operations/monitoring evidence가 PR 본문 또는 연결 문서에 있다.

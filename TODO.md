@@ -1,9 +1,5 @@
 # TODO
 
-## P0 — 위생·정합성 즉시 수정
-- [ ] [P0] HtmlContentSanitizerTest의 타 상용 앱명 제거, back/README.md 깨진 docs/session-handoff.md 링크 정리, 금지 파일 가드 본문 위생 검사 확장
-- [ ] [P0] Caddyfile·public-api-read-caddy-paths.sot·PostSecurityConfigurer의 미구현 죽은 경로(/posts/*/meta, /posts/*/content) 제거
-
 ## P1 — 읽기 성능·캐시·트랜잭션·무결성 개선
 - [ ] [P1] PostPublicReadQueryService 캐시 히트 시 매 요청 DB 선조회(isPublicDetailReadable) 및 불필요 readOnly 트랜잭션 커넥션 점유 해소
 - [ ] [P1] getPostSeries Redis 캐시 계층 추가 및 발행·수정·삭제 시 시리즈 캐시 무효화 연동

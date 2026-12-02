@@ -9,4 +9,6 @@ enum class TaskQueueInsertResult {
 
 interface TaskQueueInsertPort {
     fun insertIfAbsent(task: Task): TaskQueueInsertResult
+
+    fun insertAllIfAbsent(tasks: List<Task>): List<TaskQueueInsertResult> = tasks.map(::insertIfAbsent)
 }

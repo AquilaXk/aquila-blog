@@ -588,6 +588,53 @@ class PostReadCacheInvalidatorTest {
         ).isEqualTo(1.0)
     }
 
+    @Test
+    @DisplayName("SERIES 캐시는 지정된 시리즈 키만 정밀 무효화하고 작성자 변경·미지정 공개 변경 시 전체 비운다")
+    fun evictsSeriesCacheByTargetNamesAndClearsOnAuthorChange() {
+        val alphaKey = PostPublicReadQueryService.buildSeriesCacheKey("Compiler Alpha")
+        val betaKey = PostPublicReadQueryService.buildSeriesCacheKey("Compiler Beta")
+        put(PostQueryCacheNames.SERIES, alphaKey)
+        put(PostQueryCacheNames.SERIES, betaKey)
+
+        invalidator.invalidate(
+            PostReadCacheInvalidationRequest(
+                postId = 77L,
+                seriesNames = listOf("Compiler Alpha"),
+                clearSeriesOnPublicWrite = false,
+                scope = PostReadCacheInvalidationScope.PublicPostCreated,
+                evictReason = "modify-series",
+            ),
+        )
+
+        assertThat(get(PostQueryCacheNames.SERIES, alphaKey)).isNull()
+        assertThat(get(PostQueryCacheNames.SERIES, betaKey)).isEqualTo("cached")
+
+        invalidator.invalidateAuthorRepresentation("author-profile")
+        assertThat(get(PostQueryCacheNames.SERIES, betaKey)).isNull()
+    }
+
+    @Test
+    @DisplayName("배치 detail 무효화는 대상 postIds 키만 제거하고 다른 상세 캐시를 유지한다")
+    fun evictsExplicitBatchDetailIdsWithoutClearingUnrelatedDetails() {
+        put(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, 10L)
+        put(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, 20L)
+        put(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, 30L)
+
+        invalidator.invalidate(
+            PostReadCacheInvalidationRequest(
+                postId = 10L,
+                postIds = listOf(10L, 20L),
+                clearSeriesOnPublicWrite = false,
+                scope = PostReadCacheInvalidationScope.DetailOnly,
+                evictReason = "bulk-action",
+            ),
+        )
+
+        assertThat(get(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, 10L)).isNull()
+        assertThat(get(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, 20L)).isNull()
+        assertThat(get(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, 30L)).isEqualTo("cached")
+    }
+
     private fun put(
         cacheName: String,
         key: Any,
@@ -620,5 +667,6 @@ class PostReadCacheInvalidatorTest {
             PostQueryCacheNames.DETAIL_PUBLIC_CONTENT,
             PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE,
             PostQueryCacheNames.ADJACENT_POSTS,
+            PostQueryCacheNames.SERIES,
         )
 }

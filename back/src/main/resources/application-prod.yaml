@@ -88,6 +88,7 @@ custom:
       post-detail-public-content-v2: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_CONTENT_TTL_SECONDS:45}
       post-detail-public-negative-v1: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_NEGATIVE_TTL_SECONDS:20}
       post-adjacent-posts-v1: ${CUSTOM__CACHE__POST_ADJACENT_POSTS_TTL_SECONDS:90}
+      post-series-v1: ${CUSTOM__CACHE__POST_SERIES_TTL_SECONDS:90}
   db:
     sequence-guard-on-startup: ${CUSTOM__DB__SEQUENCE_GUARD_ON_STARTUP:true}
   observability:

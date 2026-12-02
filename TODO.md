@@ -1,14 +1,5 @@
 # TODO
 
-## P1 — 읽기 성능·캐시·트랜잭션·무결성 개선
-- [ ] [P1] PostPublicReadQueryService 캐시 히트 시 매 요청 DB 선조회(isPublicDetailReadable) 및 불필요 readOnly 트랜잭션 커넥션 점유 해소
-- [ ] [P1] getPostSeries Redis 캐시 계층 추가 및 발행·수정·삭제 시 시리즈 캐시 무효화 연동
-- [ ] [P1] CloudFileService delete/bulkDelete의 afterCommit MinIO 삭제 실패 시 TaskFacade 재시도 큐 적재
-- [ ] [P1] PostApplicationService.bulkActionForAdmin N+1 삭제 스냅샷 조회 및 건별 afterCommit·태스크 등록 배치화
-- [ ] [P1] 컨트롤러 계층(ApiV1AdmPostController, ApiV1PostCommandController, ApiV1AdmCloudController) @Transactional을 애플리케이션 서비스 경계로 이동
-- [ ] [P1] Post 엔티티 publishedAt 컬럼 분리(Flyway expand→backfill→contract)로 예약 발행·초안 승격 시 정확한 공개 시각 노출
-- [ ] [P1] 비로그인 공개 글 상세(/post/api/v1/posts/{id})의 전면 private, no-store 정책 재검토 및 조건부 ETag·엣지 캐시 분리 설계
-
 ## P2 — 블로그 플랫폼 기능 고도화
 - [ ] [P2] 사람 친화적 Slug 컬럼·유니크 인덱스·이전 Slug 301/308 리다이렉트 이력 테이블 및 공개 API 도입
 - [ ] [P2] PGroonga 전문검색 개선: 다중 토큰 AND 우선 랭킹, pgroonga_score 정렬, pgroonga_snippet_html 하이라이트 스니펫 및 태그·시리즈 패싯 필터 지원

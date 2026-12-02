@@ -194,6 +194,7 @@ class PostRepositoryImpl(
                 post.id,
                 post.createdAt,
                 post.modifiedAt,
+                post.publishedAt,
             ).from(post)
             .where(
                 post.deletedAt.isNull,
@@ -204,10 +205,12 @@ class PostRepositoryImpl(
             .limit(safeLimit.toLong())
             .fetch()
             .map { tuple ->
+                val createdAt = tuple.get(post.createdAt)!!
                 PublicSitemapPostItemDto(
                     id = tuple.get(post.id)!!,
-                    createdAt = tuple.get(post.createdAt)!!,
+                    createdAt = createdAt,
                     modifiedAt = tuple.get(post.modifiedAt)!!,
+                    publishedAt = tuple.get(post.publishedAt) ?: createdAt,
                 )
             }
     }
@@ -1038,6 +1041,7 @@ class PostRepositoryImpl(
                 post.title,
                 post.seriesOrder,
                 post.createdAt,
+                post.publishedAt,
             ).from(post)
             .where(
                 post.deletedAt.isNull,
@@ -1048,11 +1052,13 @@ class PostRepositoryImpl(
             .limit(safeLimit.toLong())
             .fetch()
             .map { tuple ->
+                val createdAt = tuple.get(post.createdAt)!!
                 PublicSeriesPostItemDto(
                     id = tuple.get(post.id)!!,
                     title = tuple.get(post.title)!!,
                     seriesOrder = tuple.get(post.seriesOrder),
-                    createdAt = tuple.get(post.createdAt)!!,
+                    createdAt = createdAt,
+                    publishedAt = tuple.get(post.publishedAt) ?: createdAt,
                 )
             }
     }

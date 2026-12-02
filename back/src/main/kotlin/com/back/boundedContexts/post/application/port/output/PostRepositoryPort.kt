@@ -102,6 +102,8 @@ interface PostRepositoryPort {
 
     fun findDeletedSnapshotById(id: Long): AdmDeletedPostSnapshotDto?
 
+    fun findDeletedSnapshotsByIds(ids: Collection<Long>): Map<Long, AdmDeletedPostSnapshotDto> = emptyMap()
+
     fun softDeleteById(id: Long): Boolean
 
     fun restoreDeletedById(id: Long): Boolean

@@ -6,11 +6,9 @@ import com.back.global.rsData.RsData
 import com.back.global.web.application.Rq
 import com.back.standard.dto.page.PageDto
 import com.back.standard.dto.post.type1.PostSearchSortType1
-import com.back.standard.extensions.getOrThrow
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Positive
 import org.springframework.http.HttpStatus
-import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -33,7 +31,6 @@ class ApiV1PostCommandController(
 ) {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Transactional
     fun write(
         @Valid @RequestBody reqBody: PostWriteRequest,
         @RequestHeader(name = "Idempotency-Key", required = false) idempotencyKey: String?,
@@ -58,46 +55,42 @@ class ApiV1PostCommandController(
     }
 
     @PutMapping("/{id}")
-    @Transactional
     fun modify(
         @PathVariable @Positive id: Long,
         @Valid @RequestBody reqBody: PostModifyRequest,
     ): RsData<PostWriteResultDto> {
-        val post = postUseCase.findById(id).getOrThrow()
         val actor = rq.actor
-        postUseCase.modify(
-            actor,
-            post,
-            reqBody.title,
-            reqBody.content,
-            reqBody.published,
-            reqBody.listed,
-            reqBody.version,
-            reqBody.contentHtml,
-            reqBody.summary,
-            reqBody.summaryMode,
-            scheduledAt = reqBody.scheduledAt,
-            seriesName = reqBody.seriesName,
-            seriesOrder = reqBody.seriesOrder,
-            canonicalUrl = reqBody.canonicalUrl,
-            updatePublishingMetadata = true,
-        )
+        val post =
+            postUseCase.modifyById(
+                actor = actor,
+                id = id,
+                title = reqBody.title,
+                content = reqBody.content,
+                published = reqBody.published,
+                listed = reqBody.listed,
+                expectedVersion = reqBody.version,
+                contentHtml = reqBody.contentHtml,
+                summary = reqBody.summary,
+                summaryMode = reqBody.summaryMode,
+                scheduledAt = reqBody.scheduledAt,
+                seriesName = reqBody.seriesName,
+                seriesOrder = reqBody.seriesOrder,
+                canonicalUrl = reqBody.canonicalUrl,
+                updatePublishingMetadata = true,
+            )
         return RsData("200-1", "${post.id}번 글이 수정되었습니다.", postWebDtoAssembler.makePostWriteResultDto(post))
     }
 
     @DeleteMapping("/{id}")
-    @Transactional
     fun delete(
         @PathVariable @Positive id: Long,
     ): RsData<Void> {
-        val post = postUseCase.findByIdForUpdate(id).getOrThrow()
         val actor = rq.actor
-        postUseCase.delete(post, actor)
+        postUseCase.deleteById(id, actor)
         return RsData("200-1", "${id}번 글이 삭제되었습니다.")
     }
 
     @GetMapping("/mine")
-    @Transactional(readOnly = true)
     fun getMine(
         @RequestParam(defaultValue = "1") page: Int,
         @RequestParam(defaultValue = "30") pageSize: Int,

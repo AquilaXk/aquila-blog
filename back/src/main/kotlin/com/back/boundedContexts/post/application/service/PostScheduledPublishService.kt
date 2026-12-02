@@ -49,6 +49,9 @@ class PostScheduledPublishExecutor(
         post.published = true
         post.isTempDraft = false
         post.scheduledAt = null
+        if (post.publishedAt == null) {
+            post.publishedAt = now
+        }
         postRepository.flush()
 
         val afterTags = postTagIndexService.syncPostTags(post)
@@ -124,7 +127,7 @@ class PostScheduledPublishExecutor(
                 domainEventJson = objectMapper.writeValueAsString(domainEvent),
             ),
         )
-        invalidateCacheAfterCommit(post.id, afterTags, cacheInvalidationScope)
+        invalidateCacheAfterCommit(post.id, afterTags, post.seriesName, cacheInvalidationScope)
         logger.info("scheduled_post_published postId={} scheduledAt={}", post.id, scheduledAt)
         return true
     }
@@ -132,6 +135,7 @@ class PostScheduledPublishExecutor(
     private fun invalidateCacheAfterCommit(
         postId: Long,
         afterTags: List<String>,
+        seriesName: String?,
         scope: PostReadCacheInvalidationScope,
     ) {
         val invalidator = postReadCacheInvalidator ?: return
@@ -140,6 +144,8 @@ class PostScheduledPublishExecutor(
                 postId = postId,
                 beforeTags = emptyList(),
                 afterTags = afterTags,
+                seriesNames = listOfNotNull(seriesName),
+                clearSeriesOnPublicWrite = false,
                 scope = scope,
                 evictReason = "scheduled-publish",
             )

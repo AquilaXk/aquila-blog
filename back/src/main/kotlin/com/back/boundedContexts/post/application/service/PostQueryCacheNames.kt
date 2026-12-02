@@ -19,4 +19,5 @@ object PostQueryCacheNames {
     const val DETAIL_PUBLIC_CONTENT = "post-detail-public-content-v2"
     const val DETAIL_PUBLIC_NEGATIVE = "post-detail-public-negative-v1"
     const val ADJACENT_POSTS = "post-adjacent-posts-v1"
+    const val SERIES = "post-series-v1"
 }

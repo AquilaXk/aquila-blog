@@ -20,6 +20,9 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+import org.springframework.security.core.authority.SimpleGrantedAuthority
+import org.springframework.security.core.context.SecurityContextHolder
 import java.time.Instant
 
 @DisplayName("PostPublicReadResponseFactory 테스트")
@@ -353,23 +356,23 @@ class PostPublicReadResponseFactoryTest {
             "search|page=2|size=10|sort=CREATED_AT|kw=kotlin|tag=spring|total=22|pages=3|" +
                 "items=1:1767225600000:11:13:content=7:Title 1,null,9:Summary 1,9:EXTRACTED:" +
                 "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
-                "createdAt=1767225600000:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend|" +
+                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend|" +
                 "2:1767312000000:11:13:content=7:Title 2,null,9:Summary 2,9:EXTRACTED:" +
                 "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
-                "createdAt=1767225600000:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend",
+                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend",
         )
         assertThat(cursorSeed).isEqualTo(
             "feed-cursor|size=10|sort=CREATED_AT|cursor=cursor-1|tag=backend|hasNext=true|nextCursor=next-1|" +
                 "items=1:1767225600000:11:13:content=7:Title 1,null,9:Summary 1,9:EXTRACTED:" +
                 "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
-                "createdAt=1767225600000:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend",
+                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend",
         )
         assertThat(responseFactory.buildTagsEtagSeed(tags)).isEqualTo("Kotlin:3|Spring:2")
         assertThat(relatedSeed).isEqualTo(
             "related-author|authorId=3|excludePostId=0|limit=4|" +
                 "items=2:1767312000000:11:13:content=7:Title 2,null,9:Summary 2,9:EXTRACTED:" +
                 "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
-                "createdAt=1767225600000:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend",
+                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend",
         )
         assertThat(bootstrapFeedSeed).startsWith("bootstrap-feed-cursor|")
         assertThat(bootstrapExploreSeed).startsWith("bootstrap-explore-cursor|")
@@ -582,11 +585,15 @@ class PostPublicReadResponseFactoryTest {
             "search-high-entropy-no-store",
             "tags-max60-smax300-swr300",
             "bootstrap-max20-smax60-swr60",
-            "detail-no-store",
+            "detail-max15-smax60-swr60",
             "related-author-max15-smax45-swr45",
         )
         assertThat(PostPublicReadCachePolicies.SEARCH_NO_STORE.noStore).isTrue()
-        assertThat(PostPublicReadCachePolicies.DETAIL.noStore).isTrue()
+        assertThat(PostPublicReadCachePolicies.DETAIL.noStore).isFalse()
+        assertThat(PostPublicReadCachePolicies.DETAIL.varyOnCredentials).isTrue()
+        assertThat(PostPublicReadCachePolicies.DETAIL.maxAgeSeconds).isEqualTo(15)
+        assertThat(PostPublicReadCachePolicies.DETAIL.sharedMaxAgeSeconds).isEqualTo(60)
+        assertThat(PostPublicReadCachePolicies.DETAIL.staleWhileRevalidateSeconds).isEqualTo(60)
         assertThat(PostPublicReadCachePolicies.RELATED_AUTHOR.sharedMaxAgeSeconds).isEqualTo(45)
         assertThat(PostPublicReadCachePolicies.SITEMAP.name).isEqualTo("sitemap-max60-smax300-swr300")
         assertThat(PostPublicReadCachePolicies.SITEMAP.maxAgeSeconds).isEqualTo(60)
@@ -830,6 +837,119 @@ class PostPublicReadResponseFactoryTest {
         assertThat(unorderedSeriesTag).isNotEqualTo(emptySeriesTag)
         assertThat(orderedSeriesTag).isNotEqualTo(unorderedSeriesTag)
         assertThat(renamedTitleSeriesTag).isNotEqualTo(orderedSeriesTag)
+    }
+
+    @Test
+    @DisplayName("상세 DETAIL 정책은 익명 요청에 weak ETag와 Vary를 적용하고 인증·쿠키·응답 토큰 요청은 Fail-Closed private no-store로 강등한다")
+    fun detailPolicyEnforcesFailClosedIsolationForCredentialedRequests() {
+        val createdAt = Instant.parse("2026-04-01T00:00:00Z")
+        val publishedAt = Instant.parse("2026-04-02T00:00:00Z")
+        val detail =
+            com.back.boundedContexts.post.dto.PostWithContentDto(
+                id = 700L,
+                createdAt = createdAt,
+                modifiedAt = publishedAt,
+                authorId = 1L,
+                authorName = "Author",
+                authorUsername = "author",
+                authorProfileImageUrl = "https://cdn.example.com/p.webp",
+                authorProfileImageDirectUrl = "https://cdn.example.com/p.webp",
+                title = "Detail Title",
+                content = "Detail Content",
+                contentHtml = "<p>Detail Content</p>",
+                version = 1L,
+                published = true,
+                listed = true,
+                likesCount = 1,
+                hitCount = 2,
+                publishedAt = publishedAt,
+            )
+        val baseEtag = responseFactory.buildPostDetailWeakEtag(detail)
+        val shiftedPublishedAtEtag =
+            responseFactory.buildPostDetailWeakEtag(detail.copy(publishedAt = publishedAt.plusSeconds(60)))
+        assertThat(baseEtag).startsWith("W/\"")
+        assertThat(shiftedPublishedAtEtag).isNotEqualTo(baseEtag)
+
+        val anonResponse = MockHttpServletResponse()
+        val anonResult =
+            responseFactory.respondWithWeakEtag(
+                request = MockHttpServletRequest(),
+                response = anonResponse,
+                cachePolicy = PostPublicReadCachePolicies.DETAIL,
+                surrogateKeys = setOf("post:detail", "post:700"),
+                weakEtag = baseEtag,
+                startedAtNanos = System.nanoTime(),
+                body = detail,
+            )
+        assertThat(anonResult.statusCode).isEqualTo(HttpStatus.OK)
+        assertThat(anonResponse.getHeader(HttpHeaders.ETAG)).isEqualTo(baseEtag)
+        assertThat(anonResponse.getHeader(HttpHeaders.CACHE_CONTROL))
+            .isEqualTo("public, max-age=15, s-maxage=60, stale-while-revalidate=60, stale-if-error=120")
+        assertThat(anonResponse.getHeaders(HttpHeaders.VARY).joinToString(", "))
+            .contains("Authorization", "Cookie")
+
+        val credentialRequests =
+            listOf(
+                MockHttpServletRequest().apply { addHeader(HttpHeaders.AUTHORIZATION, "Bearer abc") },
+                MockHttpServletRequest().apply { setCookies(jakarta.servlet.http.Cookie("accessToken", "tok")) },
+                MockHttpServletRequest().apply { setCookies(jakarta.servlet.http.Cookie("refreshToken", "rtok")) },
+                MockHttpServletRequest().apply { setCookies(jakarta.servlet.http.Cookie("sessionKey", "skey")) },
+                MockHttpServletRequest().apply { setCookies(jakarta.servlet.http.Cookie("apiKey", "akey")) },
+            )
+        credentialRequests.forEach { request ->
+            request.addHeader(HttpHeaders.IF_NONE_MATCH, baseEtag)
+            val response = MockHttpServletResponse()
+            val result =
+                responseFactory.respondWithWeakEtag(
+                    request = request,
+                    response = response,
+                    cachePolicy = PostPublicReadCachePolicies.DETAIL,
+                    surrogateKeys = setOf("post:detail", "post:700"),
+                    weakEtag = baseEtag,
+                    startedAtNanos = System.nanoTime(),
+                    body = detail,
+                )
+            assertThat(result.statusCode).isEqualTo(HttpStatus.OK)
+            assertThat(response.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("private, no-store, max-age=0")
+            assertThat(response.getHeader(HttpHeaders.ETAG)).isNull()
+            assertThat(response.getHeader("Surrogate-Key")).isNull()
+            assertThat(response.getHeader("Cache-Tag")).isNull()
+            assertThat(response.getHeaders(HttpHeaders.VARY).joinToString(", "))
+                .contains("Authorization", "Cookie")
+        }
+
+        // Non-auth cookies alone must NOT leak auth cookies, while SecurityContext auth triggers fail-closed isolation
+        val authContext =
+            SecurityContextHolder.createEmptyContext().apply {
+                authentication =
+                    UsernamePasswordAuthenticationToken(
+                        "admin",
+                        "pw",
+                        listOf(SimpleGrantedAuthority("ROLE_ADMIN")),
+                    )
+            }
+        SecurityContextHolder.setContext(authContext)
+        try {
+            val authResponse = MockHttpServletResponse()
+            val authResult =
+                responseFactory.respondWithWeakEtag(
+                    request =
+                        MockHttpServletRequest()
+                            .apply { addHeader(HttpHeaders.IF_NONE_MATCH, "*") },
+                    response = authResponse,
+                    cachePolicy = PostPublicReadCachePolicies.DETAIL,
+                    surrogateKeys = setOf("post:detail", "post:700"),
+                    weakEtag = baseEtag,
+                    startedAtNanos = System.nanoTime(),
+                    body = detail,
+                )
+            assertThat(authResult.statusCode).isEqualTo(HttpStatus.OK)
+            assertThat(authResponse.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("private, no-store, max-age=0")
+            assertThat(authResponse.getHeader(HttpHeaders.ETAG)).isNull()
+            assertThat(authResponse.getHeader("Surrogate-Key")).isNull()
+        } finally {
+            SecurityContextHolder.clearContext()
+        }
     }
 
     private fun feedPost(

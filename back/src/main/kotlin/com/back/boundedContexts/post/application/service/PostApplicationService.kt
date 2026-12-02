@@ -213,6 +213,8 @@ class PostApplicationService(
                 evictReason = if (idempotencyKey == null) "write" else "write-idempotent",
                 recommendationAction = recommendationActionFor(isPublic),
                 preExtractedCurrentKeys = currentAttachmentKeys,
+                seriesNames = if (isPublic) listOfNotNull(post.seriesName) else emptyList(),
+                clearSeriesOnPublicWrite = false,
             ),
             PostWrittenEvent(
                 UUID.randomUUID(),
@@ -265,6 +267,46 @@ class PostApplicationService(
     override fun findLatest(): Post? = postRepository.findFirstByOrderByIdDesc()
 
     @Transactional
+    override fun modifyById(
+        actor: Member,
+        id: Long,
+        title: String,
+        content: String,
+        published: Boolean?,
+        listed: Boolean?,
+        expectedVersion: Long,
+        contentHtml: String?,
+        summary: String?,
+        summaryMode: PostSummaryMode?,
+        scheduledAt: Instant?,
+        seriesName: String?,
+        seriesOrder: Int?,
+        canonicalUrl: String?,
+        updatePublishingMetadata: Boolean,
+    ): Post {
+        val post = postRepository.findById(id).getOrNull().getOrThrow()
+        modify(
+            actor = actor,
+            post = post,
+            title = title,
+            content = content,
+            published = published,
+            listed = listed,
+            expectedVersion = expectedVersion,
+            contentHtml = contentHtml,
+            summary = summary,
+            summaryMode = summaryMode,
+            scheduledAt = scheduledAt,
+            seriesName = seriesName,
+            seriesOrder = seriesOrder,
+            canonicalUrl = canonicalUrl,
+            updatePublishingMetadata = updatePublishingMetadata,
+        )
+        postHydrationService.hydrateMembersPublishedProfileWorkspaces(listOf(post.author))
+        return post
+    }
+
+    @Transactional
     override fun modify(
         actor: Member,
         post: Post,
@@ -282,10 +324,11 @@ class PostApplicationService(
         canonicalUrl: String?,
         updatePublishingMetadata: Boolean,
     ) {
-        postHydrationService.hydratePostAttrs(post)
         val currentVersion = post.version ?: 0L
         val wasTempDraft = postTempDraftService.isTempDraft(post)
         verifyExpectedVersion(currentVersion, expectedVersion)
+        postHydrationService.hydratePostAttrs(post)
+        postHydrationService.hydrateMembersPublishedProfileWorkspaces(listOf(post.author))
 
         val effectivePublished = published ?: post.published
         val normalizedMetadata =
@@ -359,6 +402,9 @@ class PostApplicationService(
                 )
             } else if (post.published) {
                 post.scheduledAt = null
+            }
+            if (post.published && post.publishedAt == null) {
+                post.publishedAt = clock.instant()
             }
             resolveModifiedSummary(
                 title = title,
@@ -437,6 +483,13 @@ class PostApplicationService(
                 evictReason = "modify",
                 recommendationAction = recommendationActionFor(isPublic),
                 preExtractedCurrentKeys = currentAttachmentKeys,
+                seriesNames =
+                    if (affectsPublicRead) {
+                        listOfNotNull(previousSeriesName, post.seriesName).distinct()
+                    } else {
+                        emptyList()
+                    },
+                clearSeriesOnPublicWrite = false,
             ),
             PostModifiedEvent(
                 UUID.randomUUID(),
@@ -476,6 +529,7 @@ class PostApplicationService(
                 contentHtmlSanitizerPolicyVersion = contentHtmlTrust.contentHtmlSanitizerPolicyVersion,
                 contentHtmlTrustState = contentHtmlTrust.contentHtmlTrustState,
                 thumbnail = PostPreviewExtractor.extractThumbnail(content),
+                publishedAt = if (published && normalizedMetadata.scheduledAt == null) clock.instant() else null,
             ).also {
                 it.applyResolvedSummary(resolvedSummary)
                 it.updatePublishingMetadata(
@@ -588,10 +642,28 @@ class PostApplicationService(
         )
 
     @Transactional
+    override fun deleteById(
+        id: Long,
+        actor: Member,
+    ) {
+        val post = postRepository.findByIdForUpdate(id).getOrNull().getOrThrow()
+        delete(post, actor)
+    }
+
+    @Transactional
     override fun delete(
         post: Post,
         actor: Member,
     ) {
+        val sideEffect = performSoftDelete(post, actor)
+        enqueuePostWriteSideEffect(sideEffect.command, sideEffect.domainEvent)
+        logger.info("post_delete_completed postId={} actorId={}", post.id, actor.id)
+    }
+
+    private fun performSoftDelete(
+        post: Post,
+        actor: Member,
+    ): QueuedPostSideEffect {
         val deletedPostContent = post.content
         val wasTempDraft = postTempDraftService.isTempDraft(post)
         val beforeTags = postTagIndexService.extractNormalizedTags(deletedPostContent)
@@ -605,8 +677,11 @@ class PostApplicationService(
             postTempDraftService.clearTrackedTempDraftIfMatches(post.author, post.id)
         }
         postCounterService.decrementMemberPostsCount(Member(post.author.id))
+        postHydrationService.hydratePostAttrs(post)
+        postHydrationService.hydrateMembersPublishedProfileWorkspaces(listOf(post.author))
 
-        enqueuePostWriteSideEffect(
+        val wasPublic = isPubliclyListed(post)
+        val command =
             PostWriteSideEffectCommand(
                 postId = post.id,
                 previousContent = null,
@@ -622,17 +697,24 @@ class PostApplicationService(
                     ),
                 evictReason = "soft-delete",
                 recommendationAction = PostRecommendationSideEffect.EVICT,
-            ),
+                seriesNames = if (wasPublic) listOfNotNull(post.seriesName) else emptyList(),
+                clearSeriesOnPublicWrite = false,
+            )
+        val event =
             PostDeletedEvent(
                 UUID.randomUUID(),
                 PostDto(post),
                 MemberDto(actor),
                 beforeTags,
                 emptyList(),
-            ),
-        )
-        logger.info("post_delete_completed postId={} actorId={}", post.id, actor.id)
+            )
+        return QueuedPostSideEffect(command = command, domainEvent = event)
     }
+
+    private data class QueuedPostSideEffect(
+        val command: PostWriteSideEffectCommand,
+        val domainEvent: EventPayload,
+    )
 
     @Transactional
     override fun incrementHit(post: Post) {
@@ -800,6 +882,7 @@ class PostApplicationService(
         )
     }
 
+    @Transactional(readOnly = true)
     override fun findPagedByKwForAdmin(
         kw: String,
         sort: PostSearchSortType1,
@@ -820,6 +903,7 @@ class PostApplicationService(
             )
         }
 
+    @Transactional(readOnly = true)
     override fun findDeletedPagedByKwForAdmin(
         kw: String,
         page: Int,
@@ -850,57 +934,93 @@ class PostApplicationService(
     }
 
     internal fun restoreDeletedBySnapshotForAdmin(snapshot: AdmDeletedPostSnapshotDto): Post {
-        val id = snapshot.id
-        val restored = postRepository.restoreDeletedById(id)
-        if (!restored) {
-            throw AppException(ErrorCode.NOT_FOUND, "이미 복구되었거나 존재하지 않는 글입니다.")
+        val restored = restoreDeletedPostsBySnapshots(listOf(snapshot)).single()
+        enqueuePostWriteSideEffect(restored.sideEffect.command, restored.sideEffect.domainEvent)
+        return restored.post
+    }
+
+    private data class RestoredPostResult(
+        val post: Post,
+        val sideEffect: QueuedPostSideEffect,
+    )
+
+    private fun restoreDeletedPostsBySnapshots(
+        snapshots: List<AdmDeletedPostSnapshotDto>,
+        useBatchLookup: Boolean = false,
+    ): List<RestoredPostResult> {
+        if (snapshots.isEmpty()) return emptyList()
+        snapshots.forEach { snapshot ->
+            val id = snapshot.id
+            val restored = postRepository.restoreDeletedById(id)
+            if (!restored) {
+                throw AppException(ErrorCode.NOT_FOUND, "이미 복구되었거나 존재하지 않는 글입니다.")
+            }
+            val authorRef = Member(snapshot.authorId)
+            postCounterService.incrementMemberPostsCount(authorRef)
+            uploadedFileRetentionService.restoreDeletedPostAttachments(
+                postId = id,
+                content = snapshot.content,
+            )
         }
 
-        val authorRef = Member(snapshot.authorId)
-        postCounterService.incrementMemberPostsCount(authorRef)
-        uploadedFileRetentionService.restoreDeletedPostAttachments(
-            postId = id,
-            content = snapshot.content,
-        )
+        val restoredPostsById =
+            if (!useBatchLookup && snapshots.size == 1) {
+                val id = snapshots.single().id
+                val restoredPost =
+                    postRepository.findById(id).getOrNull()
+                        ?: throw AppException(ErrorCode.NOT_FOUND, "복구된 글을 확인할 수 없습니다.")
+                mapOf(id to restoredPost)
+            } else {
+                postRepository.findAllByIds(snapshots.map { it.id }).associateBy { it.id }
+            }
+        val restoredPosts =
+            snapshots.map { snapshot ->
+                restoredPostsById[snapshot.id]
+                    ?: throw AppException(ErrorCode.NOT_FOUND, "복구된 글을 확인할 수 없습니다.")
+            }
+        postHydrationService.hydratePostAttrs(restoredPosts)
+        postHydrationService.hydrateMembersPublishedProfileWorkspaces(restoredPosts.map { it.author })
 
-        val restoredPost =
-            postRepository.findById(id).getOrNull()
-                ?: throw AppException(ErrorCode.NOT_FOUND, "복구된 글을 확인할 수 없습니다.")
-        postHydrationService.hydrateMembersPublishedProfileWorkspaces(listOf(restoredPost.author))
-        val restoredTags = postTagIndexService.syncPostTags(restoredPost)
-        postRepository.syncImageReferences(
-            restoredPost.id,
-            UploadedFileUrlCodec.extractObjectKeysFromContent(restoredPost.content),
-        )
-        val isPublic = isPubliclyListed(restoredPost)
-        enqueuePostWriteSideEffect(
-            PostWriteSideEffectCommand(
-                postId = id,
-                previousContent = null,
-                currentContent = null,
-                deletedContent = null,
-                beforeTags = emptyList(),
-                afterTags = restoredTags,
-                cacheInvalidationScope =
-                    resolveLifecycleCacheInvalidationScope(
-                        published = restoredPost.published,
-                        listed = restoredPost.listed,
-                        publicScope = PostReadCacheInvalidationScope.PublicPostRestored,
-                    ),
-                evictReason = "restore",
-                recommendationAction = recommendationActionFor(isPublic),
-            ),
-            PostModifiedEvent(
-                UUID.randomUUID(),
-                PostDto(restoredPost),
-                MemberDto(restoredPost.author),
-                emptyList(),
-                restoredTags,
-                wasPublic = restoredPost.published,
-            ),
-        )
-
-        return restoredPost
+        return restoredPosts.map { restoredPost ->
+            val restoredTags = postTagIndexService.syncPostTags(restoredPost)
+            postRepository.syncImageReferences(
+                restoredPost.id,
+                UploadedFileUrlCodec.extractObjectKeysFromContent(restoredPost.content),
+            )
+            val isPublic = isPubliclyListed(restoredPost)
+            val sideEffect =
+                QueuedPostSideEffect(
+                    command =
+                        PostWriteSideEffectCommand(
+                            postId = restoredPost.id,
+                            previousContent = null,
+                            currentContent = null,
+                            deletedContent = null,
+                            beforeTags = emptyList(),
+                            afterTags = restoredTags,
+                            cacheInvalidationScope =
+                                resolveLifecycleCacheInvalidationScope(
+                                    published = restoredPost.published,
+                                    listed = restoredPost.listed,
+                                    publicScope = PostReadCacheInvalidationScope.PublicPostRestored,
+                                ),
+                            evictReason = "restore",
+                            recommendationAction = recommendationActionFor(isPublic),
+                            seriesNames = if (isPublic) listOfNotNull(restoredPost.seriesName) else emptyList(),
+                            clearSeriesOnPublicWrite = false,
+                        ),
+                    domainEvent =
+                        PostModifiedEvent(
+                            UUID.randomUUID(),
+                            PostDto(restoredPost),
+                            MemberDto(restoredPost.author),
+                            emptyList(),
+                            restoredTags,
+                            wasPublic = restoredPost.published,
+                        ),
+                )
+            RestoredPostResult(post = restoredPost, sideEffect = sideEffect)
+        }
     }
 
     @Transactional
@@ -912,6 +1032,11 @@ class PostApplicationService(
     }
 
     internal fun hardDeleteDeletedBySnapshotForAdmin(snapshot: AdmDeletedPostSnapshotDto) {
+        val sideEffect = performHardDeleteBySnapshot(snapshot)
+        enqueuePostWriteSideEffect(sideEffect.command, sideEffect.domainEvent)
+    }
+
+    private fun performHardDeleteBySnapshot(snapshot: AdmDeletedPostSnapshotDto): QueuedPostSideEffect {
         val id = snapshot.id
         val hardDeleted = postRepository.hardDeleteDeletedById(id)
         if (!hardDeleted) {
@@ -921,7 +1046,8 @@ class PostApplicationService(
         postRevisionRepository?.deleteByPostId(id)
 
         val beforeTags = postTagIndexService.extractNormalizedTags(snapshot.content)
-        enqueuePostWriteSideEffect(
+        val wasPublic = snapshot.published && snapshot.listed
+        val command =
             PostWriteSideEffectCommand(
                 postId = id,
                 previousContent = null,
@@ -937,17 +1063,21 @@ class PostApplicationService(
                     ),
                 evictReason = "hard-delete",
                 recommendationAction = PostRecommendationSideEffect.EVICT,
-            ),
+                seriesNames = emptyList(),
+                clearSeriesOnPublicWrite = wasPublic,
+            )
+        val event =
             PostDeletedEvent(
                 UUID.randomUUID(),
                 toDeletedSnapshotPostDto(snapshot, beforeTags),
                 toDeletedSnapshotActorDto(snapshot.authorId),
                 beforeTags,
                 emptyList(),
-            ),
-        )
+            )
+        return QueuedPostSideEffect(command = command, domainEvent = event)
     }
 
+    @Transactional(readOnly = true)
     override fun findPagedByAuthor(
         author: Member,
         kw: String,
@@ -1201,16 +1331,26 @@ class PostApplicationService(
             }
         }
 
+    @Transactional(readOnly = true)
     override fun isTempDraft(post: Post): Boolean = postTempDraftService.isTempDraft(post)
 
+    @Transactional(readOnly = true)
     override fun resolveTempDraftPostIds(posts: List<Post>): Set<Long> = postTempDraftService.resolveTempDraftPostIds(posts)
 
     @Transactional(readOnly = true)
-    override fun listTempDrafts(author: Member): List<Post> = postTempDraftService.listTempDrafts(author)
+    override fun listTempDrafts(author: Member): List<Post> =
+        postTempDraftService.listTempDrafts(author).also { drafts ->
+            if (drafts.isNotEmpty()) {
+                postHydrationService.hydratePostAttrs(drafts)
+                postHydrationService.hydrateMembersPublishedProfileWorkspaces(drafts.map { it.author })
+            }
+        }
 
     @Transactional
     override fun createNewTempDraft(author: Member): Post =
         postTempDraftService.createNewTempDraft(author).also { post ->
+            postHydrationService.hydratePostAttrs(post)
+            postHydrationService.hydrateMembersPublishedProfileWorkspaces(listOf(post.author))
             val invalidator = postReadCacheInvalidator ?: return@also
             val request =
                 PostReadCacheInvalidationRequest(
@@ -1261,8 +1401,15 @@ class PostApplicationService(
         action: com.back.boundedContexts.post.dto.AdmPostBulkActionType,
     ): com.back.boundedContexts.post.dto.AdmPostBulkActionResBody {
         val distinctIds = ids.distinct()
+        if (distinctIds.isEmpty()) {
+            return com.back.boundedContexts.post.dto.AdmPostBulkActionResBody(
+                processedCount = 0,
+                ids = emptyList(),
+            )
+        }
         val processedIds = mutableListOf<Long>()
         val pendingVisibilityChanges = mutableListOf<BulkVisibilityChange>()
+        val pendingSideEffects = mutableListOf<QueuedPostSideEffect>()
         val activePostsById =
             when (action) {
                 com.back.boundedContexts.post.dto.AdmPostBulkActionType.DELETE,
@@ -1274,35 +1421,53 @@ class PostApplicationService(
                 com.back.boundedContexts.post.dto.AdmPostBulkActionType.HARD_DELETE,
                 -> emptyMap()
             }
+        val deletedSnapshotsById =
+            when (action) {
+                com.back.boundedContexts.post.dto.AdmPostBulkActionType.RESTORE,
+                com.back.boundedContexts.post.dto.AdmPostBulkActionType.HARD_DELETE,
+                -> postRepository.findDeletedSnapshotsByIds(distinctIds)
+                com.back.boundedContexts.post.dto.AdmPostBulkActionType.DELETE,
+                com.back.boundedContexts.post.dto.AdmPostBulkActionType.PUBLISH_LISTED,
+                com.back.boundedContexts.post.dto.AdmPostBulkActionType.PUBLISH_UNLISTED,
+                com.back.boundedContexts.post.dto.AdmPostBulkActionType.UNPUBLISH_PRIVATE,
+                -> emptyMap()
+            }
 
         if (activePostsById.isNotEmpty()) {
-            postHydrationService.hydratePostAttrs(activePostsById.values.toList())
+            val activePosts = activePostsById.values.toList()
+            postHydrationService.hydratePostAttrs(activePosts)
+            postHydrationService.hydrateMembersPublishedProfileWorkspaces(activePosts.map { it.author })
         }
 
-        for (id in distinctIds) {
-            when (action) {
-                com.back.boundedContexts.post.dto.AdmPostBulkActionType.DELETE -> {
+        when (action) {
+            com.back.boundedContexts.post.dto.AdmPostBulkActionType.DELETE -> {
+                for (id in distinctIds) {
                     val post = activePostsById[id]
                     if (post != null && post.deletedAt == null) {
-                        delete(post, actor)
+                        pendingSideEffects.add(performSoftDelete(post, actor))
                         processedIds.add(id)
                     }
                 }
-                com.back.boundedContexts.post.dto.AdmPostBulkActionType.RESTORE -> {
-                    val snapshot = postRepository.findDeletedSnapshotById(id)
+            }
+            com.back.boundedContexts.post.dto.AdmPostBulkActionType.RESTORE -> {
+                val targetSnapshots = distinctIds.mapNotNull(deletedSnapshotsById::get)
+                val restoredResults = restoreDeletedPostsBySnapshots(targetSnapshots, useBatchLookup = true)
+                restoredResults.forEach { result ->
+                    pendingSideEffects.add(result.sideEffect)
+                    processedIds.add(result.post.id)
+                }
+            }
+            com.back.boundedContexts.post.dto.AdmPostBulkActionType.HARD_DELETE -> {
+                for (id in distinctIds) {
+                    val snapshot = deletedSnapshotsById[id]
                     if (snapshot != null) {
-                        restoreDeletedBySnapshotForAdmin(snapshot)
+                        pendingSideEffects.add(performHardDeleteBySnapshot(snapshot))
                         processedIds.add(id)
                     }
                 }
-                com.back.boundedContexts.post.dto.AdmPostBulkActionType.HARD_DELETE -> {
-                    val snapshot = postRepository.findDeletedSnapshotById(id)
-                    if (snapshot != null) {
-                        hardDeleteDeletedBySnapshotForAdmin(snapshot)
-                        processedIds.add(id)
-                    }
-                }
-                com.back.boundedContexts.post.dto.AdmPostBulkActionType.PUBLISH_LISTED -> {
+            }
+            com.back.boundedContexts.post.dto.AdmPostBulkActionType.PUBLISH_LISTED -> {
+                for (id in distinctIds) {
                     collectBulkVisibilityChange(
                         actor = actor,
                         post = activePostsById[id],
@@ -1312,7 +1477,9 @@ class PostApplicationService(
                         pendingChanges = pendingVisibilityChanges,
                     )
                 }
-                com.back.boundedContexts.post.dto.AdmPostBulkActionType.PUBLISH_UNLISTED -> {
+            }
+            com.back.boundedContexts.post.dto.AdmPostBulkActionType.PUBLISH_UNLISTED -> {
+                for (id in distinctIds) {
                     collectBulkVisibilityChange(
                         actor = actor,
                         post = activePostsById[id],
@@ -1322,7 +1489,9 @@ class PostApplicationService(
                         pendingChanges = pendingVisibilityChanges,
                     )
                 }
-                com.back.boundedContexts.post.dto.AdmPostBulkActionType.UNPUBLISH_PRIVATE -> {
+            }
+            com.back.boundedContexts.post.dto.AdmPostBulkActionType.UNPUBLISH_PRIVATE -> {
+                for (id in distinctIds) {
                     collectBulkVisibilityChange(
                         actor = actor,
                         post = activePostsById[id],
@@ -1335,7 +1504,8 @@ class PostApplicationService(
             }
         }
 
-        flushBulkVisibilityChanges(actor, pendingVisibilityChanges)
+        flushBulkVisibilityChanges(actor, pendingVisibilityChanges, pendingSideEffects)
+        flushBulkSideEffects(pendingSideEffects)
 
         return com.back.boundedContexts.post.dto.AdmPostBulkActionResBody(
             processedCount = processedIds.size,
@@ -1361,7 +1531,6 @@ class PostApplicationService(
     ) {
         if (post == null || post.deletedAt != null) return
         if (postTempDraftService.isTempDraft(post)) {
-            post.scheduledAt = null
             modify(
                 actor = actor,
                 post = post,
@@ -1373,6 +1542,11 @@ class PostApplicationService(
                 contentHtml = null,
                 summary = null,
                 summaryMode = null,
+                scheduledAt = null,
+                seriesName = post.seriesName,
+                seriesOrder = post.seriesOrder,
+                canonicalUrl = post.canonicalUrl,
+                updatePublishingMetadata = true,
             )
             processedIds.add(post.id)
             return
@@ -1392,6 +1566,9 @@ class PostApplicationService(
             published = targetPublished,
             listed = targetListed,
         )
+        if (!wasPublished && targetPublished && post.publishedAt == null) {
+            post.publishedAt = clock.instant()
+        }
         postRepository.save(post)
         val isPublic = isPubliclyListed(post)
         val tags =
@@ -1415,16 +1592,13 @@ class PostApplicationService(
     private fun flushBulkVisibilityChanges(
         actor: Member,
         changes: List<BulkVisibilityChange>,
+        pendingSideEffects: MutableList<QueuedPostSideEffect>,
     ) {
         if (changes.isEmpty()) return
         postRepository.flush()
         postHydrationService.hydrateMembersPublishedProfileWorkspaces(changes.map { it.post.author })
 
-        val mergedTargets = linkedSetOf<PostReadCacheInvalidationTarget>()
-        val mergedBeforeTags = linkedSetOf<String>()
-        val mergedAfterTags = linkedSetOf<String>()
-
-        changes.forEachIndexed { index, change ->
+        changes.forEach { change ->
             val affectsPublicRead = change.wasPublic || change.isPublic
             val scope =
                 if (affectsPublicRead) {
@@ -1436,9 +1610,6 @@ class PostApplicationService(
                 }
             val beforeTags = if (change.wasPublic && !change.isPublic) change.tags else emptyList()
             val afterTags = if (change.isPublic) change.tags else emptyList()
-            mergedTargets.addAll(scope.targets())
-            mergedBeforeTags.addAll(beforeTags)
-            mergedAfterTags.addAll(afterTags)
 
             val command =
                 PostWriteSideEffectCommand(
@@ -1451,6 +1622,8 @@ class PostApplicationService(
                     cacheInvalidationScope = scope,
                     evictReason = "bulk-visibility",
                     recommendationAction = recommendationActionFor(change.isPublic),
+                    seriesNames = if (affectsPublicRead) listOfNotNull(change.post.seriesName) else emptyList(),
+                    clearSeriesOnPublicWrite = false,
                 )
             val event =
                 PostModifiedEvent(
@@ -1461,28 +1634,59 @@ class PostApplicationService(
                     afterTags,
                     wasPublic = change.wasPublished,
                 )
-            taskFacade.addToQueue(command.toTaskPayload(event))
+            pendingSideEffects.add(QueuedPostSideEffect(command = command, domainEvent = event))
+        }
+    }
 
-            val isLast = index == changes.lastIndex
-            if (!isLast) {
-                if (scope.evicts(PostReadCacheInvalidationTarget.DETAIL)) {
-                    invalidateReadCacheAfterCommit(
-                        command.copy(
-                            beforeTags = emptyList(),
-                            afterTags = emptyList(),
-                            cacheInvalidationScope = PostReadCacheInvalidationScope.DetailOnly,
-                        ),
-                    )
+    private fun flushBulkSideEffects(sideEffects: List<QueuedPostSideEffect>) {
+        if (sideEffects.isEmpty()) return
+        taskFacade.addAllToQueue(sideEffects.map { it.command.toTaskPayload(it.domainEvent) })
+
+        val invalidator = postReadCacheInvalidator ?: return
+        val mergedTargets = linkedSetOf<PostReadCacheInvalidationTarget>()
+        val detailPostIds = linkedSetOf<Long>()
+        val mergedBeforeTags = linkedSetOf<String>()
+        val mergedAfterTags = linkedSetOf<String>()
+        val mergedSeriesNames = linkedSetOf<String>()
+        var clearSeriesOnPublicWrite = false
+        var evictReason: String? = null
+
+        sideEffects.forEach { entry ->
+            val command = entry.command
+            if (!command.cacheInvalidationScope.isEmpty()) {
+                if (evictReason == null) {
+                    evictReason = command.evictReason
                 }
-            } else {
-                invalidateReadCacheAfterCommit(
-                    command.copy(
-                        beforeTags = mergedBeforeTags.toList(),
-                        afterTags = mergedAfterTags.toList(),
-                        cacheInvalidationScope = PostReadCacheInvalidationScope.fromTargets(mergedTargets),
-                    ),
-                )
+                mergedTargets.addAll(command.cacheInvalidationScope.targets())
+                if (command.cacheInvalidationScope.evicts(PostReadCacheInvalidationTarget.DETAIL)) {
+                    detailPostIds.add(command.postId)
+                }
+                mergedBeforeTags.addAll(command.beforeTags)
+                mergedAfterTags.addAll(command.afterTags)
+                mergedSeriesNames.addAll(command.seriesNames)
+                if (command.clearSeriesOnPublicWrite) {
+                    clearSeriesOnPublicWrite = true
+                }
             }
+        }
+
+        val mergedScope = PostReadCacheInvalidationScope.fromTargets(mergedTargets)
+        if (mergedScope.isEmpty()) return
+
+        val request =
+            PostReadCacheInvalidationRequest(
+                postId = detailPostIds.firstOrNull(),
+                postIds = detailPostIds.toList(),
+                beforeTags = mergedBeforeTags.toList(),
+                afterTags = mergedAfterTags.toList(),
+                seriesNames = mergedSeriesNames.toList(),
+                clearSeriesOnPublicWrite = clearSeriesOnPublicWrite,
+                scope = mergedScope,
+                evictReason = evictReason ?: "bulk-action",
+            )
+        val anchorPostId = detailPostIds.firstOrNull() ?: sideEffects.first().command.postId
+        scheduleCacheInvalidationAfterCommit(anchorPostId) {
+            invalidator.invalidate(request)
         }
     }
 
@@ -1540,6 +1744,8 @@ class PostApplicationService(
                 postId = command.postId,
                 beforeTags = command.beforeTags,
                 afterTags = command.afterTags,
+                seriesNames = command.seriesNames,
+                clearSeriesOnPublicWrite = command.clearSeriesOnPublicWrite,
                 scope = command.cacheInvalidationScope,
                 evictReason = command.evictReason,
             )
@@ -1841,6 +2047,8 @@ class PostApplicationService(
                 evictReason = "restore-revision",
                 recommendationAction = recommendationActionFor(isPublic),
                 preExtractedCurrentKeys = afterState.attachmentKeys,
+                seriesNames = if (beforeState.wasPublic || isPublic) listOfNotNull(post.seriesName) else emptyList(),
+                clearSeriesOnPublicWrite = false,
             ),
             PostModifiedEvent(
                 UUID.randomUUID(),

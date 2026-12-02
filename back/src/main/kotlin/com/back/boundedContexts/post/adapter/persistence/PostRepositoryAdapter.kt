@@ -86,6 +86,9 @@ class PostRepositoryAdapter(
 
     override fun findDeletedSnapshotById(id: Long): AdmDeletedPostSnapshotDto? = postDeletedQueryRepository.findDeletedSnapshotById(id)
 
+    override fun findDeletedSnapshotsByIds(ids: Collection<Long>): Map<Long, AdmDeletedPostSnapshotDto> =
+        postDeletedQueryRepository.findDeletedSnapshotsByIds(ids)
+
     override fun softDeleteById(id: Long): Boolean = postDeletedQueryRepository.softDeleteById(id)
 
     override fun restoreDeletedById(id: Long): Boolean = postDeletedQueryRepository.restoreDeletedById(id)

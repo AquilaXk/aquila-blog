@@ -4,11 +4,13 @@ import com.back.boundedContexts.post.dto.AdjacentPostsDto
 import com.back.boundedContexts.post.dto.CursorFeedPageDto
 import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.PostDto
+import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogResBody
 import com.back.boundedContexts.post.dto.TagCountDto
+import com.back.global.security.config.AuthCookieNames
 import com.back.standard.dto.page.PageDto
 import com.back.standard.dto.post.type1.PostSearchSortType1
 import jakarta.servlet.http.HttpServletRequest
@@ -16,6 +18,8 @@ import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.security.authentication.AnonymousAuthenticationToken
+import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
 
 @Component
@@ -73,13 +77,38 @@ class PostPublicReadResponseFactory(
         startedAtNanos: Long,
         body: T,
     ): ResponseEntity<T> {
+        if (hasSensitiveResponseAuthHeaders(response)) {
+            cacheHeaderWriter.applyPrivateNoStoreHeaders(response, varyOnCredentials = true)
+            serverTimingWriter.appendOriginTiming(response, startedAtNanos, "private-no-store")
+            return ResponseEntity.ok(body)
+        }
+        if (cachePolicy.varyOnCredentials && hasCredentialedRequestContext(request)) {
+            return respondNoStore(
+                response = response,
+                cachePolicy =
+                    PublicReadCachePolicy(
+                        name = "${cachePolicy.name}-credentialed-no-store",
+                        maxAgeSeconds = 0,
+                        sharedMaxAgeSeconds = 0,
+                        staleWhileRevalidateSeconds = 0,
+                        noStore = true,
+                        varyOnCredentials = true,
+                    ),
+                surrogateKeys = emptySet(),
+                startedAtNanos = startedAtNanos,
+                originDescription = "detail-credentialed",
+                body = body,
+            )
+        }
         cacheHeaderWriter.applyPublicReadCacheHeaders(response, cachePolicy, surrogateKeys)
-        response.setHeader(HttpHeaders.ETAG, etag)
-        if (etagSupport.isNotModified(request, etag)) {
-            serverTimingWriter.appendMetric(response, "cache;desc=\"etag-304\"")
-            serverTimingWriter.appendOriginTiming(response, startedAtNanos, "etag-304")
-            response.status = HttpServletResponse.SC_NOT_MODIFIED
-            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).build<T>()
+        if (!hasSensitiveResponseAuthHeaders(response)) {
+            response.setHeader(HttpHeaders.ETAG, etag)
+            if (etagSupport.isNotModified(request, etag)) {
+                serverTimingWriter.appendMetric(response, "cache;desc=\"etag-304\"")
+                serverTimingWriter.appendOriginTiming(response, startedAtNanos, "etag-304")
+                response.status = HttpServletResponse.SC_NOT_MODIFIED
+                return ResponseEntity.status(HttpStatus.NOT_MODIFIED).build<T>()
+            }
         }
         serverTimingWriter.appendOriginTiming(response, startedAtNanos, "etag-200")
         return ResponseEntity.ok(body)
@@ -93,12 +122,32 @@ class PostPublicReadResponseFactory(
         originDescription: String,
         body: T,
     ): ResponseEntity<T> {
-        cacheHeaderWriter.applyPrivateNoStoreHeaders(response)
+        cacheHeaderWriter.applyPrivateNoStoreHeaders(response, cachePolicy.varyOnCredentials)
         response.setHeader("X-Cache-Policy", cachePolicy.name)
         cacheHeaderWriter.applySurrogateKeyHeaders(response, surrogateKeys)
         serverTimingWriter.appendMetric(response, "cache-policy;desc=\"${cachePolicy.name}\"")
         serverTimingWriter.appendOriginTiming(response, startedAtNanos, originDescription)
         return ResponseEntity.ok(body)
+    }
+
+    private fun hasSensitiveResponseAuthHeaders(response: HttpServletResponse): Boolean =
+        response.containsHeader(HttpHeaders.AUTHORIZATION) || response.containsHeader(HttpHeaders.SET_COOKIE)
+
+    private fun hasCredentialedRequestContext(request: HttpServletRequest): Boolean {
+        if (!request.getHeader(HttpHeaders.AUTHORIZATION).isNullOrBlank()) {
+            return true
+        }
+        val hasAuthCookie =
+            request.cookies?.any { cookie ->
+                cookie.name in AuthCookieNames.AUTHENTICATION_COOKIE_NAMES && cookie.value.isNotBlank()
+            } == true
+        if (hasAuthCookie) {
+            return true
+        }
+        val authentication = SecurityContextHolder.getContext().authentication
+        return authentication != null &&
+            authentication.isAuthenticated &&
+            authentication !is AnonymousAuthenticationToken
     }
 
     fun resolveSearchReadCachePolicy(keyword: String): PublicReadCachePolicy = searchCachePolicyResolver.resolve(keyword)
@@ -274,4 +323,6 @@ class PostPublicReadResponseFactory(
         id: Long,
         data: com.back.boundedContexts.post.dto.PublicPostSeriesResBody,
     ): String = etagSeedBuilder.buildSeriesWeakEtag(id, data)
+
+    fun buildPostDetailWeakEtag(detail: PostWithContentDto): String = etagSeedBuilder.buildPostDetailWeakEtag(detail)
 }

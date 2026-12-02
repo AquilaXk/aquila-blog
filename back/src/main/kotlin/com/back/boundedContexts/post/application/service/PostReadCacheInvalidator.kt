@@ -11,9 +11,12 @@ import org.springframework.stereotype.Component
 import java.nio.charset.StandardCharsets
 
 internal data class PostReadCacheInvalidationRequest(
-    val postId: Long?,
-    val beforeTags: Collection<String>,
-    val afterTags: Collection<String>,
+    val postId: Long? = null,
+    val postIds: Collection<Long> = emptyList(),
+    val beforeTags: Collection<String> = emptyList(),
+    val afterTags: Collection<String> = emptyList(),
+    val seriesNames: Collection<String> = emptyList(),
+    val clearSeriesOnPublicWrite: Boolean = true,
     val scope: PostReadCacheInvalidationScope,
     val evictReason: String,
 )
@@ -141,6 +144,7 @@ class PostReadCacheInvalidator(
             PostQueryCacheNames.ADJACENT_POSTS,
             PostQueryCacheNames.WIKILINK_CATALOG,
             PostQueryCacheNames.BACKLINKS,
+            PostQueryCacheNames.SERIES,
         ).forEach { cacheName ->
             cacheManager.getCache(cacheName)?.let { cache ->
                 try {
@@ -190,6 +194,7 @@ class PostReadCacheInvalidator(
         if (request.evicts(PostReadCacheInvalidationTarget.DETAIL)) {
             evictDetailCaches(request)
         }
+        evictSeriesCaches(request)
     }
 
     private fun PostReadCacheInvalidationRequest.evicts(target: PostReadCacheInvalidationTarget): Boolean = scope.evicts(target)
@@ -242,7 +247,11 @@ class PostReadCacheInvalidator(
     }
 
     private fun evictDetailCaches(request: PostReadCacheInvalidationRequest) {
-        val postId = request.postId
+        val explicitIds =
+            buildList {
+                request.postId?.let(::add)
+                request.postIds.forEach { id -> if (id != request.postId) add(id) }
+            }
         listOf(
             PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT,
             PostQueryCacheNames.DETAIL_PUBLIC_META,
@@ -252,14 +261,46 @@ class PostReadCacheInvalidator(
             PostQueryCacheNames.BACKLINKS,
         ).forEach { cacheName ->
             val cache = cacheManager.getCache(cacheName)
-            if (postId == null) {
+            if (explicitIds.isEmpty()) {
                 cache?.clear()
                 recordCacheEvict(cacheName, "clear", request.evictReason)
             } else {
-                cache?.evict(postId)
-                recordCacheEvict(cacheName, "key", request.evictReason)
+                explicitIds.forEach { targetId ->
+                    cache?.evict(targetId)
+                    recordCacheEvict(cacheName, "key", request.evictReason)
+                }
             }
         }
+    }
+
+    private fun evictSeriesCaches(request: PostReadCacheInvalidationRequest) {
+        val normalizedSeriesNames =
+            request.seriesNames
+                .asSequence()
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+                .distinct()
+                .toList()
+        val shouldClearSeries =
+            request.clearSeriesOnPublicWrite &&
+                (
+                    request.evicts(PostReadCacheInvalidationTarget.HOT_READ_PAGES) ||
+                        request.evicts(PostReadCacheInvalidationTarget.DETAIL)
+                )
+        if (normalizedSeriesNames.isEmpty() && !shouldClearSeries) {
+            return
+        }
+        val seriesCache = cacheManager.getCache(PostQueryCacheNames.SERIES)
+        if (normalizedSeriesNames.isNotEmpty()) {
+            normalizedSeriesNames.forEach { seriesName ->
+                val cacheKey = PostPublicReadQueryService.buildSeriesCacheKey(seriesName)
+                seriesCache?.evict(cacheKey)
+                recordCacheEvict(PostQueryCacheNames.SERIES, "key", request.evictReason)
+            }
+            return
+        }
+        seriesCache?.clear()
+        recordCacheEvict(PostQueryCacheNames.SERIES, "clear", request.evictReason)
     }
 
     private fun recordCacheEvict(

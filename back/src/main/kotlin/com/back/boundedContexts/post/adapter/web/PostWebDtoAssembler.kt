@@ -36,6 +36,7 @@ class PostWebDtoAssembler(
             summary = post.summaryText.orEmpty(),
             summarySource = post.summarySource,
             scheduledAt = post.scheduledAt,
+            publishedAt = post.publishedAt ?: if (post.published) post.createdAt else null,
             seriesName = post.seriesName,
             seriesOrder = post.seriesOrder,
             canonicalUrl = post.canonicalUrl,

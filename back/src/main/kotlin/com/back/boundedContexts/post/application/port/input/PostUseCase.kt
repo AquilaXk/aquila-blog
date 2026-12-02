@@ -73,10 +73,35 @@ interface PostUseCase {
         updatePublishingMetadata: Boolean = false,
     )
 
+    fun modifyById(
+        actor: Member,
+        id: Long,
+        title: String,
+        content: String,
+        published: Boolean? = null,
+        listed: Boolean? = null,
+        expectedVersion: Long,
+        contentHtml: String? = null,
+        summary: String? = null,
+        summaryMode: PostSummaryMode? = null,
+        scheduledAt: Instant? = null,
+        seriesName: String? = null,
+        seriesOrder: Int? = null,
+        canonicalUrl: String? = null,
+        updatePublishingMetadata: Boolean = false,
+    ): Post = error("modifyById not implemented")
+
     fun delete(
         post: Post,
         actor: Member,
     )
+
+    fun deleteById(
+        id: Long,
+        actor: Member,
+    ) {
+        error("deleteById not implemented")
+    }
 
     fun incrementHit(post: Post)
 

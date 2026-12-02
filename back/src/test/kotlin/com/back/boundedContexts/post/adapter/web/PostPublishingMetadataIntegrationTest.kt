@@ -580,4 +580,82 @@ class PostPublishingMetadataIntegrationTest : BaseControllerIntegrationTest() {
         assertThat(scheduledPublishUseCase.publishDueScheduledPosts(now = updatedDue.plusSeconds(10), batchSize = 50))
             .isEqualTo(0)
     }
+
+    @Test
+    @WithUserDetails("admin@test.com")
+    fun `초안 승격과 예약 발행은 작성 시각과 분리된 공개 시각(publishedAt)을 설정하고 이후 수정에도 보존한다`() {
+        val actor = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val draft =
+            postFacade.write(
+                author = actor,
+                title = "초안에서 발행 승격 글",
+                content = "초안 본문입니다.",
+                published = false,
+                listed = false,
+                summaryMode = PostSummaryMode.AUTO,
+            )
+        assertThat(draft.publishedAt).isNull()
+
+        val promoted =
+            postFacade.modifyById(
+                actor = actor,
+                id = draft.id,
+                title = "승격된 글 제목",
+                content = "승격된 글 본문입니다.",
+                published = true,
+                listed = true,
+                expectedVersion = draft.version ?: 0L,
+                updatePublishingMetadata = true,
+            )
+        val firstPublishedAt = promoted.publishedAt
+        assertThat(firstPublishedAt).isNotNull()
+        assertThat(firstPublishedAt).isAfterOrEqualTo(promoted.createdAt)
+
+        val editedAfterPublish =
+            postFacade.modifyById(
+                actor = actor,
+                id = draft.id,
+                title = "승격 후 재수정 제목",
+                content = "승격 후 본문을 보강했습니다.",
+                published = true,
+                listed = true,
+                expectedVersion = promoted.version ?: 0L,
+                updatePublishingMetadata = true,
+            )
+        assertThat(editedAfterPublish.publishedAt).isEqualTo(firstPublishedAt)
+
+        val scheduledDue = Instant.now().plusSeconds(1800)
+        val scheduledPost =
+            postFacade.write(
+                author = actor,
+                title = "예약 발행 publishedAt 검증 글",
+                content = "예약 발행 본문",
+                published = false,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                scheduledAt = scheduledDue,
+                seriesName = "Release Series",
+                seriesOrder = 1,
+            )
+        assertThat(scheduledPost.publishedAt).isNull()
+
+        mvc.get("/post/api/v1/posts/${promoted.id}").andExpect {
+            status { isOk() }
+            jsonPath("$.publishedAt") { exists() }
+        }
+
+        val publishNow = scheduledDue.plusSeconds(30)
+        val publishedCount = scheduledPublishUseCase.publishDueScheduledPosts(now = publishNow, batchSize = 50)
+        assertThat(publishedCount).isEqualTo(1)
+
+        val releasedScheduled = postFacade.findById(scheduledPost.id).getOrThrow()
+        assertThat(releasedScheduled.publishedAt).isNotNull()
+        assertThat(releasedScheduled.publishedAt).isAfterOrEqualTo(releasedScheduled.createdAt)
+
+        mvc.get("/post/api/v1/posts/${releasedScheduled.id}/series").andExpect {
+            status { isOk() }
+            jsonPath("$.seriesName") { value("Release Series") }
+            jsonPath("$.items[0].publishedAt") { exists() }
+        }
+    }
 }

@@ -39,6 +39,43 @@ class TaskAtomicInsertStoreTest {
     }
 
     @Test
+    fun `batch insertAllIfAbsent는 RETURNING uid 결과로 inserted와 duplicate 및 배치 내 중복 UID를 정확히 판별한다`() {
+        val insertedUid = UUID.randomUUID()
+        val duplicateUid = UUID.randomUUID()
+        val store =
+            TaskAtomicInsertStore(
+                object : JdbcTemplate() {
+                    override fun <T> query(
+                        sql: String,
+                        rowMapper: org.springframework.jdbc.core.RowMapper<T>,
+                        vararg args: Any?,
+                    ): List<T> {
+                        assertThat(sql).contains("ON CONFLICT (uid) DO NOTHING")
+                        assertThat(sql).contains("RETURNING uid")
+                        assertThat(args).hasSize(3 * 12)
+                        @Suppress("UNCHECKED_CAST")
+                        return listOf(insertedUid as T)
+                    }
+                },
+            )
+
+        val results =
+            store.insertAllIfAbsent(
+                listOf(
+                    task(uid = insertedUid),
+                    task(uid = duplicateUid),
+                    task(uid = insertedUid),
+                ),
+            )
+
+        assertThat(results).containsExactly(
+            TaskQueueInsertResult.INSERTED,
+            TaskQueueInsertResult.DUPLICATE,
+            TaskQueueInsertResult.DUPLICATE,
+        )
+    }
+
+    @Test
     fun `insertIfAbsent는 Transactional Outbox 원자성을 위해 REQUIRED를 유지하고 AFTER_COMMIT 리스너가 REQUIRES_NEW를 선언한다`() {
         val method = TaskAtomicInsertStore::class.java.getDeclaredMethod("insertIfAbsent", Task::class.java)
         val transactional = method.getAnnotation(Transactional::class.java)
@@ -69,9 +106,12 @@ class TaskAtomicInsertStoreTest {
         }
     }
 
-    private fun task(payloadExpiresAt: Instant? = null): Task =
+    private fun task(
+        payloadExpiresAt: Instant? = null,
+        uid: UUID = UUID.randomUUID(),
+    ): Task =
         Task(
-            uid = UUID.randomUUID(),
+            uid = uid,
             aggregateType = "test",
             aggregateId = 1,
             taskType = "test.atomic",

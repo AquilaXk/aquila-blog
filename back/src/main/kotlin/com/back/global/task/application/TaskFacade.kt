@@ -42,4 +42,40 @@ class TaskFacade(
             )?.increment()
         return result
     }
+
+    fun addAllToQueue(payloads: List<TaskPayload>): List<TaskQueueInsertResult> {
+        if (payloads.isEmpty()) return emptyList()
+        if (payloads.size == 1) return listOf(addToQueue(payloads.first()))
+
+        val entriesAndTasks =
+            payloads.map { payload ->
+                val entry =
+                    taskHandlerRegistry.getEntry(payload.javaClass)
+                        ?: error("No @TaskHandler registered for ${payload.javaClass.simpleName}")
+                val task =
+                    Task(
+                        payload.uid,
+                        payload.aggregateType,
+                        payload.aggregateId,
+                        entry.taskType,
+                        taskPayloadEnvelopeCodec.encode(payload, entry),
+                        entry.retryPolicy.maxRetries,
+                        (payload as? ExpiringTaskPayload)?.expiresAt,
+                    )
+                entry to task
+            }
+        val results = taskInsertPort.insertAllIfAbsent(entriesAndTasks.map { it.second })
+        results.forEachIndexed { index, result ->
+            val entry = entriesAndTasks[index].first
+            meterRegistry
+                ?.counter(
+                    "task.queue.enqueue.result",
+                    "taskType",
+                    entry.taskType,
+                    "status",
+                    result.name.lowercase(),
+                )?.increment()
+        }
+        return results
+    }
 }

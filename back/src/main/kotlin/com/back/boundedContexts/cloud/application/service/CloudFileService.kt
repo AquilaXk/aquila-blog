@@ -3,6 +3,7 @@ package com.back.boundedContexts.cloud.application.service
 import com.back.boundedContexts.cloud.adapter.web.ApiV1AdmCloudController.BulkDeleteCloudFilesResBody
 import com.back.boundedContexts.cloud.adapter.web.ApiV1AdmCloudController.CloudFileFacetsResBody
 import com.back.boundedContexts.cloud.application.port.output.CloudFileRepositoryPort
+import com.back.boundedContexts.cloud.dto.CloudFileObjectDeletePayload
 import com.back.boundedContexts.cloud.model.CloudFile
 import com.back.boundedContexts.cloud.model.CloudFileMediaKind
 import com.back.global.exception.application.AppException
@@ -10,6 +11,7 @@ import com.back.global.exception.application.ErrorCode
 import com.back.global.storage.application.ImageUploadAdmissionValidator
 import com.back.global.storage.application.port.output.CloudStoragePort
 import com.back.global.storage.config.CloudStorageProperties
+import com.back.global.task.application.TaskFacade
 import com.fasterxml.jackson.annotation.JsonIgnore
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -59,6 +61,7 @@ class CloudFileService(
     private val clock: Clock = Clock.systemUTC(),
     private val transactionManager: PlatformTransactionManager? = null,
     private val imageAdmissionValidator: ImageUploadAdmissionValidator = ImageUploadAdmissionValidator(),
+    private val taskFacade: TaskFacade? = null,
 ) {
     private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -232,10 +235,10 @@ class CloudFileService(
         fileId: Long,
     ) {
         val file = findActiveOwnedFile(fileId, ownerMemberId)
-        val objectKey = file.objectKey
+        val deleteTarget = CloudFileDeleteTarget(fileId = file.id, objectKey = file.objectKey)
         file.markDeleted(clock.instant())
         cloudFileRepository.save(file)
-        deleteObjectAfterCommit(objectKey)
+        deleteObjectAfterCommit(deleteTarget)
         logger.info("cloud_file_delete_completed fileId={} actorId={}", fileId, ownerMemberId)
     }
 
@@ -257,9 +260,9 @@ class CloudFileService(
         }
         val now = clock.instant()
         val deletedIds = activeFiles.map { it.id }
-        val objectKeys = activeFiles.map { it.objectKey }
+        val deleteTargets = activeFiles.map { CloudFileDeleteTarget(fileId = it.id, objectKey = it.objectKey) }
         cloudFileRepository.bulkSoftDelete(deletedIds, ownerMemberId, now)
-        deleteObjectsAfterCommit(objectKeys)
+        deleteObjectsAfterCommit(deleteTargets)
         logger.info("cloud_files_bulk_delete_completed count={} actorId={}", deletedIds.size, ownerMemberId)
         return BulkDeleteCloudFilesResBody(
             deletedIds = deletedIds,
@@ -267,25 +270,41 @@ class CloudFileService(
         )
     }
 
-    private fun deleteObjectsAfterCommit(objectKeys: List<String>) {
+    private fun deleteObjectsAfterCommit(targets: List<CloudFileDeleteTarget>) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            objectKeys.forEach { key -> runCatching { cloudStoragePort.delete(key) } }
+            val failedTargets =
+                targets.filter { target ->
+                    runCatching { cloudStoragePort.delete(target.objectKey) }
+                        .onFailure {
+                            logger.error(
+                                "Cloud file object bulk delete failed (fileId={}, objectKey={})",
+                                target.fileId,
+                                target.objectKey,
+                                it,
+                            )
+                        }.isFailure
+                }
+            enqueueDeleteRetryTasks(failedTargets)
             return
         }
 
         TransactionSynchronizationManager.registerSynchronization(
             object : TransactionSynchronization {
                 override fun afterCommit() {
-                    objectKeys.forEach { key ->
-                        runCatching { cloudStoragePort.delete(key) }
+                    val failedTargets = mutableListOf<CloudFileDeleteTarget>()
+                    targets.forEach { target ->
+                        runCatching { cloudStoragePort.delete(target.objectKey) }
                             .onFailure {
                                 logger.error(
-                                    "Cloud file object bulk delete failed after metadata commit (objectKey={})",
-                                    key,
+                                    "Cloud file object bulk delete failed after metadata commit (fileId={}, objectKey={})",
+                                    target.fileId,
+                                    target.objectKey,
                                     it,
                                 )
+                                failedTargets.add(target)
                             }
                     }
+                    enqueueDeleteRetryTasks(failedTargets)
                 }
             },
         )
@@ -311,27 +330,75 @@ class CloudFileService(
         return normalizeFilename("$normalized.$existingExtension", currentFilename)
     }
 
-    private fun deleteObjectAfterCommit(objectKey: String) {
+    private fun deleteObjectAfterCommit(target: CloudFileDeleteTarget) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            cloudStoragePort.delete(objectKey)
+            runCatching { cloudStoragePort.delete(target.objectKey) }
+                .onFailure {
+                    logger.error(
+                        "Cloud file object delete failed (fileId={}, objectKey={})",
+                        target.fileId,
+                        target.objectKey,
+                        it,
+                    )
+                    enqueueDeleteRetryTasks(listOf(target))
+                }
             return
         }
 
         TransactionSynchronizationManager.registerSynchronization(
             object : TransactionSynchronization {
                 override fun afterCommit() {
-                    runCatching { cloudStoragePort.delete(objectKey) }
+                    runCatching { cloudStoragePort.delete(target.objectKey) }
                         .onFailure {
                             logger.error(
-                                "Cloud file object delete failed after metadata commit (objectKey={})",
-                                objectKey,
+                                "Cloud file object delete failed after metadata commit (fileId={}, objectKey={})",
+                                target.fileId,
+                                target.objectKey,
                                 it,
                             )
+                            enqueueDeleteRetryTasks(listOf(target))
                         }
                 }
             },
         )
     }
+
+    private fun enqueueDeleteRetryTasks(targets: List<CloudFileDeleteTarget>) {
+        if (targets.isEmpty()) return
+        val facade = taskFacade ?: return
+        val payloads =
+            targets.map { target ->
+                CloudFileObjectDeletePayload.create(
+                    fileId = target.fileId,
+                    objectKey = target.objectKey,
+                )
+            }
+        runCatching {
+            val manager = transactionManager
+            if (manager == null) {
+                facade.addAllToQueue(payloads)
+            } else {
+                TransactionTemplate(manager)
+                    .apply {
+                        propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+                    }.executeWithoutResult {
+                        facade.addAllToQueue(payloads)
+                    }
+            }
+        }.onFailure {
+            logger.error(
+                "Cloud file object delete retry enqueue failed (count={}, fileIds={})",
+                targets.size,
+                targets.map { target -> target.fileId },
+                it,
+            )
+        }
+    }
+
+    private data class CloudFileDeleteTarget(
+        val fileId: Long,
+        val objectKey: String,
+    )
 
     private fun normalizeOptionalFolderPath(folderPath: String?): String? = normalizeFolderPath(folderPath).takeIf(String::isNotBlank)
 

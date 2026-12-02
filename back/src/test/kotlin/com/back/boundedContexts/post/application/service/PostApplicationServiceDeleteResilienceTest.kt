@@ -664,7 +664,7 @@ class PostApplicationServiceDeleteResilienceTest {
     }
 
     @Test
-    @DisplayName("bulkActionForAdmin RESTORE는 ID당 findDeletedSnapshotById를 1회만 호출한다")
+    @DisplayName("bulkActionForAdmin RESTORE는 findDeletedSnapshotsByIds 배치 조회와 findAllByIds 일괄 로드로 N+1을 제거한다")
     fun bulkRestoreQueriesDeletedSnapshotOncePerId() {
         val actor = member(1, "관리자")
         val snapshot =
@@ -688,22 +688,23 @@ class PostApplicationServiceDeleteResilienceTest {
                 createdAt = Instant.now()
                 modifiedAt = createdAt
             }
-        given(postRepository.findDeletedSnapshotById(31L)).willReturn(snapshot)
-        given(postRepository.findDeletedSnapshotById(99L)).willReturn(null)
+        given(postRepository.findDeletedSnapshotsByIds(listOf(31L, 99L))).willReturn(mapOf(31L to snapshot))
         given(postRepository.restoreDeletedById(31L)).willReturn(true)
-        given(postRepository.findById(31L)).willReturn(Optional.of(restoredPost))
+        given(postRepository.findAllByIds(listOf(31L))).willReturn(listOf(restoredPost))
 
         val result = service.bulkActionForAdmin(actor, listOf(31L, 31L, 99L), AdmPostBulkActionType.RESTORE)
 
         assertThat(result.processedCount).isEqualTo(1)
         assertThat(result.ids).containsExactly(31L)
-        then(postRepository).should(times(1)).findDeletedSnapshotById(31L)
-        then(postRepository).should(times(1)).findDeletedSnapshotById(99L)
+        then(postRepository).should(times(1)).findDeletedSnapshotsByIds(listOf(31L, 99L))
+        then(postRepository).should(never()).findDeletedSnapshotById(31L)
+        then(postRepository).should(never()).findDeletedSnapshotById(99L)
         then(postRepository).should(times(1)).restoreDeletedById(31L)
+        then(postRepository).should(times(1)).findAllByIds(listOf(31L))
     }
 
     @Test
-    @DisplayName("bulkActionForAdmin HARD_DELETE는 ID당 findDeletedSnapshotById를 1회만 호출한다")
+    @DisplayName("bulkActionForAdmin HARD_DELETE는 findDeletedSnapshotsByIds 배치 조회를 1회만 호출한다")
     fun bulkHardDeleteQueriesDeletedSnapshotOncePerId() {
         val actor = member(1, "관리자")
         val snapshot =
@@ -715,17 +716,101 @@ class PostApplicationServiceDeleteResilienceTest {
                 published = false,
                 listed = false,
             )
-        given(postRepository.findDeletedSnapshotById(33L)).willReturn(snapshot)
-        given(postRepository.findDeletedSnapshotById(98L)).willReturn(null)
+        given(postRepository.findDeletedSnapshotsByIds(listOf(33L, 98L))).willReturn(mapOf(33L to snapshot))
         given(postRepository.hardDeleteDeletedById(33L)).willReturn(true)
 
         val result = service.bulkActionForAdmin(actor, listOf(33L, 33L, 98L), AdmPostBulkActionType.HARD_DELETE)
 
         assertThat(result.processedCount).isEqualTo(1)
         assertThat(result.ids).containsExactly(33L)
-        then(postRepository).should(times(1)).findDeletedSnapshotById(33L)
-        then(postRepository).should(times(1)).findDeletedSnapshotById(98L)
+        then(postRepository).should(times(1)).findDeletedSnapshotsByIds(listOf(33L, 98L))
+        then(postRepository).should(never()).findDeletedSnapshotById(33L)
+        then(postRepository).should(never()).findDeletedSnapshotById(98L)
         then(postRepository).should(times(1)).hardDeleteDeletedById(33L)
+    }
+
+    @Test
+    @DisplayName("bulkActionForAdmin DELETE와 RESTORE는 건별 afterCommit·큐 적재를 단일 배치로 병합한다")
+    fun bulkActionsBatchAfterCommitAndTaskEnqueueIntoSingleCalls() {
+        val actor = member(1, "관리자")
+        val p1 =
+            Post(
+                id = 501L,
+                author = member(2L, "작성자1"),
+                title = "벌크 삭제 1",
+                content = "본문 1 #a",
+                published = true,
+                listed = true,
+                seriesName = "Series-A",
+            ).apply {
+                createdAt = Instant.now()
+                modifiedAt = createdAt
+            }
+        val p2 =
+            Post(
+                id = 502L,
+                author = member(3L, "작성자2"),
+                title = "벌크 삭제 2",
+                content = "본문 2 #b",
+                published = true,
+                listed = true,
+                seriesName = "Series-B",
+            ).apply {
+                createdAt = Instant.now()
+                modifiedAt = createdAt
+            }
+        given(postRepository.findAllByIds(listOf(501L, 502L))).willReturn(listOf(p1, p2))
+        given(postRepository.softDeleteById(501L)).willReturn(true)
+        given(postRepository.softDeleteById(502L)).willReturn(true)
+        val snapshotCache = mock(org.springframework.cache.Cache::class.java)
+        val seriesCache = mock(org.springframework.cache.Cache::class.java)
+        given(cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT)).willReturn(snapshotCache)
+        given(cacheManager.getCache(PostQueryCacheNames.SERIES)).willReturn(seriesCache)
+
+        val serviceWithInvalidator =
+            PostApplicationService(
+                postRepository = postRepository,
+                postWriteRequestIdempotencyRepository = postWriteRequestIdempotencyRepository,
+                memberRepository = memberRepository,
+                secureTipPort = secureTipPort,
+                uploadedFileRetentionService = uploadedFileRetentionService,
+                postRecommendRankingService = postRecommendRankingService,
+                postKeywordSearchPipelineService = postKeywordSearchPipelineService,
+                taskFacade = taskFacade,
+                objectMapper = objectMapper,
+                postHydrationService = postHydrationService,
+                postCounterService = postCounterService,
+                postTagIndexService = postTagIndexService,
+                postTempDraftService = postTempDraftService,
+                postHitSideEffectQueue = postHitSideEffectQueue,
+                postReadCacheInvalidator = postReadCacheInvalidator,
+            )
+
+        org.springframework.transaction.support.TransactionSynchronizationManager
+            .initSynchronization()
+        try {
+            taskRepository.savedTasks.clear()
+            taskRepository.batchInsertCallCount = 0
+
+            val deleteResult = serviceWithInvalidator.bulkActionForAdmin(actor, listOf(501L, 502L), AdmPostBulkActionType.DELETE)
+
+            assertThat(deleteResult.processedCount).isEqualTo(2)
+            assertThat(taskRepository.batchInsertCallCount).isEqualTo(1)
+            assertThat(taskRepository.savedTasks).hasSize(2)
+            val syncs =
+                org.springframework.transaction.support.TransactionSynchronizationManager
+                    .getSynchronizations()
+            assertThat(syncs).hasSize(1)
+            syncs.single().afterCommit()
+
+            then(snapshotCache).should(times(1)).evict(501L)
+            then(snapshotCache).should(times(1)).evict(502L)
+            then(seriesCache).should(times(1)).evict(PostPublicReadQueryService.buildSeriesCacheKey("Series-A"))
+            then(seriesCache).should(times(1)).evict(PostPublicReadQueryService.buildSeriesCacheKey("Series-B"))
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager
+                .clearSynchronization()
+        }
     }
 
     @Test
@@ -1022,11 +1107,17 @@ class PostApplicationServiceDeleteResilienceTest {
         TaskQueueRepositoryPort,
         TaskQueueInsertPort {
         val savedTasks = mutableListOf<Task>()
+        var batchInsertCallCount = 0
 
         override fun insertIfAbsent(task: Task): TaskQueueInsertResult {
             if (savedTasks.any { it.uid == task.uid }) return TaskQueueInsertResult.DUPLICATE
             savedTasks += task
             return TaskQueueInsertResult.INSERTED
+        }
+
+        override fun insertAllIfAbsent(tasks: List<Task>): List<TaskQueueInsertResult> {
+            batchInsertCallCount++
+            return tasks.map(::insertIfAbsent)
         }
 
         override fun save(task: Task): Task {

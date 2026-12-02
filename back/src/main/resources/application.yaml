@@ -285,6 +285,7 @@ custom:
       post-detail-public-content-v2: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_CONTENT_TTL_SECONDS:15}
       post-detail-public-negative-v1: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_NEGATIVE_TTL_SECONDS:20}
       post-adjacent-posts-v1: ${CUSTOM__CACHE__POST_ADJACENT_POSTS_TTL_SECONDS:15}
+      post-series-v1: ${CUSTOM__CACHE__POST_SERIES_TTL_SECONDS:15}
   revalidate:
     url: "${CUSTOM__REVALIDATE__URL:}"
     token: "${CUSTOM__REVALIDATE__TOKEN:}"

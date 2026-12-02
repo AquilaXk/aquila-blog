@@ -3901,6 +3901,13 @@
             ],
             "format": "date-time"
           },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "seriesName": {
             "type": [
               "string",
@@ -5008,6 +5015,13 @@
             ],
             "format": "date-time"
           },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "seriesName": {
             "type": [
               "string",
@@ -5180,6 +5194,13 @@
             ]
           },
           "scheduledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "publishedAt": {
             "type": [
               "string",
               "null"
@@ -6451,6 +6472,13 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -6526,6 +6554,13 @@
           },
           "modifiedAt": {
             "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "authorId": {
@@ -6647,6 +6682,13 @@
           },
           "modifiedAt": {
             "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
         }

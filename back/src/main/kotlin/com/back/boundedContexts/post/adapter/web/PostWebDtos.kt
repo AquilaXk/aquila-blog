@@ -66,6 +66,7 @@ data class PostWriteResultDto(
     val summary: String,
     val summarySource: PostSummarySource,
     val scheduledAt: Instant?,
+    val publishedAt: Instant? = null,
     val seriesName: String?,
     val seriesOrder: Int?,
     val canonicalUrl: String?,

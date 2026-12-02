@@ -73,6 +73,8 @@ class PostWriteSideEffectHandler(
                     postId = postId,
                     beforeTags = beforeTags,
                     afterTags = afterTags,
+                    clearSeriesOnPublicWrite =
+                        cacheInvalidationScope.evicts(PostReadCacheInvalidationTarget.HOT_READ_PAGES),
                     scope = cacheInvalidationScope,
                     evictReason = evictReason,
                 ),

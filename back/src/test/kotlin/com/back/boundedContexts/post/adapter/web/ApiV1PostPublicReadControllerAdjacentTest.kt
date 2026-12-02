@@ -94,17 +94,54 @@ class ApiV1PostPublicReadControllerAdjacentTest {
     }
 
     @Test
-    @DisplayName("controller getItem은 모든 요청을 publicReadQueryUseCase에 위임하고 비공개 글 우회 경로를 타지 않는다")
+    @DisplayName("controller getItem은 모든 요청을 publicReadQueryUseCase에 위임하고 익명 ETag 및 인증 요청 no-store 격리를 적용한다")
     fun controllerGetItemRoutesAllRequestsThroughPublicReadQueryUseCase() {
-        val publicDto = mock(PostWithContentDto::class.java)
+        val createdAt = Instant.parse("2026-04-01T00:00:00Z")
+        val publicDto =
+            PostWithContentDto(
+                id = 55L,
+                createdAt = createdAt,
+                modifiedAt = createdAt,
+                authorId = 1L,
+                authorName = "작성자",
+                authorUsername = "작성자",
+                authorProfileImageUrl = "https://cdn.example.com/profile.webp",
+                authorProfileImageDirectUrl = "https://cdn.example.com/profile.webp",
+                title = "공개 상세 글",
+                content = "공개 본문",
+                contentHtml = "<p>공개 본문</p>",
+                version = 1L,
+                published = true,
+                listed = true,
+                likesCount = 2,
+                hitCount = 10,
+                publishedAt = createdAt,
+            )
         given(postPublicReadQueryUseCase.getPublicPostDetail(55L)).willReturn(publicDto)
 
-        val response = MockHttpServletResponse()
-        val entity = controller.getItem(MockHttpServletRequest(), response, 55L)
-        assertThat(entity.statusCode.value()).isEqualTo(200)
-        assertThat(entity.body).isSameAs(publicDto)
-        assertThat(response.getHeader("Cache-Control")).contains("private", "no-store")
-        verify(postPublicReadQueryUseCase).getPublicPostDetail(55L)
+        val anonymousResponse = MockHttpServletResponse()
+        val anonymousEntity = controller.getItem(MockHttpServletRequest(), anonymousResponse, 55L)
+        assertThat(anonymousEntity.statusCode.value()).isEqualTo(200)
+        assertThat(anonymousEntity.body).isSameAs(publicDto)
+        assertThat(anonymousResponse.getHeader("Cache-Control"))
+            .isEqualTo("public, max-age=15, s-maxage=60, stale-while-revalidate=60, stale-if-error=120")
+        assertThat(anonymousResponse.getHeader("ETag")).isNotNull().startsWith("W/\"")
+        assertThat(anonymousResponse.getHeaders("Vary").joinToString(", "))
+            .contains("Authorization", "Cookie")
+        assertThat(anonymousResponse.getHeader("Surrogate-Key"))
+            .contains(PostCacheTags.DETAIL, PostCacheTags.byPostId(55L))
+
+        val credentialedRequest =
+            MockHttpServletRequest().apply {
+                addHeader("Authorization", "Bearer test-token")
+            }
+        val credentialedResponse = MockHttpServletResponse()
+        val credentialedEntity = controller.getItem(credentialedRequest, credentialedResponse, 55L)
+        assertThat(credentialedEntity.statusCode.value()).isEqualTo(200)
+        assertThat(credentialedResponse.getHeader("Cache-Control")).contains("private", "no-store")
+        assertThat(credentialedResponse.getHeader("ETag")).isNull()
+        assertThat(credentialedResponse.getHeader("Surrogate-Key")).isNull()
+        verify(postPublicReadQueryUseCase, org.mockito.Mockito.times(2)).getPublicPostDetail(55L)
     }
 
     @Test

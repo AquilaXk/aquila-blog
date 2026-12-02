@@ -25,6 +25,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers
 import org.mockito.BDDMockito.given
 import org.mockito.BDDMockito.then
 import org.mockito.Mockito.doThrow
@@ -38,6 +39,8 @@ import org.springframework.cache.Cache
 import org.springframework.cache.CacheManager
 import org.springframework.cache.concurrent.ConcurrentMapCache
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.SimpleTransactionStatus
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.nio.charset.StandardCharsets
 import java.time.Clock
@@ -646,7 +649,7 @@ class PostPublicReadQueryServiceFeedDtoMappingTest {
     }
 
     @Test
-    @DisplayName("상세 negative cache는 DB 가독성 조회보다 먼저 확인하며 miss 시 기록하고 warm hit에는 evict를 호출하지 않는다")
+    @DisplayName("상세 negative cache는 DB 조회보다 먼저 확인하며 miss 시 기록하고 warm hit에는 DB 조회와 evict를 호출하지 않는다")
     fun checksDetailNegativeCacheBeforeDbAndSkipsUnconditionalEvictOnWarmHit() {
         val postUseCase = mock(PostUseCase::class.java)
         val negativeCache = spy(ConcurrentMapCache(PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE))
@@ -657,7 +660,7 @@ class PostPublicReadQueryServiceFeedDtoMappingTest {
                 given(getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT)).willReturn(snapshotCache)
             }
         val service = createService(postUseCase, SimpleMeterRegistry(), cacheManager = cacheManager)
-        given(postUseCase.isPublicDetailReadable(404L)).willReturn(false)
+        given(postUseCase.findPublicDetailById(404L)).willReturn(null)
 
         assertThatThrownBy { service.getPublicPostDetail(404L) }
             .isInstanceOf(AppException::class.java)
@@ -665,7 +668,8 @@ class PostPublicReadQueryServiceFeedDtoMappingTest {
 
         assertThatThrownBy { service.getPublicPostDetail(404L) }
             .isInstanceOf(AppException::class.java)
-        then(postUseCase).should(times(1)).isPublicDetailReadable(404L)
+        then(postUseCase).should(times(1)).findPublicDetailById(404L)
+        then(postUseCase).should(never()).isPublicDetailReadable(404L)
 
         val warmPost = postByAuthor(id = 77L).apply { content = "warm snapshot" }
         val warmSnapshot =
@@ -673,12 +677,12 @@ class PostPublicReadQueryServiceFeedDtoMappingTest {
                 PublicPostDetailMetaCacheDto.from(warmPost).merge(PublicPostDetailContentCacheDto.from(warmPost)),
             )
         snapshotCache.put(77L, warmSnapshot)
-        given(postUseCase.isPublicDetailReadable(77L)).willReturn(true)
 
         val detail = service.getPublicPostDetail(77L)
 
         assertThat(detail.id).isEqualTo(77L)
         assertThat(detail.content).isEqualTo("warm snapshot")
+        then(postUseCase).should(never()).isPublicDetailReadable(77L)
         then(postUseCase).should(never()).findPublicDetailById(77L)
         then(negativeCache).should(never()).evict(77L)
     }
@@ -985,6 +989,122 @@ class PostPublicReadQueryServiceFeedDtoMappingTest {
                 .counter("post.read.cache.write.failure", "cache", PostQueryCacheNames.TAGS, "operation", "put")
                 .count(),
         ).isEqualTo(1.0)
+    }
+
+    @Test
+    @DisplayName("getPostSeries는 Redis 캐시 히트 시 DB 선조회와 readOnly 트랜잭션을 열지 않고 같은 시리즈 글을 공유한다")
+    fun cachesPostSeriesInRedisAndSkipsDbAndTxOnHits() {
+        val postUseCase = mock(PostUseCase::class.java)
+        val transactionManager = mock(PlatformTransactionManager::class.java)
+        given(transactionManager.getTransaction(ArgumentMatchers.any()))
+            .willReturn(SimpleTransactionStatus())
+        val cacheManager =
+            ConcurrentMapCacheManager(
+                PostQueryCacheNames.DETAIL_PUBLIC_META,
+                PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE,
+                PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT,
+                PostQueryCacheNames.SERIES,
+            )
+        val service =
+            PostPublicReadQueryService(
+                postUseCase = postUseCase,
+                postReadBulkheadService =
+                    PostReadBulkheadService(
+                        enabled = false,
+                        acquireTimeoutMs = 0,
+                        feedMaxConcurrent = 1,
+                        exploreMaxConcurrent = 1,
+                        searchMaxConcurrent = 1,
+                        detailMaxConcurrent = 1,
+                        tagsMaxConcurrent = 1,
+                    ),
+                cacheManager = cacheManager,
+                meterRegistry = SimpleMeterRegistry(),
+                cursorSigningSecret = CURSOR_TEST_SECRET,
+                cursorSigningKeyVersion = "1",
+                cursorPreviousSigningSecret = "",
+                cursorPreviousSigningKeyVersion = "",
+                cursorPreviousExpiresAtEpochSeconds = "",
+                detailContentCacheMaxChars = 120000,
+                detailSnapshotCacheMaxChars = 180000,
+                clock = Clock.systemUTC(),
+                transactionManager = transactionManager,
+            )
+
+        val firstPost =
+            postByAuthor(id = 101L).apply {
+                seriesName = "Compiler Design"
+                seriesOrder = 1
+            }
+        val secondPost =
+            postByAuthor(id = 102L).apply {
+                seriesName = "Compiler Design"
+                seriesOrder = 2
+            }
+        val seriesItems =
+            listOf(
+                com.back.boundedContexts.post.dto.PublicSeriesPostItemDto(
+                    id = 101L,
+                    title = "1편",
+                    seriesOrder = 1,
+                    createdAt = firstPost.createdAt,
+                    publishedAt = firstPost.createdAt,
+                ),
+                com.back.boundedContexts.post.dto.PublicSeriesPostItemDto(
+                    id = 102L,
+                    title = "2편",
+                    seriesOrder = 2,
+                    createdAt = secondPost.createdAt,
+                    publishedAt = secondPost.createdAt,
+                ),
+            )
+        given(postUseCase.findPublicDetailById(101L)).willReturn(firstPost)
+        given(postUseCase.findPublicDetailById(102L)).willReturn(secondPost)
+        given(postUseCase.findPublishedSeriesPosts("Compiler Design")).willReturn(seriesItems)
+
+        val firstMiss = service.getPostSeries(101L)
+        assertThat(firstMiss.seriesName).isEqualTo("Compiler Design")
+        assertThat(firstMiss.items).containsExactlyElementsOf(seriesItems)
+        then(transactionManager).should(times(1)).getTransaction(org.mockito.ArgumentMatchers.any())
+        then(postUseCase).should(times(1)).findPublishedSeriesPosts("Compiler Design")
+        then(postUseCase).should(never()).isPublicDetailReadable(101L)
+
+        // Warm hit on 101L: zero DB queries AND zero new transactions opened
+        val warmHit = service.getPostSeries(101L)
+        assertThat(warmHit).isEqualTo(firstMiss)
+        then(transactionManager).should(times(1)).getTransaction(org.mockito.ArgumentMatchers.any())
+        then(postUseCase).should(times(1)).findPublicDetailById(101L)
+        then(postUseCase).should(times(1)).findPublishedSeriesPosts("Compiler Design")
+
+        // Second post in same series shares SERIES cache without hitting findPublishedSeriesPosts
+        val siblingResult = service.getPostSeries(102L)
+        assertThat(siblingResult.items).containsExactlyElementsOf(seriesItems)
+        then(postUseCase).should(times(1)).findPublishedSeriesPosts("Compiler Design")
+
+        // Pre-populated meta+content on getPublicPostDetail skips transaction completely
+        cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT)!!.put(
+            101L,
+            PublicPostDetailSnapshotCacheDto.from(
+                PublicPostDetailMetaCacheDto.from(firstPost).merge(PublicPostDetailContentCacheDto.from(firstPost)),
+            ),
+        )
+        val cachedDetail = service.getPublicPostDetail(101L)
+        assertThat(cachedDetail.id).isEqualTo(101L)
+        then(postUseCase).should(times(1)).findPublicDetailById(101L)
+        then(transactionManager).should(times(2)).getTransaction(org.mockito.ArgumentMatchers.any())
+
+        // Case-sensitive series key avoids collisions between "Go" and "go"
+        assertThat(PostPublicReadQueryService.buildSeriesCacheKey("Go"))
+            .isNotEqualTo(PostPublicReadQueryService.buildSeriesCacheKey("go"))
+
+        // PostPublicReadQueryService must not hold method/class @Transactional annotations
+        val transactionalAnnotations =
+            PostPublicReadQueryService::class.java
+                .declaredMethods
+                .count { method ->
+                    method.isAnnotationPresent(org.springframework.transaction.annotation.Transactional::class.java)
+                }
+        assertThat(transactionalAnnotations).isZero()
     }
 
     private fun createService(

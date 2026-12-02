@@ -3,6 +3,8 @@ package com.back.boundedContexts.cloud.application.service
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.back.boundedContexts.cloud.adapter.event.CloudFileObjectDeleteTaskHandler
+import com.back.boundedContexts.cloud.dto.CloudFileObjectDeletePayload
 import com.back.boundedContexts.cloud.model.CloudFile
 import com.back.boundedContexts.cloud.model.CloudFileMediaKind
 import com.back.boundedContexts.cloud.support.InMemoryCloudFileRepository
@@ -10,12 +12,21 @@ import com.back.boundedContexts.cloud.support.StubCloudStoragePort
 import com.back.global.exception.application.AppException
 import com.back.global.storage.application.port.output.CloudStoragePort
 import com.back.global.storage.config.CloudStorageProperties
+import com.back.global.task.application.TaskFacade
+import com.back.global.task.application.TaskHandlerEntry
+import com.back.global.task.application.TaskHandlerMethod
+import com.back.global.task.application.TaskHandlerRegistry
+import com.back.global.task.application.TaskPayloadEnvelopeCodec
+import com.back.global.task.application.TaskRetryPolicy
+import com.back.global.task.application.port.output.TaskQueueInsertPort
+import com.back.global.task.application.port.output.TaskQueueInsertResult
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.URLEncoder
@@ -26,6 +37,8 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import com.back.global.task.annotation.Task as TaskAnnotation
+import com.back.global.task.domain.Task as QueueTask
 
 @DisplayName("관리자 클라우드 파일 서비스 테스트")
 class CloudFileServiceTest {
@@ -1792,5 +1805,196 @@ class CloudFileServiceTest {
                 folderPath = folderPath,
                 checksumSha256 = null,
             )
+    }
+
+    @Test
+    @DisplayName("delete afterCommit에서 스토리지 삭제가 실패하면 CloudFileObjectDeletePayload 재시도 작업을 큐에 등록한다")
+    fun `delete afterCommit enqueues retry task when storage deletion fails`() {
+        val insertedTasks = mutableListOf<QueueTask>()
+        val insertPort =
+            object : TaskQueueInsertPort {
+                override fun insertIfAbsent(task: QueueTask): TaskQueueInsertResult {
+                    insertedTasks.add(task)
+                    return TaskQueueInsertResult.INSERTED
+                }
+            }
+        val handler = CloudFileObjectDeleteTaskHandler(storage)
+        val registry =
+            TaskHandlerRegistry().apply {
+                val method = handler::class.java.getDeclaredMethod("handle", CloudFileObjectDeletePayload::class.java)
+                val annotation = CloudFileObjectDeletePayload::class.java.getAnnotation(TaskAnnotation::class.java)
+                register(
+                    annotation.type,
+                    TaskHandlerEntry.withCurrentDecoder(
+                        taskType = annotation.type,
+                        payloadClass = CloudFileObjectDeletePayload::class.java,
+                        handlerMethod = TaskHandlerMethod(handler, method),
+                        retryPolicy =
+                            TaskRetryPolicy(
+                                label = annotation.label,
+                                maxRetries = annotation.maxRetries,
+                                baseDelaySeconds = annotation.baseDelaySeconds,
+                                backoffMultiplier = annotation.backoffMultiplier,
+                                maxDelaySeconds = annotation.maxDelaySeconds,
+                            ),
+                        sensitivity = annotation.sensitivity,
+                        schemaVersion = annotation.schemaVersion,
+                    ),
+                )
+            }
+        val fixedClock = Clock.fixed(Instant.parse("2026-06-12T00:00:00Z"), ZoneOffset.UTC)
+        val taskFacade =
+            TaskFacade(
+                taskInsertPort = insertPort,
+                taskHandlerRegistry = registry,
+                taskPayloadEnvelopeCodec = TaskPayloadEnvelopeCodec(jacksonObjectMapper(), fixedClock),
+            )
+        val serviceWithRetry =
+            CloudFileService(
+                cloudFileRepository = repository,
+                cloudStoragePort = storage,
+                clock = fixedClock,
+                taskFacade = taskFacade,
+            )
+        val saved =
+            repository.save(
+                cloudFile(
+                    ownerMemberId = 7L,
+                    objectKey = "cloud/7/docs/retry-single.pdf",
+                    originalFilename = "retry-single.pdf",
+                    mediaKind = CloudFileMediaKind.DOCUMENT,
+                    folderPath = "docs",
+                ),
+            )
+        storage.deleteFailure = IllegalStateException("minio temporary down")
+
+        TransactionSynchronizationManager.initSynchronization()
+        try {
+            serviceWithRetry.delete(ownerMemberId = 7L, fileId = saved.id)
+            TransactionSynchronizationManager.getSynchronizations().single().afterCommit()
+
+            assertThat(insertedTasks).hasSize(1)
+            assertThat(insertedTasks.single().taskType).isEqualTo(CloudFileObjectDeletePayload.TASK_TYPE)
+            assertThat(insertedTasks.single().aggregateId).isEqualTo(saved.id)
+            assertThat(insertedTasks.single().payload).contains(saved.objectKey)
+
+            storage.deleteFailure = null
+            storage.deletedObjectKeys.clear()
+            handler.handle(
+                CloudFileObjectDeletePayload.create(
+                    fileId = saved.id,
+                    objectKey = saved.objectKey,
+                ),
+            )
+            assertThat(storage.deletedObjectKeys).containsExactly(saved.objectKey)
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization()
+            storage.deleteFailure = null
+        }
+    }
+
+    @Test
+    @DisplayName("bulkDelete afterCommit에서 일부 키 삭제만 실패하면 실패한 키만 배치로 재시도 큐에 적재한다")
+    fun `bulkDelete afterCommit enqueues only failed object keys in batch`() {
+        val insertedBatches = mutableListOf<List<QueueTask>>()
+        val insertPort =
+            object : TaskQueueInsertPort {
+                override fun insertIfAbsent(task: QueueTask): TaskQueueInsertResult = TaskQueueInsertResult.INSERTED
+
+                override fun insertAllIfAbsent(tasks: List<QueueTask>): List<TaskQueueInsertResult> {
+                    insertedBatches.add(tasks)
+                    return tasks.map { TaskQueueInsertResult.INSERTED }
+                }
+            }
+        val handler = CloudFileObjectDeleteTaskHandler(storage)
+        val registry =
+            TaskHandlerRegistry().apply {
+                val method = handler::class.java.getDeclaredMethod("handle", CloudFileObjectDeletePayload::class.java)
+                val annotation = CloudFileObjectDeletePayload::class.java.getAnnotation(TaskAnnotation::class.java)
+                register(
+                    annotation.type,
+                    TaskHandlerEntry.withCurrentDecoder(
+                        taskType = annotation.type,
+                        payloadClass = CloudFileObjectDeletePayload::class.java,
+                        handlerMethod = TaskHandlerMethod(handler, method),
+                        retryPolicy =
+                            TaskRetryPolicy(
+                                label = annotation.label,
+                                maxRetries = annotation.maxRetries,
+                                baseDelaySeconds = annotation.baseDelaySeconds,
+                                backoffMultiplier = annotation.backoffMultiplier,
+                                maxDelaySeconds = annotation.maxDelaySeconds,
+                            ),
+                        sensitivity = annotation.sensitivity,
+                        schemaVersion = annotation.schemaVersion,
+                    ),
+                )
+            }
+        val fixedClock = Clock.fixed(Instant.parse("2026-06-12T00:00:00Z"), ZoneOffset.UTC)
+        val taskFacade =
+            TaskFacade(
+                taskInsertPort = insertPort,
+                taskHandlerRegistry = registry,
+                taskPayloadEnvelopeCodec = TaskPayloadEnvelopeCodec(jacksonObjectMapper(), fixedClock),
+            )
+        val first =
+            repository.save(
+                cloudFile(
+                    ownerMemberId = 7L,
+                    objectKey = "cloud/7/docs/ok.pdf",
+                    originalFilename = "ok.pdf",
+                    mediaKind = CloudFileMediaKind.DOCUMENT,
+                    folderPath = "docs",
+                ),
+            )
+        val second =
+            repository.save(
+                cloudFile(
+                    ownerMemberId = 7L,
+                    objectKey = "cloud/7/docs/fail-1.pdf",
+                    originalFilename = "fail-1.pdf",
+                    mediaKind = CloudFileMediaKind.DOCUMENT,
+                    folderPath = "docs",
+                ),
+            )
+        val third =
+            repository.save(
+                cloudFile(
+                    ownerMemberId = 7L,
+                    objectKey = "cloud/7/docs/fail-2.pdf",
+                    originalFilename = "fail-2.pdf",
+                    mediaKind = CloudFileMediaKind.DOCUMENT,
+                    folderPath = "docs",
+                ),
+            )
+        val selectiveStorage =
+            object : CloudStoragePort by storage {
+                override fun delete(objectKey: String) {
+                    if (objectKey.contains("fail-")) {
+                        throw IllegalStateException("failed on $objectKey")
+                    }
+                    storage.delete(objectKey)
+                }
+            }
+        val serviceWithRetry =
+            CloudFileService(
+                cloudFileRepository = repository,
+                cloudStoragePort = selectiveStorage,
+                clock = fixedClock,
+                taskFacade = taskFacade,
+            )
+
+        TransactionSynchronizationManager.initSynchronization()
+        try {
+            serviceWithRetry.bulkDelete(ownerMemberId = 7L, fileIds = listOf(first.id, second.id, third.id))
+            TransactionSynchronizationManager.getSynchronizations().single().afterCommit()
+
+            assertThat(storage.deletedObjectKeys).containsExactly(first.objectKey)
+            assertThat(insertedBatches).hasSize(1)
+            assertThat(insertedBatches.single().map { it.aggregateId })
+                .containsExactly(second.id, third.id)
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization()
+        }
     }
 }

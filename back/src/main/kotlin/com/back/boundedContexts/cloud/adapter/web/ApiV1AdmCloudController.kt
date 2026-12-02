@@ -35,7 +35,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.transaction.annotation.Transactional
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -120,7 +119,6 @@ class ApiV1AdmCloudController(
     )
 
     @GetMapping("/files/facets")
-    @Transactional(readOnly = true)
     fun facets(
         @AuthenticationPrincipal securityUser: SecurityUser,
     ): CloudFileFacetsResBody = cloudFileService.getFacets(securityUser.id)
@@ -139,7 +137,6 @@ class ApiV1AdmCloudController(
     }
 
     @GetMapping("/files")
-    @Transactional(readOnly = true)
     fun listFiles(
         @AuthenticationPrincipal securityUser: SecurityUser,
         @RequestParam(defaultValue = "")
@@ -308,7 +305,6 @@ class ApiV1AdmCloudController(
     }
 
     @GetMapping("/files/{id}")
-    @Transactional(readOnly = true)
     fun getFile(
         @AuthenticationPrincipal securityUser: SecurityUser,
         @PathVariable
@@ -565,7 +561,6 @@ class ApiV1AdmCloudController(
     }
 
     @GetMapping("/files/{id}/share-links")
-    @Transactional(readOnly = true)
     fun listShareLinks(
         @AuthenticationPrincipal securityUser: SecurityUser,
         @PathVariable
@@ -618,7 +613,6 @@ class ApiV1AdmCloudController(
     }
 
     @GetMapping("/files/{id}/external-playback-tokens")
-    @Transactional(readOnly = true)
     fun listExternalPlaybackTokens(
         @AuthenticationPrincipal securityUser: SecurityUser,
         @PathVariable

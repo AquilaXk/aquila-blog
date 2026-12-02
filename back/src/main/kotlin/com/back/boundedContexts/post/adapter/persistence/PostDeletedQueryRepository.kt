@@ -18,6 +18,9 @@ class PostDeletedQueryRepository(
 ) {
     private companion object {
         const val PUBLISHED_PROFILE_WORKSPACE_ATTR_NAME = "profileWorkspacePublished"
+
+        // 임의·조정 가능 값(실측 근거 없음): PostgreSQL IN 바인딩 한도를 여유 있게 피하기 위한 배치 크기다.
+        const val DELETED_SNAPSHOT_BATCH_SIZE = 500
     }
 
     /**
@@ -52,27 +55,41 @@ class PostDeletedQueryRepository(
                 )
             }.firstOrNull() ?: AdmPostFacetCounts(0, 0, 0, 0, 0, 0, 0, 0)
 
-    fun findDeletedSnapshotById(id: Long): AdmDeletedPostSnapshotDto? =
-        jdbcTemplate
-            .query(
-                """
-                select id, title, content, author_id, published, listed
-                from post
-                where id = ?
-                  and deleted_at is not null
-                """.trimIndent(),
-                { rs, _ ->
-                    AdmDeletedPostSnapshotDto(
-                        id = rs.getLong("id"),
-                        title = rs.getString("title"),
-                        content = rs.getString("content"),
-                        authorId = rs.getLong("author_id"),
-                        published = rs.getBoolean("published"),
-                        listed = rs.getBoolean("listed"),
-                    )
-                },
-                id,
-            ).firstOrNull()
+    fun findDeletedSnapshotById(id: Long): AdmDeletedPostSnapshotDto? = findDeletedSnapshotsByIds(listOf(id))[id]
+
+    fun findDeletedSnapshotsByIds(ids: Collection<Long>): Map<Long, AdmDeletedPostSnapshotDto> {
+        val distinctIds = ids.distinct()
+        if (distinctIds.isEmpty()) {
+            return emptyMap()
+        }
+        val result = LinkedHashMap<Long, AdmDeletedPostSnapshotDto>(distinctIds.size)
+        distinctIds.chunked(DELETED_SNAPSHOT_BATCH_SIZE).forEach { batch ->
+            val placeholders = batch.joinToString(",") { "?" }
+            jdbcTemplate
+                .query(
+                    """
+                    select id, title, content, author_id, published, listed
+                    from post
+                    where id in ($placeholders)
+                      and deleted_at is not null
+                    """.trimIndent(),
+                    { rs, _ ->
+                        AdmDeletedPostSnapshotDto(
+                            id = rs.getLong("id"),
+                            title = rs.getString("title"),
+                            content = rs.getString("content"),
+                            authorId = rs.getLong("author_id"),
+                            published = rs.getBoolean("published"),
+                            listed = rs.getBoolean("listed"),
+                        )
+                    },
+                    *batch.toTypedArray(),
+                ).forEach { snapshot ->
+                    result[snapshot.id] = snapshot
+                }
+        }
+        return result
+    }
 
     fun findDeletedPagedByKw(
         kw: String,

@@ -98,6 +98,8 @@ internal data class PostWriteSideEffectCommand(
     val recommendationAction: PostRecommendationSideEffect,
     val operationUid: UUID = UUID.randomUUID(),
     val preExtractedCurrentKeys: UploadedFileUrlCodec.PartitionedObjectKeys? = null,
+    val seriesNames: List<String> = emptyList(),
+    val clearSeriesOnPublicWrite: Boolean = true,
 )
 
 enum class PostRecommendationSideEffect {

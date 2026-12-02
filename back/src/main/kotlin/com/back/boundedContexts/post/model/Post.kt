@@ -166,6 +166,8 @@ class Post(
     override var hitCount: Int = 0,
     @field:Column(name = "scheduled_at")
     var scheduledAt: Instant? = null,
+    @field:Column(name = "published_at")
+    var publishedAt: Instant? = null,
     @field:Column(name = "series_name", length = 120)
     var seriesName: String? = null,
     @field:Column(name = "series_order")

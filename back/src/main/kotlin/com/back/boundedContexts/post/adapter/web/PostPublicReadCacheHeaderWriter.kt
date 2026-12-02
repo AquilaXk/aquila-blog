@@ -15,7 +15,7 @@ class PostPublicReadCacheHeaderWriter(
     ) {
         if (response.containsHeader(HttpHeaders.AUTHORIZATION) || response.containsHeader(HttpHeaders.SET_COOKIE)) {
             applyPrivateNoStoreHeaders(response)
-            response.setHeader(HttpHeaders.VARY, "${HttpHeaders.AUTHORIZATION}, ${HttpHeaders.COOKIE}")
+            appendVaryHeaders(response, HttpHeaders.AUTHORIZATION, HttpHeaders.COOKIE)
             return
         }
         val safeMaxAge = policy.maxAgeSeconds.coerceAtLeast(0)
@@ -26,6 +26,9 @@ class PostPublicReadCacheHeaderWriter(
             "Cache-Control",
             "public, max-age=$safeMaxAge, s-maxage=$safeSharedMaxAge, stale-while-revalidate=$safeSWR, stale-if-error=$staleIfError",
         )
+        if (policy.varyOnCredentials) {
+            appendVaryHeaders(response, HttpHeaders.AUTHORIZATION, HttpHeaders.COOKIE)
+        }
         response.setHeader("X-Cache-Policy", policy.name)
         applySurrogateKeyHeaders(response, surrogateKeys)
         serverTimingWriter.appendMetric(response, "cache-policy;desc=\"${policy.name}\"")
@@ -33,6 +36,38 @@ class PostPublicReadCacheHeaderWriter(
 
     fun applyPrivateNoStoreHeaders(response: HttpServletResponse) {
         response.setHeader("Cache-Control", "private, no-store, max-age=0")
+    }
+
+    fun applyPrivateNoStoreHeaders(
+        response: HttpServletResponse,
+        varyOnCredentials: Boolean,
+    ) {
+        applyPrivateNoStoreHeaders(response)
+        if (varyOnCredentials) {
+            appendVaryHeaders(response, HttpHeaders.AUTHORIZATION, HttpHeaders.COOKIE)
+        }
+    }
+
+    fun appendVaryHeaders(
+        response: HttpServletResponse,
+        vararg headerNames: String,
+    ) {
+        val existingTokens =
+            response
+                .getHeaders(HttpHeaders.VARY)
+                .asSequence()
+                .flatMap { it.split(',').asSequence() }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableList()
+        headerNames.forEach { headerName ->
+            if (existingTokens.none { it.equals(headerName, ignoreCase = true) }) {
+                existingTokens.add(headerName)
+            }
+        }
+        if (existingTokens.isNotEmpty()) {
+            response.setHeader(HttpHeaders.VARY, existingTokens.joinToString(", "))
+        }
     }
 
     fun applySurrogateKeyHeaders(

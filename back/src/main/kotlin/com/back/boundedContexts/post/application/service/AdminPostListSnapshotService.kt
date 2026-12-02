@@ -8,11 +8,13 @@ import com.back.standard.dto.page.PageDto
 import com.back.standard.dto.post.type1.PostSearchSortType1
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
 class AdminPostListSnapshotService(
     private val postUseCase: PostUseCase,
 ) : AdminPostListSnapshotUseCase {
+    @Transactional(readOnly = true)
     @Cacheable(
         cacheNames = [PostQueryCacheNames.ADMIN_POSTS_FIRST_PAGE],
         key = "'page=1:size=20:sort=' + #sort.name()",

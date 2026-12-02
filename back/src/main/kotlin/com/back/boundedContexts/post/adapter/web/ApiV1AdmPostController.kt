@@ -25,7 +25,6 @@ import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Positive
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -69,7 +68,6 @@ class ApiV1AdmPostController(
     )
 
     @GetMapping("/count")
-    @Transactional(readOnly = true)
     @Operation(summary = "전체 글 개수")
     fun count(): AdmPostCountResBody {
         val facet = postUseCase.getAdminPostFacetCounts()
@@ -85,7 +83,6 @@ class ApiV1AdmPostController(
     }
 
     @GetMapping("/bootstrap")
-    @Transactional(readOnly = true)
     @Operation(summary = "관리자 글 작업공간 bootstrap")
     fun bootstrap(
         @AuthenticationPrincipal securityUser: SecurityUser,
@@ -96,7 +93,6 @@ class ApiV1AdmPostController(
         )
 
     @GetMapping
-    @Transactional(readOnly = true)
     @Operation(summary = "관리자용 전체 글 목록 (숨김글 포함)")
     fun getItems(
         @RequestParam(defaultValue = "1") page: Int,
@@ -123,7 +119,6 @@ class ApiV1AdmPostController(
     }
 
     @GetMapping("/deleted")
-    @Transactional(readOnly = true)
     @Operation(summary = "관리자용 soft delete 글 목록")
     fun getDeletedItems(
         @RequestParam(defaultValue = "1") page: Int,
@@ -137,7 +132,6 @@ class ApiV1AdmPostController(
     }
 
     @PostMapping("/{id}/restore")
-    @Transactional
     @Operation(summary = "관리자용 soft delete 글 복구")
     fun restoreDeletedItem(
         @PathVariable @Positive id: Long,
@@ -153,7 +147,6 @@ class ApiV1AdmPostController(
     }
 
     @DeleteMapping("/{id}/hard")
-    @Transactional
     @Operation(summary = "관리자용 soft delete 글 영구삭제")
     fun hardDeleteDeletedItem(
         @PathVariable @Positive id: Long,
@@ -163,7 +156,6 @@ class ApiV1AdmPostController(
     }
 
     @GetMapping("/temp")
-    @Transactional(readOnly = true)
     @Operation(summary = "관리자용 임시초안 목록")
     fun listTempDrafts(
         @AuthenticationPrincipal securityUser: SecurityUser,
@@ -171,7 +163,6 @@ class ApiV1AdmPostController(
 
     @PostMapping("/temp")
     @ResponseStatus(HttpStatus.CREATED)
-    @Transactional
     @Operation(summary = "관리자용 새 임시초안 생성")
     fun createNewTempDraft(
         @AuthenticationPrincipal securityUser: SecurityUser,
@@ -187,7 +178,6 @@ class ApiV1AdmPostController(
     }
 
     @DeleteMapping("/temp/{id}")
-    @Transactional
     @Operation(summary = "관리자용 임시초안 삭제")
     fun deleteTempDraft(
         @AuthenticationPrincipal securityUser: SecurityUser,
@@ -198,14 +188,12 @@ class ApiV1AdmPostController(
     }
 
     @GetMapping("/series")
-    @Transactional(readOnly = true)
     @Operation(summary = "관리자용 연재 시리즈 목록")
     fun listSeries(
         @AuthenticationPrincipal securityUser: SecurityUser,
     ): List<String> = postUseCase.listSeriesNames(resolveAdminActor(securityUser))
 
     @GetMapping("/{id}")
-    @Transactional(readOnly = true)
     @Operation(summary = "관리자용 글 상세 (숨김글 포함)")
     fun getItem(
         @PathVariable id: Long,
@@ -222,14 +210,12 @@ class ApiV1AdmPostController(
      * 참조 구현: TryGhost/Ghost (MIT) & payloadcms/payload (MIT) — 게시글 리비전 히스토리 목록 조회 및 복원 API
      */
     @GetMapping("/{id}/revisions")
-    @Transactional(readOnly = true)
     @Operation(summary = "관리자용 글 리비전 히스토리 목록")
     fun getRevisions(
         @PathVariable @Positive id: Long,
     ): List<PostRevisionSummaryDto> = postUseCase.getPostRevisionsForAdmin(id)
 
     @GetMapping("/{id}/revisions/{revisionId}")
-    @Transactional(readOnly = true)
     @Operation(summary = "관리자용 글 리비전 단건 스냅샷 조회")
     fun getRevisionSnapshot(
         @PathVariable @Positive id: Long,
@@ -237,7 +223,6 @@ class ApiV1AdmPostController(
     ): PostRevisionSnapshotDto = postUseCase.getPostRevisionSnapshotForAdmin(id, revisionId)
 
     @PostMapping("/{id}/revisions/{revisionId}/restore")
-    @Transactional
     @Operation(summary = "관리자용 글 리비전 복원")
     fun restoreRevision(
         @AuthenticationPrincipal securityUser: SecurityUser,
@@ -266,7 +251,6 @@ class ApiV1AdmPostController(
      * 관리자 글 일괄 처리(벌크 액션) API.
      */
     @PostMapping("/bulk")
-    @Transactional
     @Operation(summary = "관리자용 글 일괄 처리")
     fun bulkAction(
         @AuthenticationPrincipal securityUser: SecurityUser,

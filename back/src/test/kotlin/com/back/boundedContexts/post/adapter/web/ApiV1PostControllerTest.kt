@@ -2,6 +2,7 @@ package com.back.boundedContexts.post.adapter.web
 
 import com.back.boundedContexts.member.application.service.ActorApplicationService
 import com.back.boundedContexts.member.domain.shared.Member
+import com.back.boundedContexts.post.adapter.web.PostPublicReadCachePolicies
 import com.back.boundedContexts.post.application.service.PostApplicationService
 import com.back.boundedContexts.post.application.service.PostHitDedupService
 import com.back.boundedContexts.post.application.service.PostLikeReconciliationService
@@ -361,33 +362,91 @@ class ApiV1PostControllerTest : BaseControllerIntegrationTest() {
         }
 
         @Test
-        fun `비로그인 상세 조회는 공유 캐시와 ETag를 허용하지 않는다`() {
+        fun `비로그인 상세 조회는 조건부 ETag와 엣지 캐시를 제공하고 인증 요청은 private no-store로 분리한다`() {
             val post = postFacade.findPagedByKw("", PostSearchSortType1.CREATED_AT, 1, 1).content.first()
+            val expectedCacheControl =
+                "public, max-age=15, s-maxage=60, stale-while-revalidate=60, stale-if-error=120"
+
+            val firstResult =
+                mvc
+                    .get("/post/api/v1/posts/${post.id}")
+                    .andExpect {
+                        status { isOk() }
+                        header { string(HttpHeaders.CACHE_CONTROL, expectedCacheControl) }
+                        header { string("X-Cache-Policy", PostPublicReadCachePolicies.DETAIL.name) }
+                        header { exists(HttpHeaders.ETAG) }
+                        header { exists("Surrogate-Key") }
+                        header { exists("Cache-Tag") }
+                    }.andReturn()
+
+            val etag = requireNotNull(firstResult.response.getHeader(HttpHeaders.ETAG))
+            assertThat(etag).startsWith("W/\"")
+            assertThat(firstResult.response.getHeaders(HttpHeaders.VARY).joinToString(", "))
+                .contains("Authorization", "Cookie")
+            assertThat(firstResult.response.getHeader("Surrogate-Key"))
+                .contains(PostCacheTags.DETAIL, PostCacheTags.byPostId(post.id))
 
             mvc
                 .get("/post/api/v1/posts/${post.id}") {
-                    header(HttpHeaders.IF_NONE_MATCH, "*")
+                    header(HttpHeaders.IF_NONE_MATCH, etag)
                 }.andExpect {
-                    status { isOk() }
-                    header { string(HttpHeaders.CACHE_CONTROL, "private, no-store, max-age=0") }
-                    header { doesNotExist(HttpHeaders.ETAG) }
-                    header { doesNotExist("Surrogate-Key") }
-                    header { doesNotExist("Cache-Tag") }
+                    status { isNotModified() }
+                    header { string(HttpHeaders.ETAG, etag) }
+                    header { string(HttpHeaders.CACHE_CONTROL, expectedCacheControl) }
                 }
+
+            val credentialedResult =
+                mvc
+                    .get("/post/api/v1/posts/${post.id}") {
+                        header(HttpHeaders.IF_NONE_MATCH, etag)
+                        cookie(jakarta.servlet.http.Cookie("accessToken", "stale-or-active-token"))
+                    }.andExpect {
+                        status { isOk() }
+                        header { string(HttpHeaders.CACHE_CONTROL, "private, no-store, max-age=0") }
+                        header { doesNotExist(HttpHeaders.ETAG) }
+                        header { doesNotExist("Surrogate-Key") }
+                        header { doesNotExist("Cache-Tag") }
+                    }.andReturn()
+            assertThat(credentialedResult.response.getHeaders(HttpHeaders.VARY).joinToString(", "))
+                .contains("Authorization", "Cookie")
         }
 
         @Test
-        fun `비공개 전환은 남아 있는 익명 snapshot보다 우선한다`() {
+        @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED,
+        )
+        fun `실제 비공개 전환은 커밋 후 상세 snapshot을 무효화하여 비로그인 조회를 404로 차단한다`() {
             val actor = actorApplicationService.findByEmail("user1@test.com").getOrThrow()
+            val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
             val post = writePost(actor, "링크 공개 접근 검사", "캐시 본문", true, false)
-            mvc.get("/post/api/v1/posts/${post.id}").andExpect { status { isOk() } }
             val snapshotCache = requireNotNull(cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT))
-            assertThat(snapshotCache.get(post.id)).isNotNull
-            // 후속 task와 캐시 삭제 없이 DB 공개 상태만 변경한다.
-            jdbcTemplate.update("UPDATE post SET published = false WHERE id = ?", post.id)
-            entityManager.clear()
-            assertThat(snapshotCache.get(post.id)).isNotNull
-            mvc.get("/post/api/v1/posts/${post.id}").andExpect { status { isNotFound() } }
+            try {
+                mvc.get("/post/api/v1/posts/${post.id}").andExpect { status { isOk() } }
+                assertThat(snapshotCache.get(post.id)).isNotNull
+
+                postFacade.modifyById(
+                    actor = actor,
+                    id = post.id,
+                    title = post.title,
+                    content = post.content,
+                    published = false,
+                    listed = false,
+                    expectedVersion = post.version ?: 0L,
+                )
+
+                assertThat(snapshotCache.get(post.id)).isNull()
+                mvc.get("/post/api/v1/posts/${post.id}").andExpect { status { isNotFound() } }
+            } finally {
+                runCatching {
+                    postFacade.deleteById(post.id, actor)
+                    postFacade.bulkActionForAdmin(
+                        admin,
+                        listOf(post.id),
+                        com.back.boundedContexts.post.dto.AdmPostBulkActionType.HARD_DELETE,
+                    )
+                }
+                snapshotCache.evict(post.id)
+            }
         }
 
         @Test

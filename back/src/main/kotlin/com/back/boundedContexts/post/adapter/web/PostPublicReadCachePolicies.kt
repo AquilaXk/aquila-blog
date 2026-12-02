@@ -6,6 +6,7 @@ data class PublicReadCachePolicy(
     val sharedMaxAgeSeconds: Int,
     val staleWhileRevalidateSeconds: Int,
     val noStore: Boolean = false,
+    val varyOnCredentials: Boolean = false,
 )
 
 object PostPublicReadCachePolicies {
@@ -80,13 +81,16 @@ object PostPublicReadCachePolicies {
             sharedMaxAgeSeconds = 60,
             staleWhileRevalidateSeconds = 60,
         )
+
+    // 임의·조정 가능 값(실측 근거 없음): 익명 공개 상세 브라우저/엣지 캐시 및 조건부 ETag 재검증 창이다.
     val DETAIL =
         PublicReadCachePolicy(
-            name = "detail-no-store",
-            maxAgeSeconds = 0,
-            sharedMaxAgeSeconds = 0,
-            staleWhileRevalidateSeconds = 0,
-            noStore = true,
+            name = "detail-max15-smax60-swr60",
+            maxAgeSeconds = 15,
+            sharedMaxAgeSeconds = 60,
+            staleWhileRevalidateSeconds = 60,
+            noStore = false,
+            varyOnCredentials = true,
         )
     val RELATED_AUTHOR =
         PublicReadCachePolicy(

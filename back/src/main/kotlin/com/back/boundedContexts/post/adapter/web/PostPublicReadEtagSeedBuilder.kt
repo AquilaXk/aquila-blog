@@ -4,6 +4,7 @@ import com.back.boundedContexts.post.dto.AdjacentPostsDto
 import com.back.boundedContexts.post.dto.CursorFeedPageDto
 import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.PostDto
+import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostSeriesResBody
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
@@ -79,6 +80,8 @@ class PostPublicReadEtagSeedBuilder {
             writer.appendLengthPrefixedUtf8(post.authorProfileImgUrl)
             writer.appendAscii(":createdAt=")
             writer.appendLong(toEpochMillis(post.createdAt))
+            writer.appendAscii(":publishedAt=")
+            writer.appendLong(post.publishedAt?.let(::toEpochMillis) ?: -1L)
             writer.appendAscii(":published=")
             writer.appendBoolean(post.published)
             writer.appendAscii(":listed=")
@@ -177,8 +180,42 @@ class PostPublicReadEtagSeedBuilder {
             writer.appendChar('|').appendLong(item.id)
             writer.appendChar(':').appendInt(item.seriesOrder ?: -1)
             writer.appendChar(':').appendLong(toEpochMillis(item.createdAt))
+            writer.appendChar(':').appendLong(item.publishedAt?.let(::toEpochMillis) ?: -1L)
             writer.appendChar(':').appendLengthPrefixedUtf8(item.title)
         }
+        return writer.finishWeakEtag()
+    }
+
+    fun buildPostDetailWeakEtag(detail: PostWithContentDto): String {
+        val writer = Utf8ChunkDigest.newWeakEtagWriter()
+        writer.appendAscii("detail|id=").appendLong(detail.id)
+        writer.appendAscii("|ver=").appendLong(detail.version)
+        writer.appendAscii("|created=").appendLong(toEpochMillis(detail.createdAt))
+        writer.appendAscii("|modified=").appendLong(toEpochMillis(detail.modifiedAt))
+        writer.appendAscii("|publishedAt=").appendLong(detail.publishedAt?.let(::toEpochMillis) ?: -1L)
+        writer.appendAscii("|published=").appendBoolean(detail.published)
+        writer.appendAscii("|listed=").appendBoolean(detail.listed)
+        writer.appendAscii("|tempDraft=").appendBoolean(detail.tempDraft)
+        writer.appendAscii("|likes=").appendInt(detail.likesCount)
+        writer.appendAscii("|hit=").appendInt(detail.hitCount)
+        writer.appendAscii("|title=").appendLengthPrefixedUtf8(detail.title)
+        writer.appendAscii("|content=").appendLengthPrefixedUtf8(detail.content)
+        writer.appendAscii("|html=").appendNullableLengthPrefixedUtf8(detail.contentHtml)
+        writer.appendAscii("|summary=").appendLengthPrefixedUtf8(detail.summary)
+        writer.appendAscii("|summarySource=").appendLengthPrefixedUtf8(detail.summarySource.name)
+        writer.appendAscii("|htmlHash=").appendNullableLengthPrefixedUtf8(detail.contentHtmlHash)
+        writer.appendAscii("|policy=").appendNullableLengthPrefixedUtf8(detail.contentHtmlSanitizerPolicyVersion)
+        writer.appendAscii("|trust=").appendLengthPrefixedUtf8(detail.contentHtmlTrustState.name)
+        writer.appendAscii("|thumb=").appendNullableLengthPrefixedUtf8(detail.thumbnail)
+        writer.appendAscii("|author=").appendLong(detail.authorId)
+        writer.appendChar(',').appendLengthPrefixedUtf8(detail.authorName)
+        writer.appendChar(',').appendLengthPrefixedUtf8(detail.authorUsername)
+        writer.appendChar(',').appendLengthPrefixedUtf8(detail.authorProfileImageUrl)
+        writer.appendChar(',').appendLengthPrefixedUtf8(detail.authorProfileImageDirectUrl)
+        writer.appendAscii("|scheduledAt=").appendLong(detail.scheduledAt?.let(::toEpochMillis) ?: -1L)
+        writer.appendAscii("|series=").appendNullableLengthPrefixedUtf8(detail.seriesName)
+        writer.appendChar(':').appendInt(detail.seriesOrder ?: -1)
+        writer.appendAscii("|canonical=").appendNullableLengthPrefixedUtf8(detail.canonicalUrl)
         return writer.finishWeakEtag()
     }
 
@@ -218,6 +255,8 @@ class PostPublicReadEtagSeedBuilder {
             writer.appendLong(toEpochMillis(item.createdAt))
             writer.appendChar(':')
             writer.appendLong(toEpochMillis(item.modifiedAt))
+            writer.appendChar(':')
+            writer.appendLong(item.publishedAt?.let(::toEpochMillis) ?: -1L)
         }
         return writer.finishWeakEtag()
     }
@@ -344,6 +383,7 @@ class PostPublicReadEtagSeedBuilder {
                     )
                 }:" +
                 "createdAt=${toEpochMillis(it.createdAt)}:" +
+                "publishedAt=${it.publishedAt?.let(::toEpochMillis) ?: -1L}:" +
                 "published=${it.published}:" +
                 "listed=${it.listed}:" +
                 "tags=${buildStringListToken(it.tags)}:" +
@@ -465,6 +505,8 @@ class PostPublicReadEtagSeedBuilder {
             writer.appendLengthPrefixedUtf8(post.authorProfileImgUrl)
             writer.appendAscii(":createdAt=")
             writer.appendLong(toEpochMillis(post.createdAt))
+            writer.appendAscii(":publishedAt=")
+            writer.appendLong(post.publishedAt?.let(::toEpochMillis) ?: -1L)
             writer.appendAscii(":published=")
             writer.appendBoolean(post.published)
             writer.appendAscii(":listed=")

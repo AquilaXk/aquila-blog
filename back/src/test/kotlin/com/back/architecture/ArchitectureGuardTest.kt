@@ -986,6 +986,37 @@ class ArchitectureGuardTest {
     }
 
     @Test
+    fun `대상 컨트롤러 계층은 @Transactional 애너테이션을 직접 보유하지 않는다`() {
+        val guardedControllers =
+            listOf(
+                com.back.boundedContexts.post.adapter.web.ApiV1AdmPostController::class.java,
+                com.back.boundedContexts.post.adapter.web.ApiV1PostCommandController::class.java,
+                com.back.boundedContexts.cloud.adapter.web.ApiV1AdmCloudController::class.java,
+            )
+
+        val violations =
+            guardedControllers.flatMap { controllerClass ->
+                val classViolation =
+                    if (controllerClass.isAnnotationPresent(org.springframework.transaction.annotation.Transactional::class.java)) {
+                        listOf("${controllerClass.simpleName} class declares @Transactional")
+                    } else {
+                        emptyList()
+                    }
+                val methodViolations =
+                    controllerClass.declaredMethods.mapNotNull { method ->
+                        if (method.isAnnotationPresent(org.springframework.transaction.annotation.Transactional::class.java)) {
+                            "${controllerClass.simpleName}.${method.name} declares @Transactional"
+                        } else {
+                            null
+                        }
+                    }
+                classViolation + methodViolations
+            }
+
+        assertThat(violations).isEmpty()
+    }
+
+    @Test
     fun `backend Gradle build logic은 목적별 script plugin으로 분리되어야 한다`() {
         val buildGradle = Files.readString(Path.of("build.gradle.kts"))
         val requiredScripts =

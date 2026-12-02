@@ -83,6 +83,14 @@
     {
       "file": "back/src/main/resources/db/migration/V20261127_02__add_post_publishing_metadata_indexes_concurrently.sql",
       "class": "EXPAND_SAFE"
+    },
+    {
+      "file": "back/src/main/resources/db/migration/V20261202_01__add_post_published_at.sql",
+      "class": "EXPAND_SAFE"
+    },
+    {
+      "file": "back/src/main/resources/db/migration/V20261202_02__add_post_published_at_indexes_concurrently.sql",
+      "class": "EXPAND_SAFE"
     }
   ],
   "cutovers": [

@@ -4,6 +4,7 @@ import com.back.boundedContexts.post.application.port.input.PostPublicReadQueryU
 import com.back.boundedContexts.post.application.port.input.PostUseCase
 import com.back.boundedContexts.post.domain.Post
 import com.back.boundedContexts.post.dto.AdjacentPostsDto
+import com.back.boundedContexts.post.dto.CachedPublicPostSeries
 import com.back.boundedContexts.post.dto.CursorFeedPageDto
 import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.FeedPostDtoMappingFailureType
@@ -33,7 +34,9 @@ import org.springframework.cache.Cache
 import org.springframework.cache.CacheManager
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.TransactionTemplate
 import java.security.MessageDigest
 import java.time.Clock
 import java.util.HexFormat
@@ -57,6 +60,7 @@ class PostPublicReadQueryService(
     @Value("\${custom.post.read.detail-snapshot-cache-max-chars:180000}") detailSnapshotCacheMaxChars: Int,
     clock: Clock,
     private val selfProvider: ObjectProvider<PostPublicReadQueryUseCase>? = null,
+    private val transactionManager: PlatformTransactionManager? = null,
 ) : PostPublicReadQueryUseCase {
     private val logger = LoggerFactory.getLogger(PostPublicReadQueryService::class.java)
     private val cursorCodec =
@@ -73,7 +77,6 @@ class PostPublicReadQueryService(
     private val detailCacheLockRegistry = ConcurrentHashMap<Long, DetailCacheLock>()
     private val cachePayloadMaxBytes = ConcurrentHashMap<String, AtomicLong>()
 
-    @Transactional(readOnly = true)
     @Cacheable(
         cacheNames = [PostQueryCacheNames.FEED],
         key = "'page=' + #page + ':size=' + #pageSize + ':sort=' + #sort.name()",
@@ -86,13 +89,14 @@ class PostPublicReadQueryService(
     ): PageDto<FeedPostDto> =
         runReadQuery("feed", "page=$page size=$pageSize sort=${sort.name}") {
             postReadBulkheadService.withFeedPermit {
-                toFeedPostDtoPage(
-                    postUseCase.findPagedByKw("", sort, page, pageSize),
-                )
+                executeReadOnlyTransaction {
+                    toFeedPostDtoPage(
+                        postUseCase.findPagedByKw("", sort, page, pageSize),
+                    )
+                }
             }
         }
 
-    @Transactional(readOnly = true)
     @Cacheable(
         cacheNames = [PostQueryCacheNames.FEED_CURSOR_FIRST],
         key = "'size=' + #pageSize + ':sort=' + #sort.name()",
@@ -114,18 +118,19 @@ class PostPublicReadQueryService(
                 val safeSort = cursorCodec.requireCursorSort(sort)
                 val safePageSize = pageSize.coerceIn(1, MAX_CURSOR_PAGE_SIZE)
                 val parsedCursor = cursorCodec.parseCursor(cursor, safeSort)
-                val rows =
-                    postUseCase.findPublicByCursor(
-                        cursorSortValue = parsedCursor?.sortValue,
-                        cursorId = parsedCursor?.id,
-                        limit = safePageSize + 2,
-                        sort = safeSort,
-                    )
-                toCursorFeedPageDto(rows, safePageSize, safeSort)
+                executeReadOnlyTransaction {
+                    val rows =
+                        postUseCase.findPublicByCursor(
+                            cursorSortValue = parsedCursor?.sortValue,
+                            cursorId = parsedCursor?.id,
+                            limit = safePageSize + 2,
+                            sort = safeSort,
+                        )
+                    toCursorFeedPageDto(rows, safePageSize, safeSort)
+                }
             }
         }
 
-    @Transactional(readOnly = true)
     @Cacheable(
         cacheNames = [PostQueryCacheNames.EXPLORE],
         key =
@@ -157,21 +162,22 @@ class PostPublicReadQueryService(
                     null
                 }
             postReadBulkheadService.withExplorePermit {
-                val postPage =
-                    if (normalizedTag.isBlank()) {
-                        if (normalizedKw.isBlank() && sort == PostSearchSortType1.CREATED_AT) {
-                            postUseCase.findRecommendedExplorePage(page, pageSize, preloadedTagCounts)
+                executeReadOnlyTransaction {
+                    val postPage =
+                        if (normalizedTag.isBlank()) {
+                            if (normalizedKw.isBlank() && sort == PostSearchSortType1.CREATED_AT) {
+                                postUseCase.findRecommendedExplorePage(page, pageSize, preloadedTagCounts)
+                            } else {
+                                postUseCase.findPagedByKw(normalizedKw, sort, page, pageSize)
+                            }
                         } else {
-                            postUseCase.findPagedByKw(normalizedKw, sort, page, pageSize)
+                            postUseCase.findPagedByKwAndTag(normalizedKw, normalizedTag, sort, page, pageSize)
                         }
-                    } else {
-                        postUseCase.findPagedByKwAndTag(normalizedKw, normalizedTag, sort, page, pageSize)
-                    }
-                toFeedPostDtoPage(postPage)
+                    toFeedPostDtoPage(postPage)
+                }
             }
         }
 
-    @Transactional(readOnly = true)
     @Cacheable(
         cacheNames = [PostQueryCacheNames.EXPLORE_CURSOR_FIRST],
         key =
@@ -200,19 +206,20 @@ class PostPublicReadQueryService(
                     throw AppException(ErrorCode.BAD_REQUEST, "태그 커서 탐색에는 tag 파라미터가 필요합니다.")
                 }
                 val parsedCursor = cursorCodec.parseCursor(cursor, safeSort)
-                val rows =
-                    postUseCase.findPublicByTagCursor(
-                        tag = normalizedTag,
-                        cursorSortValue = parsedCursor?.sortValue,
-                        cursorId = parsedCursor?.id,
-                        limit = safePageSize + 2,
-                        sort = safeSort,
-                    )
-                toCursorFeedPageDto(rows, safePageSize, safeSort)
+                executeReadOnlyTransaction {
+                    val rows =
+                        postUseCase.findPublicByTagCursor(
+                            tag = normalizedTag,
+                            cursorSortValue = parsedCursor?.sortValue,
+                            cursorId = parsedCursor?.id,
+                            limit = safePageSize + 2,
+                            sort = safeSort,
+                        )
+                    toCursorFeedPageDto(rows, safePageSize, safeSort)
+                }
             }
         }
 
-    @Transactional(readOnly = true)
     @Cacheable(
         cacheNames = [PostQueryCacheNames.SEARCH],
         key =
@@ -237,8 +244,11 @@ class PostPublicReadQueryService(
                 if (isSearchNegativeCached(page, pageSize, sort, kw)) {
                     return@withSearchPermit PageDto(PagedResult(emptyList(), page, pageSize, 0))
                 }
-                val postPage = postUseCase.findPagedByKw(kw, sort, page, pageSize)
-                val pageDto = toFeedPostDtoPage(postPage)
+                val (postPage, pageDto) =
+                    executeReadOnlyTransaction {
+                        val loadedPage = postUseCase.findPagedByKw(kw, sort, page, pageSize)
+                        loadedPage to toFeedPostDtoPage(loadedPage)
+                    }
                 if (shouldCacheSearchNegative(page, kw) && postPage.content.isEmpty()) {
                     val written =
                         recordCacheWriteFailureSafe(PostQueryCacheNames.SEARCH_NEGATIVE, "put") {
@@ -258,7 +268,6 @@ class PostPublicReadQueryService(
             }
         }
 
-    @Transactional(readOnly = true)
     @Cacheable(
         cacheNames = [PostQueryCacheNames.ITEMS],
         key =
@@ -282,41 +291,45 @@ class PostPublicReadQueryService(
             val executeQuery: (() -> PageDto<PostDto>) -> PageDto<PostDto> =
                 if (kw.isBlank()) postReadBulkheadService::withFeedPermit else postReadBulkheadService::withSearchPermit
             executeQuery {
-                val postPage = postUseCase.findPagedByKw(kw, sort, page, pageSize)
-                PageDto(postPage.map(::PostDto))
+                executeReadOnlyTransaction {
+                    val postPage = postUseCase.findPagedByKw(kw, sort, page, pageSize)
+                    PageDto(postPage.map(::PostDto))
+                }
             }
         }
 
-    @Transactional(readOnly = true)
     override fun getPublicPostDetail(id: Long): PostWithContentDto =
         runReadQuery("detail", "id=$id") {
             postReadBulkheadService.withDetailPermit {
                 if (isDetailNegativeCached(id)) {
                     throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
                 }
-                // 캐시의 과거 공개 상태가 현재 접근 권한을 대신하지 않도록 먼저 확인한다.
-                if (!postUseCase.isPublicDetailReadable(id)) {
-                    markDetailNegativeCache(id)
-                    throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-                }
-                val cachedSnapshot = readCachedPublicPostDetailSnapshot(id)
-                if (cachedSnapshot != null) {
+                readCachedPublicPostDetailSnapshot(id)?.let { cachedSnapshot ->
                     return@withDetailPermit cachedSnapshot.toPostWithContentDto()
                 }
-
-                withDetailCacheLock(id) {
+                val preloadedMeta = readCachedDetailMeta(id)
+                val preloadedContent = if (preloadedMeta != null) readCachedDetailContent(id) else null
+                if (preloadedMeta != null && preloadedContent != null) {
+                    val merged = preloadedMeta.merge(preloadedContent)
                     val snapshotCache = cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT)
-                    val doubleChecked = snapshotCache?.get(id, PublicPostDetailSnapshotCacheDto::class.java)
-                    if (doubleChecked != null) {
-                        recordCacheResult(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, "hit")
-                        return@withDetailCacheLock doubleChecked.toPostWithContentDto()
-                    }
-
-                    val (meta, loadedPost) = getOrLoadPublicPostDetailMeta(id)
-                    val content = getOrLoadPublicPostDetailContent(id, loadedPost)
-                    val merged = meta.merge(content)
                     cachePublicPostDetailSnapshot(snapshotCache, id, merged)
-                    merged
+                    return@withDetailPermit merged
+                }
+
+                executeReadOnlyTransaction {
+                    withDetailCacheLock(id) {
+                        val snapshotCache = cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT)
+                        val doubleChecked = readCachedPublicPostDetailSnapshot(id)
+                        if (doubleChecked != null) {
+                            return@withDetailCacheLock doubleChecked.toPostWithContentDto()
+                        }
+
+                        val (meta, loadedPost) = getOrLoadPublicPostDetailMeta(id)
+                        val content = getOrLoadPublicPostDetailContent(id, loadedPost)
+                        val merged = meta.merge(content)
+                        cachePublicPostDetailSnapshot(snapshotCache, id, merged)
+                        merged
+                    }
                 }
             }
         }
@@ -342,7 +355,6 @@ class PostPublicReadQueryService(
         )
     }
 
-    @Transactional(readOnly = true)
     override fun getPublicRelatedByAuthor(
         authorId: Long,
         excludePostId: Long?,
@@ -353,21 +365,24 @@ class PostPublicReadQueryService(
             "authorId=$authorId excludePostId=${excludePostId ?: "_"} limit=$limit",
         ) {
             postReadBulkheadService.withExplorePermit {
-                postUseCase
-                    .findPublicByAuthorExceptPost(
-                        authorId = authorId,
-                        excludePostId = excludePostId,
-                        limit = limit.coerceIn(1, 12),
-                    ).mapNotNull(::toFeedPostDto)
+                executeReadOnlyTransaction {
+                    postUseCase
+                        .findPublicByAuthorExceptPost(
+                            authorId = authorId,
+                            excludePostId = excludePostId,
+                            limit = limit.coerceIn(1, 12),
+                        ).mapNotNull(::toFeedPostDto)
+                }
             }
         }
 
-    @Transactional(readOnly = true)
     @Cacheable(cacheNames = [PostQueryCacheNames.TAGS], key = "'public'", sync = true)
     override fun getPublicTagCounts(): List<TagCountDto> =
         runReadQuery("tags", "public=true") {
             postReadBulkheadService.withTagsPermit {
-                postUseCase.getPublicTagCounts()
+                executeReadOnlyTransaction {
+                    postUseCase.getPublicTagCounts()
+                }
             }
         }
 
@@ -426,7 +441,6 @@ class PostPublicReadQueryService(
         return loaded
     }
 
-    @Transactional(readOnly = true)
     @Cacheable(
         cacheNames = [PostQueryCacheNames.BOOTSTRAP],
         key =
@@ -446,35 +460,36 @@ class PostPublicReadQueryService(
             val normalizedTag = tag.trim()
             val safeSort = cursorCodec.requireCursorSort(sort)
             val safePageSize = pageSize.coerceIn(1, MAX_CURSOR_PAGE_SIZE)
-            val feed =
-                postReadBulkheadService.withFeedPermit {
-                    val rows =
-                        if (normalizedTag.isBlank()) {
-                            postUseCase.findPublicByCursor(
-                                cursorSortValue = null,
-                                cursorId = null,
-                                limit = safePageSize + 2,
-                                sort = safeSort,
-                            )
-                        } else {
-                            postUseCase.findPublicByTagCursor(
-                                tag = normalizedTag,
-                                cursorSortValue = null,
-                                cursorId = null,
-                                limit = safePageSize + 2,
-                                sort = safeSort,
-                            )
-                        }
-                    toCursorFeedPageDto(rows, safePageSize, safeSort)
-                }
-            val tags =
-                postReadBulkheadService.withTagsPermit {
-                    postUseCase.getPublicTagCounts()
-                }
-            PublicPostsBootstrapDto(feed = feed, tags = tags)
+            executeReadOnlyTransaction {
+                val feed =
+                    postReadBulkheadService.withFeedPermit {
+                        val rows =
+                            if (normalizedTag.isBlank()) {
+                                postUseCase.findPublicByCursor(
+                                    cursorSortValue = null,
+                                    cursorId = null,
+                                    limit = safePageSize + 2,
+                                    sort = safeSort,
+                                )
+                            } else {
+                                postUseCase.findPublicByTagCursor(
+                                    tag = normalizedTag,
+                                    cursorSortValue = null,
+                                    cursorId = null,
+                                    limit = safePageSize + 2,
+                                    sort = safeSort,
+                                )
+                            }
+                        toCursorFeedPageDto(rows, safePageSize, safeSort)
+                    }
+                val tags =
+                    postReadBulkheadService.withTagsPermit {
+                        postUseCase.getPublicTagCounts()
+                    }
+                PublicPostsBootstrapDto(feed = feed, tags = tags)
+            }
         }
 
-    @Transactional(readOnly = true)
     @Cacheable(
         cacheNames = [PostQueryCacheNames.SITEMAP],
         key = "#limit",
@@ -483,11 +498,12 @@ class PostPublicReadQueryService(
     override fun getPublicSitemap(limit: Int): PublicSitemapPostsResBody =
         runReadQuery("sitemap", "limit=$limit") {
             postReadBulkheadService.withFeedPermit {
-                PublicSitemapPostsResBody(items = postUseCase.getPublicSitemapItems(limit))
+                executeReadOnlyTransaction {
+                    PublicSitemapPostsResBody(items = postUseCase.getPublicSitemapItems(limit))
+                }
             }
         }
 
-    @Transactional(readOnly = true)
     @Cacheable(
         cacheNames = [PostQueryCacheNames.WIKILINK_CATALOG],
         key = "'public'",
@@ -496,111 +512,136 @@ class PostPublicReadQueryService(
     override fun getPublicWikilinkCatalog(): PublicWikilinkCatalogResBody =
         runReadQuery("wikilink-catalog", "public=true") {
             postReadBulkheadService.withFeedPermit {
-                PublicWikilinkCatalogResBody(
-                    items = postUseCase.getPublicWikilinkCatalogItems(WIKILINK_CATALOG_LIMIT),
-                )
+                executeReadOnlyTransaction {
+                    PublicWikilinkCatalogResBody(
+                        items = postUseCase.getPublicWikilinkCatalogItems(WIKILINK_CATALOG_LIMIT),
+                    )
+                }
             }
         }
 
-    @Transactional(readOnly = true)
     override fun getPublicBacklinks(id: Long): PublicPostBacklinksResBody =
         runReadQuery("backlinks", "id=$id") {
             if (isDetailNegativeCached(id)) {
                 throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
             }
-            if (!postUseCase.isPublicDetailReadable(id)) {
-                markDetailNegativeCache(id)
-                throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-            }
             readCachedBacklinks(id)?.let { cached ->
                 return@runReadQuery cached
             }
-            val (meta, _) = getOrLoadPublicPostDetailMeta(id)
-            val normalizedTargetTitle = PostWikilinkScanner.normalizeTargetKey(meta.title)
-            val candidates =
-                postReadBulkheadService.withExplorePermit {
-                    postUseCase.findPublicBacklinkCandidates(id, BACKLINK_CANDIDATES_LIMIT)
+            executeReadOnlyTransaction {
+                if (!postUseCase.isPublicDetailReadable(id)) {
+                    markDetailNegativeCache(id)
+                    throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
                 }
-            val backlinks =
-                candidates
-                    .asSequence()
-                    .filter { candidate ->
-                        PostWikilinkScanner.referencesTargetPost(
-                            markdown = candidate.content,
-                            targetPostId = id,
-                            normalizedTargetTitle = normalizedTargetTitle,
-                        )
-                    }.take(MAX_BACKLINKS_RESULT)
-                    .map { candidate ->
-                        val resolvedSummary =
-                            candidate.summaryText?.trim()?.takeIf { it.isNotBlank() }
-                                ?: PostSummaryResolver.resolveAutomatic(candidate.title, candidate.content).text
-                        PublicPostBacklinkItemDto(
-                            id = candidate.id,
-                            title = candidate.title,
-                            summary = resolvedSummary,
-                            createdAt = candidate.createdAt,
-                            modifiedAt = candidate.modifiedAt,
-                        )
-                    }.toList()
-            val body = PublicPostBacklinksResBody(items = backlinks)
-            cacheBacklinks(id, body)
-            body
+                readCachedBacklinks(id)?.let { cached ->
+                    return@executeReadOnlyTransaction cached
+                }
+                val (meta, _) = getOrLoadPublicPostDetailMeta(id)
+                val normalizedTargetTitle = PostWikilinkScanner.normalizeTargetKey(meta.title)
+                val candidates =
+                    postReadBulkheadService.withExplorePermit {
+                        postUseCase.findPublicBacklinkCandidates(id, BACKLINK_CANDIDATES_LIMIT)
+                    }
+                val backlinks =
+                    candidates
+                        .asSequence()
+                        .filter { candidate ->
+                            PostWikilinkScanner.referencesTargetPost(
+                                markdown = candidate.content,
+                                targetPostId = id,
+                                normalizedTargetTitle = normalizedTargetTitle,
+                            )
+                        }.take(MAX_BACKLINKS_RESULT)
+                        .map { candidate ->
+                            val resolvedSummary =
+                                candidate.summaryText?.trim()?.takeIf { it.isNotBlank() }
+                                    ?: PostSummaryResolver.resolveAutomatic(candidate.title, candidate.content).text
+                            PublicPostBacklinkItemDto(
+                                id = candidate.id,
+                                title = candidate.title,
+                                summary = resolvedSummary,
+                                createdAt = candidate.createdAt,
+                                modifiedAt = candidate.modifiedAt,
+                            )
+                        }.toList()
+                val body = PublicPostBacklinksResBody(items = backlinks)
+                cacheBacklinks(id, body)
+                body
+            }
         }
 
-    @Transactional(readOnly = true)
     override fun getPostSeries(id: Long): PublicPostSeriesResBody =
         runReadQuery("series", "id=$id") {
             postReadBulkheadService.withExplorePermit {
                 if (isDetailNegativeCached(id)) {
                     throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
                 }
-                if (!postUseCase.isPublicDetailReadable(id)) {
-                    markDetailNegativeCache(id)
-                    throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
+                val preloadedMeta = readCachedDetailMeta(id)
+                if (preloadedMeta != null) {
+                    val cachedSeriesName = preloadedMeta.seriesName?.trim()?.takeIf { it.isNotEmpty() }
+                    if (!preloadedMeta.listed || cachedSeriesName == null) {
+                        return@withExplorePermit PublicPostSeriesResBody(seriesName = null, items = emptyList())
+                    }
+                    readCachedSeriesPosts(cachedSeriesName)?.let { cachedSeries ->
+                        return@withExplorePermit PublicPostSeriesResBody(
+                            seriesName = cachedSeriesName,
+                            items = cachedSeries.items,
+                        )
+                    }
                 }
-                val (meta, _) = getOrLoadPublicPostDetailMeta(id)
-                val seriesName = meta.seriesName?.trim()?.takeIf { it.isNotEmpty() }
-                if (!meta.listed || seriesName == null) {
-                    return@withExplorePermit PublicPostSeriesResBody(seriesName = null, items = emptyList())
+                executeReadOnlyTransaction {
+                    val meta = preloadedMeta ?: getOrLoadPublicPostDetailMeta(id).first
+                    val seriesName = meta.seriesName?.trim()?.takeIf { it.isNotEmpty() }
+                    if (!meta.listed || seriesName == null) {
+                        return@executeReadOnlyTransaction PublicPostSeriesResBody(seriesName = null, items = emptyList())
+                    }
+                    readCachedSeriesPosts(seriesName)?.let { cachedSeries ->
+                        return@executeReadOnlyTransaction PublicPostSeriesResBody(
+                            seriesName = seriesName,
+                            items = cachedSeries.items,
+                        )
+                    }
+                    val items = postUseCase.findPublishedSeriesPosts(seriesName)
+                    cacheSeriesPosts(seriesName, CachedPublicPostSeries(items))
+                    PublicPostSeriesResBody(seriesName = seriesName, items = items)
                 }
-                val items = postUseCase.findPublishedSeriesPosts(seriesName)
-                PublicPostSeriesResBody(seriesName = seriesName, items = items)
             }
         }
 
-    @Transactional(readOnly = true)
     override fun getAdjacentPosts(id: Long): AdjacentPostsDto =
         runReadQuery("adjacent", "id=$id") {
             postReadBulkheadService.withExplorePermit {
                 if (isDetailNegativeCached(id)) {
                     throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
                 }
-                if (!postUseCase.isPublicDetailReadable(id)) {
-                    markDetailNegativeCache(id)
-                    throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-                }
-
-                val cached = readCachedAdjacentPosts(id)
-                if (cached != null) {
+                readCachedAdjacentPosts(id)?.let { cached ->
                     return@withExplorePermit cached
                 }
+                executeReadOnlyTransaction {
+                    if (!postUseCase.isPublicDetailReadable(id)) {
+                        markDetailNegativeCache(id)
+                        throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
+                    }
+                    readCachedAdjacentPosts(id)?.let { cached ->
+                        return@executeReadOnlyTransaction cached
+                    }
 
-                val (meta, _) = getOrLoadPublicPostDetailMeta(id)
-                if (!meta.listed) {
-                    val empty = AdjacentPostsDto(null, null)
-                    cacheAdjacentPosts(id, empty)
-                    return@withExplorePermit empty
+                    val (meta, _) = getOrLoadPublicPostDetailMeta(id)
+                    if (!meta.listed) {
+                        val empty = AdjacentPostsDto(null, null)
+                        cacheAdjacentPosts(id, empty)
+                        return@executeReadOnlyTransaction empty
+                    }
+
+                    val (prevPost, nextPost) = postUseCase.findAdjacentPublicPosts(meta.createdAt, meta.id)
+                    val result =
+                        AdjacentPostsDto(
+                            previousPost = prevPost?.let(::toFeedPostDto),
+                            nextPost = nextPost?.let(::toFeedPostDto),
+                        )
+                    cacheAdjacentPosts(id, result)
+                    result
                 }
-
-                val (prevPost, nextPost) = postUseCase.findAdjacentPublicPosts(meta.createdAt, meta.id)
-                val result =
-                    AdjacentPostsDto(
-                        previousPost = prevPost?.let(::toFeedPostDto),
-                        nextPost = nextPost?.let(::toFeedPostDto),
-                    )
-                cacheAdjacentPosts(id, result)
-                result
             }
         }
 
@@ -836,6 +877,9 @@ class PostPublicReadQueryService(
             } else {
                 postUseCase.findPublicDetailContentById(id)
                     ?: run {
+                        runCatching {
+                            cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_META)?.evict(id)
+                        }
                         markDetailNegativeCache(id)
                         throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
                     }
@@ -864,6 +908,101 @@ class PostPublicReadQueryService(
         val htmlLength = content.contentHtml?.length ?: 0
         val totalLength = plainLength + htmlLength
         return totalLength <= detailContentCacheLimit
+    }
+
+    private fun readCachedDetailMeta(id: Long): PublicPostDetailMetaCacheDto? {
+        val metaCache = cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_META) ?: return null
+        val cached =
+            try {
+                metaCache.get(id, PublicPostDetailMetaCacheDto::class.java)
+            } catch (exception: RuntimeException) {
+                logger.warn(
+                    "detail_meta_cache_read_failed cache={} key={} -> evict",
+                    PostQueryCacheNames.DETAIL_PUBLIC_META,
+                    id,
+                    exception,
+                )
+                runCatching { metaCache.evict(id) }
+                null
+            }
+        if (cached != null) {
+            recordCacheResult(PostQueryCacheNames.DETAIL_PUBLIC_META, "hit")
+        }
+        return cached
+    }
+
+    private fun readCachedDetailContent(id: Long): PublicPostDetailContentCacheDto? {
+        val contentCache = cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_CONTENT) ?: return null
+        val cached =
+            try {
+                contentCache.get(id, PublicPostDetailContentCacheDto::class.java)
+            } catch (exception: RuntimeException) {
+                logger.warn(
+                    "detail_content_cache_read_failed cache={} key={} -> evict",
+                    PostQueryCacheNames.DETAIL_PUBLIC_CONTENT,
+                    id,
+                    exception,
+                )
+                runCatching { contentCache.evict(id) }
+                null
+            }
+        if (cached != null) {
+            recordCacheResult(PostQueryCacheNames.DETAIL_PUBLIC_CONTENT, "hit")
+        }
+        return cached
+    }
+
+    private fun readCachedSeriesPosts(seriesName: String): CachedPublicPostSeries? {
+        val cache = cacheManager.getCache(PostQueryCacheNames.SERIES) ?: return null
+        val key = buildSeriesCacheKey(seriesName)
+        return try {
+            val cached = cache.get(key, CachedPublicPostSeries::class.java)
+            recordCacheResult(PostQueryCacheNames.SERIES, if (cached != null) "hit" else "miss")
+            cached
+        } catch (exception: RuntimeException) {
+            logger.warn(
+                "series_cache_read_failed cache={} key={} -> evict",
+                PostQueryCacheNames.SERIES,
+                key,
+                exception,
+            )
+            runCatching { cache.evict(key) }
+            recordCacheResult(PostQueryCacheNames.SERIES, "evict_error")
+            null
+        }
+    }
+
+    private fun cacheSeriesPosts(
+        seriesName: String,
+        body: CachedPublicPostSeries,
+    ) {
+        val cache = cacheManager.getCache(PostQueryCacheNames.SERIES) ?: return
+        val key = buildSeriesCacheKey(seriesName)
+        val written =
+            recordCacheWriteFailureSafe(PostQueryCacheNames.SERIES, "put") {
+                cache.put(key, body)
+            }
+        if (!written) return
+        recordCacheResult(PostQueryCacheNames.SERIES, "put")
+        recordCachePayloadSize(
+            PostQueryCacheNames.SERIES,
+            body.items.sumOf { item -> item.title.length + 48 } + 32,
+        )
+    }
+
+    private fun <T> executeReadOnlyTransaction(action: () -> T): T {
+        val manager = transactionManager ?: return action()
+        val template =
+            TransactionTemplate(manager).apply {
+                propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRED
+                isReadOnly = true
+            }
+        var result: Any? = null
+        template.executeWithoutResult {
+            result = action()
+        }
+        @Suppress("UNCHECKED_CAST")
+        return result as T
     }
 
     private fun readCachedPublicPostDetailSnapshot(id: Long): PublicPostDetailSnapshotCacheDto? {
@@ -1158,6 +1297,13 @@ class PostPublicReadQueryService(
             sort: PostSearchSortType1,
             tag: String,
         ): String = "size=$pageSize:sort=${sort.name}:tag=${toCacheKeyToken(tag)}"
+
+        @JvmStatic
+        fun buildSeriesCacheKey(seriesName: String): String {
+            val normalized = seriesName.trim()
+            val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
+            return "series:${HexFormat.of().formatHex(digest)}"
+        }
 
         private fun sha256Hex(value: String): String {
             val digest =

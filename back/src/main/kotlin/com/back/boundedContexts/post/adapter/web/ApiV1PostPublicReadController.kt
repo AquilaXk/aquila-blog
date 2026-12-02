@@ -416,12 +416,13 @@ class ApiV1PostPublicReadController(
     ): ResponseEntity<PostWithContentDto> {
         val startedAtNanos = System.nanoTime()
         val data = postPublicReadQueryUseCase.getPublicPostDetail(id)
-        return postPublicReadResponseFactory.respondNoStore(
+        return postPublicReadResponseFactory.respondWithWeakEtag(
+            request = request,
             response = response,
             cachePolicy = PostPublicReadCachePolicies.DETAIL,
-            surrogateKeys = emptySet(),
+            surrogateKeys = setOf(PostCacheTags.DETAIL, PostCacheTags.byPostId(data.id)),
+            weakEtag = postPublicReadResponseFactory.buildPostDetailWeakEtag(data),
             startedAtNanos = startedAtNanos,
-            originDescription = "detail",
             body = data,
         )
     }

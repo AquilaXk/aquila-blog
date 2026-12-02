@@ -29,6 +29,7 @@ internal class PostSlugAssignmentSupport(
         title: String,
         explicitBaseSlug: String?,
         wasTempDraft: Boolean,
+        wasPublished: Boolean,
     ): Boolean {
         val previousSlug = post.slug
         if (explicitBaseSlug != null) {
@@ -36,7 +37,7 @@ internal class PostSlugAssignmentSupport(
                 val resolved = resolveUniqueSlug(explicitBaseSlug, post.id)
                 if (resolved != previousSlug) {
                     postSlugHistoryRepository?.deleteHistoryForPostAndSlug(post.id, resolved)
-                    if (!previousSlug.isNullOrBlank() && !wasTempDraft) {
+                    if (wasPublished && !wasTempDraft && !previousSlug.isNullOrBlank()) {
                         postSlugHistoryRepository?.recordHistoryIfAbsent(post.id, previousSlug)
                     }
                     post.slug = resolved

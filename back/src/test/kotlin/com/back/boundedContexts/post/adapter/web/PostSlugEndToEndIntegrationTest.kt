@@ -830,4 +830,197 @@ class PostSlugEndToEndIntegrationTest : BaseControllerIntegrationTest() {
             clearSlugCaches()
         }
     }
+
+    @Test
+    @DisplayName("비공개 초안 슬러그 변경은 이력을 남기지 않고 공개 전환 후 변경분만 301 리다이렉트 이력을 기록한다")
+    fun `unpublished draft slug renames skip history while published renames record 301 redirects`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val draft =
+            postApplicationService.write(
+                author = admin,
+                title = "Unpublished Draft Slug",
+                content = "draft body",
+                published = false,
+                listed = false,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "draft-only-v1",
+            )
+
+        // 1. 비공개 초안 상태에서 슬러그 변경 시 post_slug_history를 기록하지 않는다.
+        postApplicationService.modifyById(
+            actor = admin,
+            id = draft.id,
+            title = draft.title,
+            content = draft.content,
+            published = false,
+            listed = false,
+            expectedVersion = draft.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "draft-only-v2",
+        )
+        assertThat(draft.slug).isEqualTo("draft-only-v2")
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM post_slug_history WHERE post_id = ?",
+                Long::class.java,
+                draft.id,
+            ),
+        ).isZero()
+
+        // 2. 비공개 초안을 공개 전환하면서 슬러그를 다시 바꿔도 이전 비공개 슬러그는 이력에 남지 않는다.
+        postApplicationService.modifyById(
+            actor = admin,
+            id = draft.id,
+            title = draft.title,
+            content = draft.content,
+            published = true,
+            listed = true,
+            expectedVersion = draft.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "draft-only-v3",
+        )
+        assertThat(draft.slug).isEqualTo("draft-only-v3")
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM post_slug_history WHERE post_id = ?",
+                Long::class.java,
+                draft.id,
+            ),
+        ).isZero()
+        clearSlugCaches()
+
+        mvc.get("/post/api/v1/posts/slug/draft-only-v1").andExpect { status { isNotFound() } }
+        mvc.get("/post/api/v1/posts/slug/draft-only-v2").andExpect { status { isNotFound() } }
+        mvc.get("/post/api/v1/posts/slug/draft-only-v3").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(draft.id) }
+            jsonPath("$.slug") { value("draft-only-v3") }
+        }
+
+        // 미공개 시절에만 썼던 슬러그는 다른 글이 충돌 없이 재사용할 수 있다.
+        val reusable =
+            postApplicationService.write(
+                author = admin,
+                title = "Reusable Draft Slug",
+                content = "other body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "draft-only-v1",
+            )
+        assertThat(reusable.slug).isEqualTo("draft-only-v1")
+
+        // 3. 이미 공개된 글을 수정할 때는 이전 공개 슬러그를 이력에 기록해 301 리다이렉트를 제공한다.
+        postApplicationService.modifyById(
+            actor = admin,
+            id = draft.id,
+            title = draft.title,
+            content = draft.content,
+            published = true,
+            listed = true,
+            expectedVersion = draft.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "published-v4",
+        )
+        val recordedSlugs =
+            jdbcTemplate.queryForList(
+                "SELECT slug FROM post_slug_history WHERE post_id = ?",
+                String::class.java,
+                draft.id,
+            )
+        assertThat(recordedSlugs).containsExactly("draft-only-v3")
+        clearSlugCaches()
+
+        mvc.get("/post/api/v1/posts/slug/draft-only-v3").andExpect {
+            status { isEqualTo(301) }
+            header { string(HttpHeaders.LOCATION, "/post/api/v1/posts/slug/published-v4") }
+            header { string("X-Canonical-Post-Slug", "published-v4") }
+        }
+        mvc.get("/post/api/v1/posts/slug/published-v4").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(draft.id) }
+            jsonPath("$.slug") { value("published-v4") }
+        }
+
+        // 4. 공개 글을 비공개로 내리면서 슬러그를 바꾼 뒤 다시 원래 슬러그로 되돌리면 기존 이력도 정리되고 비공개 슬러그는 이력에 남지 않는다.
+        postApplicationService.modifyById(
+            actor = admin,
+            id = draft.id,
+            title = draft.title,
+            content = draft.content,
+            published = false,
+            listed = false,
+            expectedVersion = draft.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "hidden-v5",
+        )
+        assertThat(
+            jdbcTemplate.queryForList(
+                "SELECT slug FROM post_slug_history WHERE post_id = ? ORDER BY id ASC",
+                String::class.java,
+                draft.id,
+            ),
+        ).containsExactly("draft-only-v3", "published-v4")
+
+        postApplicationService.modifyById(
+            actor = admin,
+            id = draft.id,
+            title = draft.title,
+            content = draft.content,
+            published = false,
+            listed = false,
+            expectedVersion = draft.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "published-v4",
+        )
+        assertThat(
+            jdbcTemplate.queryForList(
+                "SELECT slug FROM post_slug_history WHERE post_id = ? ORDER BY id ASC",
+                String::class.java,
+                draft.id,
+            ),
+        ).containsExactly("draft-only-v3")
+    }
+
+    @Test
+    @DisplayName("연속 하이픈 포함 제목은 단일 하이픈 슬러그로 정규화되어 slug 엔드포인트에서 200으로 조회된다")
+    fun `titles with spaced or consecutive hyphens normalize to single hyphen and resolve via slug endpoint`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val spacedHyphenPost =
+            postApplicationService.write(
+                author = admin,
+                title = "Spring Boot - JPA Guide",
+                content = "spaced hyphen body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+            )
+        val doubleHyphenPost =
+            postApplicationService.write(
+                author = admin,
+                title = "a--b",
+                content = "double hyphen body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+            )
+
+        assertThat(spacedHyphenPost.slug).isEqualTo("spring-boot-jpa-guide")
+        assertThat(doubleHyphenPost.slug).isEqualTo("a-b")
+        clearSlugCaches()
+
+        mvc.get("/post/api/v1/posts/slug/spring-boot-jpa-guide").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(spacedHyphenPost.id) }
+            jsonPath("$.slug") { value("spring-boot-jpa-guide") }
+        }
+        mvc.get("/post/api/v1/posts/slug/a-b").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(doubleHyphenPost.id) }
+            jsonPath("$.slug") { value("a-b") }
+        }
+        mvc.get("/post/api/v1/posts/slug/spring-boot---jpa-guide").andExpect {
+            status { isNotFound() }
+        }
+    }
 }

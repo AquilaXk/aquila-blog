@@ -1,5 +1,8 @@
 package com.back.infrastructure
 
+import com.back.boundedContexts.post.adapter.persistence.PostSlugHistoryJdbcRepository
+import com.back.boundedContexts.post.domain.PostSlugPolicy
+import com.back.boundedContexts.post.dto.PostSlugResolution
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.flywaydb.core.Flyway
@@ -11,6 +14,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestMethodOrder
 import org.junit.jupiter.api.function.ThrowingSupplier
 import org.junit.jupiter.api.io.TempDir
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -294,6 +299,8 @@ class FlywayTestcontainersIntegrationTest {
                 Triple(12L, longTitle, false),
                 Triple(13L, "Hello World!", true),
                 Triple(14L, "Soft Deleted", true),
+                Triple(15L, "Spring Boot - JPA Guide", false),
+                Triple(16L, "a--b", false),
             )
         openConnection(slugJdbcUrl).use { conn ->
             conn.autoCommit = false
@@ -304,7 +311,8 @@ class FlywayTestcontainersIntegrationTest {
             }
             conn
                 .prepareStatement(
-                    "INSERT INTO post (id, author_id, title, content, deleted_at) VALUES (?, 1, ?, 'body', CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END)",
+                    "INSERT INTO post (id, author_id, title, content, published, listed, deleted_at) " +
+                        "VALUES (?, 1, ?, 'body', TRUE, TRUE, CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END)",
                 ).use { ps ->
                     rows.forEach { (id, title, deleted) ->
                         ps.setLong(1, id)
@@ -433,6 +441,18 @@ class FlywayTestcontainersIntegrationTest {
         assertEquals("a".repeat(158) + "-2", slugsById[12L])
         assertNull(slugsById[13L])
         assertNull(slugsById[14L])
+        assertEquals("spring-boot-jpa-guide", slugsById[15L])
+        assertEquals("a-b", slugsById[16L])
+        slugsById.values.filterNotNull().forEach { slug ->
+            assertTrue(PostSlugPolicy.isValidCanonicalSlug(slug), "Expected canonical slug for $slug")
+        }
+        val slugRepo =
+            PostSlugHistoryJdbcRepository(
+                JdbcTemplate(DriverManagerDataSource(slugJdbcUrl, postgres.username, postgres.password)),
+            )
+        assertEquals(PostSlugResolution.Found(15L), slugRepo.resolvePublicSlug("spring-boot-jpa-guide"))
+        assertEquals(PostSlugResolution.Found(16L), slugRepo.resolvePublicSlug("a-b"))
+        assertEquals(PostSlugResolution.NotFound, slugRepo.resolvePublicSlug("spring-boot---jpa-guide"))
     }
 
     private fun hasTable(

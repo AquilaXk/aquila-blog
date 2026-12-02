@@ -59,7 +59,7 @@ BEGIN
         raw_norm := trim(
             both '-' from regexp_replace(
                 lower(normalize(COALESCE(rec.title, ''), NFC)),
-                '[^a-z0-9가-힣-]+',
+                '[^a-z0-9가-힣]+',
                 '-',
                 'g'
             )

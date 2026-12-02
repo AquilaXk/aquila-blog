@@ -124,29 +124,97 @@ class PostSlugPolicyAndAssignmentTest {
         val repo = mock(PostSlugHistoryRepositoryPort::class.java)
         val support = PostSlugAssignmentSupport(repo)
         val author = Member(1L, "admin", null, "admin", "admin@test.com")
-        val post = Post(id = 10L, author = author, title = "First Post", content = "body")
+        val post = Post(id = 10L, author = author, title = "First Post", content = "body", published = true)
 
         `when`(repo.findConflictingSlugs("first-post", 10L)).thenReturn(setOf("first-post"))
         support.assignSlugForCreate(post, "First Post", null)
         assertThat(post.slug).isEqualTo("first-post-2")
 
-        assertThat(support.applySlugOnModify(post, "First Post", "first-post-2", wasTempDraft = false)).isFalse()
-        assertThat(support.applySlugOnModify(post, "Edited Title", null, wasTempDraft = false)).isFalse()
+        assertThat(
+            support.applySlugOnModify(post, "First Post", "first-post-2", wasTempDraft = false, wasPublished = true),
+        ).isFalse()
+        assertThat(
+            support.applySlugOnModify(post, "Edited Title", null, wasTempDraft = false, wasPublished = true),
+        ).isFalse()
 
         `when`(repo.findConflictingSlugs("second-post", 10L)).thenReturn(emptySet())
-        assertThat(support.applySlugOnModify(post, "First Post", "second-post", wasTempDraft = false)).isTrue()
+        assertThat(
+            support.applySlugOnModify(post, "First Post", "second-post", wasTempDraft = false, wasPublished = true),
+        ).isTrue()
         verify(repo).deleteHistoryForPostAndSlug(10L, "second-post")
         verify(repo).recordHistoryIfAbsent(10L, "first-post-2")
         assertThat(post.slug).isEqualTo("second-post")
 
+        val unpublishedDraft =
+            Post(
+                id = 20L,
+                author = author,
+                title = "Unpublished Draft",
+                content = "body",
+                published = false,
+                slug = "unpublished-v1",
+            )
+        `when`(repo.findConflictingSlugs("unpublished-v2", 20L)).thenReturn(emptySet())
+        assertThat(
+            support.applySlugOnModify(
+                unpublishedDraft,
+                "Unpublished Draft",
+                "unpublished-v2",
+                wasTempDraft = false,
+                wasPublished = false,
+            ),
+        ).isTrue()
+        verify(repo).deleteHistoryForPostAndSlug(20L, "unpublished-v2")
+        verify(repo, never()).recordHistoryIfAbsent(20L, "unpublished-v1")
+        assertThat(unpublishedDraft.slug).isEqualTo("unpublished-v2")
+
         val draft = Post(id = 11L, author = author, title = "Draft Title", content = "body", isTempDraft = true, slug = "old-temp")
         `when`(repo.findConflictingSlugs("new-temp", 11L)).thenReturn(emptySet())
-        assertThat(support.applySlugOnModify(draft, "Draft Title", "new-temp", wasTempDraft = true)).isTrue()
+        assertThat(
+            support.applySlugOnModify(draft, "Draft Title", "new-temp", wasTempDraft = true, wasPublished = false),
+        ).isTrue()
         verify(repo, never()).recordHistoryIfAbsent(11L, "old-temp")
+
+        val tempDraftFlaggedPublished =
+            Post(
+                id = 21L,
+                author = author,
+                title = "Flagged Temp",
+                content = "body",
+                published = true,
+                isTempDraft = true,
+                slug = "temp-21",
+            )
+        `when`(repo.findConflictingSlugs("temp-21-new", 21L)).thenReturn(emptySet())
+        assertThat(
+            support.applySlugOnModify(
+                tempDraftFlaggedPublished,
+                "Flagged Temp",
+                "temp-21-new",
+                wasTempDraft = true,
+                wasPublished = true,
+            ),
+        ).isTrue()
+        verify(repo, never()).recordHistoryIfAbsent(21L, "temp-21")
+
+        val blankSlugPublished = Post(id = 22L, author = author, title = "Blank Slug", content = "body", published = true, slug = "   ")
+        `when`(repo.findConflictingSlugs("filled-slug", 22L)).thenReturn(emptySet())
+        assertThat(
+            support.applySlugOnModify(
+                blankSlugPublished,
+                "Blank Slug",
+                "filled-slug",
+                wasTempDraft = false,
+                wasPublished = true,
+            ),
+        ).isTrue()
+        verify(repo, never()).recordHistoryIfAbsent(22L, "   ")
 
         val unslugged = Post(id = 12L, author = author, title = "Promoted Draft", content = "body", slug = null)
         `when`(repo.findConflictingSlugs("promoted-draft", 12L)).thenReturn(emptySet())
-        assertThat(support.applySlugOnModify(unslugged, "Promoted Draft", null, wasTempDraft = true)).isTrue()
+        assertThat(
+            support.applySlugOnModify(unslugged, "Promoted Draft", null, wasTempDraft = true, wasPublished = false),
+        ).isTrue()
         assertThat(unslugged.slug).isEqualTo("promoted-draft")
 
         val tempDraft = Post(id = 13L, author = author, title = "Temp", content = "body", slug = "temp-slug")

@@ -513,6 +513,7 @@ class PostApplicationService(
                     title = title,
                     explicitBaseSlug = explicitBaseSlug,
                     wasTempDraft = wasTempDraft,
+                    wasPublished = wasPublished,
                 )
             postRepository.flush()
             afterTags = postTagIndexService.syncPostTags(post)

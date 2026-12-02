@@ -305,6 +305,7 @@ internal class PostDeletedLifecycleApplicationService(
             hitCount = 0,
             tags = beforeTags,
             category = emptyList(),
+            slug = snapshot.slug,
         )
     }
 

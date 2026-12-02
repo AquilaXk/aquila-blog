@@ -47,7 +47,12 @@ class RevalidateEventListener(
             sourceEventUid = event.uid,
             aggregateType = event.aggregateType,
             aggregateId = event.aggregateId,
-            pathsToRevalidate = postRevalidatePaths(event.aggregateId, event.postDto.slug),
+            pathsToRevalidate =
+                postRevalidatePaths(
+                    aggregateId = event.aggregateId,
+                    slug = event.postDto.slug,
+                    previousSlug = if (event.wasPublic) event.previousSlug else null,
+                ),
         )
     }
 
@@ -89,13 +94,16 @@ class RevalidateEventListener(
     private fun postRevalidatePaths(
         aggregateId: Long,
         slug: String?,
+        previousSlug: String? = null,
     ): Set<String> =
         linkedSetOf<String>().apply {
             add("/")
             add("/posts/$aggregateId")
-            val trimmedSlug = slug?.trim()?.takeIf(String::isNotEmpty)
-            if (trimmedSlug != null) {
-                add("/posts/${UriUtils.encodePathSegment(trimmedSlug, StandardCharsets.UTF_8)}")
+            listOf(slug, previousSlug).forEach { candidate ->
+                val trimmedSlug = candidate?.trim()?.takeIf(String::isNotEmpty)
+                if (trimmedSlug != null) {
+                    add("/posts/${UriUtils.encodePathSegment(trimmedSlug, StandardCharsets.UTF_8)}")
+                }
             }
             add("/sitemap.xml")
         }

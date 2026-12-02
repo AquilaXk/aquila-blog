@@ -22,7 +22,8 @@
 - Keep feed and detail ETag seeds sensitive to the displayed post (`publishedAt` 포함) and author representation.
 - On `PostPublicReadQueryService` Redis cache hits (`snapshot`, `meta+content`, `backlinks`, `adjacent`, `series`, `@Cacheable` read pages), skip DB pre-checks (`isPublicDetailReadable`) and do not acquire a `@Transactional(readOnly = true)` DB transaction before cache resolution.
 - `GET /post/api/v1/posts/{id}` serves anonymous requests with `PostPublicReadCachePolicies.DETAIL` (`public, max-age=15, s-maxage=60, stale-while-revalidate=60`), weak `ETag` (`304 Not Modified`), `Vary: Authorization, Cookie`, and `Surrogate-Key` / `Cache-Tag` headers.
-- `GET /post/api/v1/posts/{id}` and `GET /post/api/v1/posts/slug/{slug}` enforce Fail-Closed isolation (`private, no-store, max-age=0`, `Vary: Authorization, Cookie`, no `ETag`, no `304`, no `Surrogate-Key`/`Cache-Tag`) whenever the request includes `Authorization`, auth cookies (`AuthCookieNames`), non-anonymous `SecurityContext`, or response `Authorization`/`Set-Cookie` headers.
+- `GET /post/api/v1/posts/{id}` and `GET /post/api/v1/posts/slug/{slug}` enforce Fail-Closed isolation (`private, no-store, max-age=0`, `Vary: Authorization, Cookie`, no `ETag`, no `304`, and no surrogate headers).
+- Fail-Closed isolation triggers when requests include `Authorization`, auth cookies (`AuthCookieNames`), non-anonymous `SecurityContext`, or response `Authorization` or `Set-Cookie` headers.
 - `GET /post/api/v1/posts/slug/{slug}` resolves canonical slugs through `PostQueryCacheNames.SLUG_RESOLVE`.
 - A `Found` result delegates to `postId` detail caches.
 - A `Redirect` result returns `301 Moved Permanently` with `Location` and `X-Canonical-Post-Slug`, and non-public or missing posts return `404`.

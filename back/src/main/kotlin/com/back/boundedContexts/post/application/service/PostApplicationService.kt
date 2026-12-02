@@ -45,6 +45,7 @@ import com.back.standard.extensions.getOrThrow
 import org.slf4j.LoggerFactory
 import org.springframework.orm.ObjectOptimisticLockingFailureException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
@@ -74,6 +75,7 @@ class PostApplicationService(
     private val postRevisionRepository: PostRevisionRepositoryPort? = null,
     private val clock: Clock = Clock.systemUTC(),
     private val postSlugHistoryRepository: PostSlugHistoryRepositoryPort? = null,
+    private val transactionManager: PlatformTransactionManager? = null,
 ) : PostUseCase {
     private val logger = LoggerFactory.getLogger(PostApplicationService::class.java)
     private val summaryWritePolicy = PostSummaryWritePolicy()
@@ -156,7 +158,6 @@ class PostApplicationService(
 
     override fun randomSecureTip(): String = secureTipPort.randomSecureTip()
 
-    @Transactional
     override fun write(
         author: Member,
         title: String,
@@ -172,26 +173,68 @@ class PostApplicationService(
         seriesOrder: Int?,
         canonicalUrl: String?,
         slug: String?,
-    ): Post {
-        summaryWritePolicy.validateCreateIntent(summary, summaryMode)
-        val explicitBaseSlug = slug?.let(PostSlugPolicy::resolveBaseSlugForExplicitInput)
-        val normalizedMetadata =
-            PostPublishingMetadataValidator.normalizeAll(
-                published = published,
-                scheduledAt = scheduledAt,
-                existingScheduledAt = null,
-                seriesName = seriesName,
-                seriesOrder = seriesOrder,
-                canonicalUrl = canonicalUrl,
-                now = clock.instant(),
-            )
-        val persistenceAuthor = author
-        val normalizedIdempotencyKey = idempotencyKey?.trim()?.takeIf { it.isNotBlank() }
+    ): Post =
+        PostSlugConflictRetry.executeInTransactionWithRetry(transactionManager, logger, "write") {
+            summaryWritePolicy.validateCreateIntent(summary, summaryMode)
+            val explicitBaseSlug = slug?.let(PostSlugPolicy::resolveBaseSlugForExplicitInput)
+            val normalizedMetadata =
+                PostPublishingMetadataValidator.normalizeAll(
+                    published = published,
+                    scheduledAt = scheduledAt,
+                    existingScheduledAt = null,
+                    seriesName = seriesName,
+                    seriesOrder = seriesOrder,
+                    canonicalUrl = canonicalUrl,
+                    now = clock.instant(),
+                )
+            val persistenceAuthor = author
+            val normalizedIdempotencyKey = idempotencyKey?.trim()?.takeIf { it.isNotBlank() }
 
-        if (normalizedIdempotencyKey == null) {
+            if (normalizedIdempotencyKey == null) {
+                val written =
+                    writeNewPost(
+                        persistenceAuthor = persistenceAuthor,
+                        title = title,
+                        content = content,
+                        published = published,
+                        listed = listed,
+                        contentHtml = contentHtml,
+                        summary = summary,
+                        summaryMode = summaryMode,
+                        normalizedMetadata = normalizedMetadata,
+                        explicitBaseSlug = explicitBaseSlug,
+                    )
+                return@executeInTransactionWithRetry completePostWrite(
+                    post = written.post,
+                    actor = author,
+                    createdTags = written.createdTags,
+                    currentAttachmentKeys = written.currentAttachmentKeys,
+                    idempotencyKey = null,
+                )
+            }
+
+            // 같은 작성자의 keyed 요청은 slot 조회 전에 작성자 행을 직렬화한다.
+            val lockedAuthor =
+                memberRepository
+                    .findByIdForUpdate(persistenceAuthor.id)
+                    .orElseThrow { AppException(ErrorCode.NOT_FOUND, "회원을 찾을 수 없습니다.") }
+
+            val existingRequest =
+                postWriteRequestIdempotencyRepository.findByActorAndRequestKey(
+                    lockedAuthor,
+                    normalizedIdempotencyKey,
+                )
+
+            if (existingRequest?.postId != null) {
+                return@executeInTransactionWithRetry findById(existingRequest.postId!!)
+                    ?: throw AppException(ErrorCode.POST_CONCURRENT_EDIT, "이전 작성 요청 결과를 확인할 수 없습니다. 다시 시도해주세요.")
+            }
+
+            val requestSlot = existingRequest ?: createIdempotencyRequestSlot(lockedAuthor, normalizedIdempotencyKey)
+
             val written =
                 writeNewPost(
-                    persistenceAuthor = persistenceAuthor,
+                    persistenceAuthor = lockedAuthor,
                     title = title,
                     content = content,
                     published = published,
@@ -202,58 +245,17 @@ class PostApplicationService(
                     normalizedMetadata = normalizedMetadata,
                     explicitBaseSlug = explicitBaseSlug,
                 )
-            return completePostWrite(
+
+            requestSlot.postId = written.post.id
+            postWriteRequestIdempotencyRepository.save(requestSlot)
+            completePostWrite(
                 post = written.post,
                 actor = author,
                 createdTags = written.createdTags,
                 currentAttachmentKeys = written.currentAttachmentKeys,
-                idempotencyKey = null,
+                idempotencyKey = normalizedIdempotencyKey,
             )
         }
-
-        // 같은 작성자의 keyed 요청은 slot 조회 전에 작성자 행을 직렬화한다.
-        val lockedAuthor =
-            memberRepository
-                .findByIdForUpdate(persistenceAuthor.id)
-                .orElseThrow { AppException(ErrorCode.NOT_FOUND, "회원을 찾을 수 없습니다.") }
-
-        val existingRequest =
-            postWriteRequestIdempotencyRepository.findByActorAndRequestKey(
-                lockedAuthor,
-                normalizedIdempotencyKey,
-            )
-
-        if (existingRequest?.postId != null) {
-            return findById(existingRequest.postId!!)
-                ?: throw AppException(ErrorCode.POST_CONCURRENT_EDIT, "이전 작성 요청 결과를 확인할 수 없습니다. 다시 시도해주세요.")
-        }
-
-        val requestSlot = existingRequest ?: createIdempotencyRequestSlot(lockedAuthor, normalizedIdempotencyKey)
-
-        val written =
-            writeNewPost(
-                persistenceAuthor = lockedAuthor,
-                title = title,
-                content = content,
-                published = published,
-                listed = listed,
-                contentHtml = contentHtml,
-                summary = summary,
-                summaryMode = summaryMode,
-                normalizedMetadata = normalizedMetadata,
-                explicitBaseSlug = explicitBaseSlug,
-            )
-
-        requestSlot.postId = written.post.id
-        postWriteRequestIdempotencyRepository.save(requestSlot)
-        return completePostWrite(
-            post = written.post,
-            actor = author,
-            createdTags = written.createdTags,
-            currentAttachmentKeys = written.currentAttachmentKeys,
-            idempotencyKey = normalizedIdempotencyKey,
-        )
-    }
 
     private fun completePostWrite(
         post: Post,
@@ -313,7 +315,6 @@ class PostApplicationService(
 
     override fun findLatest(): Post? = postRepository.findFirstByOrderByIdDesc()
 
-    @Transactional
     override fun modifyById(
         actor: Member,
         id: Long,
@@ -331,31 +332,68 @@ class PostApplicationService(
         canonicalUrl: String?,
         updatePublishingMetadata: Boolean,
         slug: String?,
-    ): Post {
-        val post = postRepository.findById(id).getOrNull().getOrThrow()
-        modify(
-            actor = actor,
-            post = post,
-            title = title,
-            content = content,
-            published = published,
-            listed = listed,
-            expectedVersion = expectedVersion,
-            contentHtml = contentHtml,
-            summary = summary,
-            summaryMode = summaryMode,
-            scheduledAt = scheduledAt,
-            seriesName = seriesName,
-            seriesOrder = seriesOrder,
-            canonicalUrl = canonicalUrl,
-            updatePublishingMetadata = updatePublishingMetadata,
-            slug = slug,
-        )
-        return post
-    }
+    ): Post =
+        PostSlugConflictRetry.executeInTransactionWithRetry(transactionManager, logger, "modify") {
+            val post = postRepository.findById(id).getOrNull().getOrThrow()
+            modifyInternal(
+                actor = actor,
+                post = post,
+                title = title,
+                content = content,
+                published = published,
+                listed = listed,
+                expectedVersion = expectedVersion,
+                contentHtml = contentHtml,
+                summary = summary,
+                summaryMode = summaryMode,
+                scheduledAt = scheduledAt,
+                seriesName = seriesName,
+                seriesOrder = seriesOrder,
+                canonicalUrl = canonicalUrl,
+                updatePublishingMetadata = updatePublishingMetadata,
+                slug = slug,
+            )
+            post
+        }
 
     @Transactional
     override fun modify(
+        actor: Member,
+        post: Post,
+        title: String,
+        content: String,
+        published: Boolean?,
+        listed: Boolean?,
+        expectedVersion: Long,
+        contentHtml: String?,
+        summary: String?,
+        summaryMode: PostSummaryMode?,
+        scheduledAt: Instant?,
+        seriesName: String?,
+        seriesOrder: Int?,
+        canonicalUrl: String?,
+        updatePublishingMetadata: Boolean,
+        slug: String?,
+    ) = modifyInternal(
+        actor = actor,
+        post = post,
+        title = title,
+        content = content,
+        published = published,
+        listed = listed,
+        expectedVersion = expectedVersion,
+        contentHtml = contentHtml,
+        summary = summary,
+        summaryMode = summaryMode,
+        scheduledAt = scheduledAt,
+        seriesName = seriesName,
+        seriesOrder = seriesOrder,
+        canonicalUrl = canonicalUrl,
+        updatePublishingMetadata = updatePublishingMetadata,
+        slug = slug,
+    )
+
+    private fun modifyInternal(
         actor: Member,
         post: Post,
         title: String,
@@ -408,6 +446,7 @@ class PostApplicationService(
         val previousSeriesName = post.seriesName
         val previousSeriesOrder = post.seriesOrder
         val previousCanonicalUrl = post.canonicalUrl
+        val previousSlug = post.slug
         val wasPublic = post.published && post.listed
         val wasPublished = post.published
         val previousTags = postTagIndexService.extractNormalizedTags(previousContent)
@@ -547,6 +586,7 @@ class PostApplicationService(
                 previousTags,
                 afterTags,
                 wasPublic = wasPublished,
+                previousSlug = if (wasPublished && slugChanged) previousSlug else null,
             ),
         )
         logger.info("post_update_completed postId={} actorId={}", post.id, actor.id)
@@ -787,8 +827,10 @@ class PostApplicationService(
         pageSize: Int,
     ): PagedResult<AdmDeletedPostDto> = deletedLifecycleApplicationService.findDeletedPagedByKwForAdmin(kw, page, pageSize)
 
-    @Transactional
-    override fun restoreDeletedByIdForAdmin(id: Long): Post = deletedLifecycleApplicationService.restoreDeletedByIdForAdmin(id)
+    override fun restoreDeletedByIdForAdmin(id: Long): Post =
+        PostSlugConflictRetry.executeInTransactionWithRetry(transactionManager, logger, "restore") {
+            deletedLifecycleApplicationService.restoreDeletedByIdForAdmin(id)
+        }
 
     @Transactional
     override fun hardDeleteDeletedByIdForAdmin(id: Long) = deletedLifecycleApplicationService.hardDeleteDeletedByIdForAdmin(id)
@@ -904,131 +946,131 @@ class PostApplicationService(
 
     override fun findTemp(author: Member): Post? = postTempDraftService.findTemp(author)
 
-    @Transactional
     override fun saveTempDraft(
         actor: Member,
         postId: Long,
         request: PostTempDraftSaveRequest,
-    ): Post {
-        val post =
-            postRepository.findById(postId).orElse(null)
-                ?: throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-        if (post.deletedAt != null) {
-            throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-        }
-        post.checkActorCanModify(actor)
-        if (!postTempDraftService.isTempDraft(post) || post.published) {
-            throw AppException(ErrorCode.BAD_REQUEST, "임시저장 상태의 글만 임시초안 자동저장을 수행할 수 있습니다.")
-        }
-        postHydrationService.hydratePostAttrs(post)
+    ): Post =
+        PostSlugConflictRetry.executeInTransactionWithRetry(transactionManager, logger, "temp-draft-save") {
+            val post =
+                postRepository.findById(postId).orElse(null)
+                    ?: throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
+            if (post.deletedAt != null) {
+                throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
+            }
+            post.checkActorCanModify(actor)
+            if (!postTempDraftService.isTempDraft(post) || post.published) {
+                throw AppException(ErrorCode.BAD_REQUEST, "임시저장 상태의 글만 임시초안 자동저장을 수행할 수 있습니다.")
+            }
+            postHydrationService.hydratePostAttrs(post)
 
-        val currentVersion = post.version ?: 0L
-        if (request.version != null && request.version != currentVersion) {
-            throw AppException(
-                ErrorCode.POST_CONCURRENT_EDIT,
-                "다른 세션에서 이미 수정되었습니다. 최신 글을 다시 불러온 뒤 수정해주세요.",
-            )
-        }
+            val currentVersion = post.version ?: 0L
+            if (request.version != null && request.version != currentVersion) {
+                throw AppException(
+                    ErrorCode.POST_CONCURRENT_EDIT,
+                    "다른 세션에서 이미 수정되었습니다. 최신 글을 다시 불러온 뒤 수정해주세요.",
+                )
+            }
 
-        val previousTitle = post.title
-        val previousContent = post.content
-        val previousSummaryText = post.summaryText
-        val previousSummarySource = post.summarySource
-        val previousTags = postTagIndexService.extractNormalizedTags(previousContent)
+            val previousTitle = post.title
+            val previousContent = post.content
+            val previousSummaryText = post.summaryText
+            val previousSummarySource = post.summarySource
+            val previousTags = postTagIndexService.extractNormalizedTags(previousContent)
 
-        val thumbnail =
-            request.thumbnail?.trim()?.takeIf(String::isNotBlank)
-                ?: PostPreviewExtractor.extractThumbnail(request.content)
+            val thumbnail =
+                request.thumbnail?.trim()?.takeIf(String::isNotBlank)
+                    ?: PostPreviewExtractor.extractThumbnail(request.content)
 
-        val resolvedSummary =
-            summaryWritePolicy.resolveForModify(
+            val resolvedSummary =
+                summaryWritePolicy.resolveForModify(
+                    title = request.title,
+                    content = request.content,
+                    previousTitle = previousTitle,
+                    previousContent = previousContent,
+                    previousSummaryText = previousSummaryText,
+                    previousSummarySource = previousSummarySource,
+                    submittedSummary = request.summary,
+                    requestedMode = request.summaryMode,
+                )
+
+            val normalizedMetadata =
+                PostPublishingMetadataValidator.normalizeAll(
+                    published = false,
+                    scheduledAt = request.scheduledAt,
+                    existingScheduledAt = post.scheduledAt,
+                    seriesName = request.seriesName,
+                    seriesOrder = request.seriesOrder,
+                    canonicalUrl = request.canonicalUrl,
+                    now = clock.instant(),
+                )
+            val explicitBaseSlug = request.slug?.let(PostSlugPolicy::resolveBaseSlugForExplicitInput)
+            val resolvedTempSlug = slugAssignmentSupport.resolveSlugForTempDraftSave(post, explicitBaseSlug)
+
+            val isSameSummary =
+                resolvedSummary == null ||
+                    (resolvedSummary.text == previousSummaryText && resolvedSummary.source == previousSummarySource)
+
+            val isSameMetadata =
+                post.scheduledAt == normalizedMetadata.scheduledAt &&
+                    post.seriesName == normalizedMetadata.seriesName &&
+                    post.seriesOrder == normalizedMetadata.seriesOrder &&
+                    post.canonicalUrl == normalizedMetadata.canonicalUrl &&
+                    post.slug == resolvedTempSlug
+
+            val isNoOp =
+                previousTitle == request.title &&
+                    previousContent == request.content &&
+                    post.thumbnail == thumbnail &&
+                    isSameSummary &&
+                    isSameMetadata
+
+            if (isNoOp) {
+                return@executeInTransactionWithRetry post
+            }
+
+            post.modify(
                 title = request.title,
                 content = request.content,
-                previousTitle = previousTitle,
-                previousContent = previousContent,
-                previousSummaryText = previousSummaryText,
-                previousSummarySource = previousSummarySource,
-                submittedSummary = request.summary,
-                requestedMode = request.summaryMode,
-            )
-
-        val normalizedMetadata =
-            PostPublishingMetadataValidator.normalizeAll(
                 published = false,
-                scheduledAt = request.scheduledAt,
-                existingScheduledAt = post.scheduledAt,
-                seriesName = request.seriesName,
-                seriesOrder = request.seriesOrder,
-                canonicalUrl = request.canonicalUrl,
-                now = clock.instant(),
+                listed = false,
+                thumbnail = thumbnail,
             )
-        val explicitBaseSlug = request.slug?.let(PostSlugPolicy::resolveBaseSlugForExplicitInput)
-        val resolvedTempSlug = slugAssignmentSupport.resolveSlugForTempDraftSave(post, explicitBaseSlug)
+            post.updatePublishingMetadata(
+                scheduledAt = normalizedMetadata.scheduledAt,
+                seriesName = normalizedMetadata.seriesName,
+                seriesOrder = normalizedMetadata.seriesOrder,
+                canonicalUrl = normalizedMetadata.canonicalUrl,
+            )
+            post.slug = resolvedTempSlug
+            post.isTempDraft = true
+            post.published = false
+            post.listed = false
+            postTempDraftService.updateTempDraftMarker(post.author, post.id)
 
-        val isSameSummary =
-            resolvedSummary == null ||
-                (resolvedSummary.text == previousSummaryText && resolvedSummary.source == previousSummarySource)
+            resolvedSummary?.let { resolved -> summaryWritePolicy.applyResolvedSummary(post, resolved) }
 
-        val isSameMetadata =
-            post.scheduledAt == normalizedMetadata.scheduledAt &&
-                post.seriesName == normalizedMetadata.seriesName &&
-                post.seriesOrder == normalizedMetadata.seriesOrder &&
-                post.canonicalUrl == normalizedMetadata.canonicalUrl &&
-                post.slug == resolvedTempSlug
-
-        val isNoOp =
-            previousTitle == request.title &&
-                previousContent == request.content &&
-                post.thumbnail == thumbnail &&
-                isSameSummary &&
-                isSameMetadata
-
-        if (isNoOp) {
-            return post
+            val afterTags = postTagIndexService.syncPostTags(post)
+            val currentAttachmentKeys = UploadedFileUrlCodec.extractPartitionedObjectKeysFromContent(post.content)
+            postRepository.syncImageReferences(post.id, currentAttachmentKeys.allKeys())
+            postRepository.flush()
+            sideEffectDispatcher.enqueue(
+                PostWriteSideEffectCommand(
+                    postId = post.id,
+                    previousContent = previousContent,
+                    currentContent = post.content,
+                    deletedContent = null,
+                    beforeTags = previousTags,
+                    afterTags = afterTags,
+                    cacheInvalidationScope = PostReadCacheInvalidationScope.AdminPostListAndDetail,
+                    evictReason = "temp-draft-save",
+                    recommendationAction = PostRecommendationSideEffect.NONE,
+                    preExtractedCurrentKeys = currentAttachmentKeys,
+                ),
+                null,
+            )
+            post
         }
-
-        post.modify(
-            title = request.title,
-            content = request.content,
-            published = false,
-            listed = false,
-            thumbnail = thumbnail,
-        )
-        post.updatePublishingMetadata(
-            scheduledAt = normalizedMetadata.scheduledAt,
-            seriesName = normalizedMetadata.seriesName,
-            seriesOrder = normalizedMetadata.seriesOrder,
-            canonicalUrl = normalizedMetadata.canonicalUrl,
-        )
-        post.slug = resolvedTempSlug
-        post.isTempDraft = true
-        post.published = false
-        post.listed = false
-        postTempDraftService.updateTempDraftMarker(post.author, post.id)
-
-        resolvedSummary?.let { resolved -> summaryWritePolicy.applyResolvedSummary(post, resolved) }
-
-        val afterTags = postTagIndexService.syncPostTags(post)
-        val currentAttachmentKeys = UploadedFileUrlCodec.extractPartitionedObjectKeysFromContent(post.content)
-        postRepository.syncImageReferences(post.id, currentAttachmentKeys.allKeys())
-        postRepository.flush()
-        sideEffectDispatcher.enqueue(
-            PostWriteSideEffectCommand(
-                postId = post.id,
-                previousContent = previousContent,
-                currentContent = post.content,
-                deletedContent = null,
-                beforeTags = previousTags,
-                afterTags = afterTags,
-                cacheInvalidationScope = PostReadCacheInvalidationScope.AdminPostListAndDetail,
-                evictReason = "temp-draft-save",
-                recommendationAction = PostRecommendationSideEffect.NONE,
-                preExtractedCurrentKeys = currentAttachmentKeys,
-            ),
-            null,
-        )
-        return post
-    }
 
     @Transactional
     override fun getOrCreateTemp(author: Member): Pair<Post, Boolean> =
@@ -1104,12 +1146,14 @@ class PostApplicationService(
     @Transactional(readOnly = true)
     override fun findPublicSeriesPostTags(): Map<Long, List<String>> = postRepository.findPublicSeriesPostTags()
 
-    @Transactional
     override fun bulkActionForAdmin(
         actor: Member,
         ids: List<Long>,
         action: AdmPostBulkActionType,
-    ): AdmPostBulkActionResBody = adminBulkApplicationService.bulkActionForAdmin(actor, ids, action)
+    ): AdmPostBulkActionResBody =
+        PostSlugConflictRetry.executeInTransactionWithRetry(transactionManager, logger, "bulk-${action.name.lowercase()}") {
+            adminBulkApplicationService.bulkActionForAdmin(actor, ids, action)
+        }
 
     private fun findAndHydratePagedPosts(
         page: Int,

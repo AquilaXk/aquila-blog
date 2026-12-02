@@ -120,6 +120,7 @@ class PostReadCacheInvalidatorTest {
         put(PostQueryCacheNames.ADJACENT_POSTS, 77L)
         put(PostQueryCacheNames.SERIES_LIST, "public")
         put(PostQueryCacheNames.SEARCH_FACETS, "facets:kw=kotlin:tag=_:series=_")
+        put(PostQueryCacheNames.SLUG_RESOLVE, "test-slug")
 
         // when
         invalidator.invalidate(
@@ -200,6 +201,7 @@ class PostReadCacheInvalidatorTest {
         assertThat(get(PostQueryCacheNames.ADJACENT_POSTS, 77L)).isNull()
         assertThat(get(PostQueryCacheNames.SERIES_LIST, "public")).isNull()
         assertThat(get(PostQueryCacheNames.SEARCH_FACETS, "facets:kw=kotlin:tag=_:series=_")).isNull()
+        assertThat(get(PostQueryCacheNames.SLUG_RESOLVE, "test-slug")).isNull()
         assertThat(meterRegistry.find("post.read.cache.evict").counters()).isNotEmpty
     }
 
@@ -214,6 +216,7 @@ class PostReadCacheInvalidatorTest {
         put(PostQueryCacheNames.DETAIL_PUBLIC_CONTENT, 101L)
         put(PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE, 101L)
         put(PostQueryCacheNames.ADJACENT_POSTS, 101L)
+        put(PostQueryCacheNames.SLUG_RESOLVE, "detail-slug")
 
         // when
         invalidator.invalidate(
@@ -236,6 +239,7 @@ class PostReadCacheInvalidatorTest {
         assertThat(get(PostQueryCacheNames.DETAIL_PUBLIC_CONTENT, 101L)).isNull()
         assertThat(get(PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE, 101L)).isNull()
         assertThat(get(PostQueryCacheNames.ADJACENT_POSTS, 101L)).isNull()
+        assertThat(get(PostQueryCacheNames.SLUG_RESOLVE, "detail-slug")).isNull()
     }
 
     @Test
@@ -661,6 +665,24 @@ class PostReadCacheInvalidatorTest {
         assertThat(get(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, 10L)).isNull()
         assertThat(get(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, 20L)).isNull()
         assertThat(get(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, 30L)).isEqualTo("cached")
+    }
+
+    @Test
+    @DisplayName("AdminPostListOnly 범위 무효화는 SLUG_RESOLVE 공개 캐시를 보존한다")
+    fun adminPostListOnlyPreservesSlugResolveCache() {
+        put(PostQueryCacheNames.ADMIN_POSTS_FIRST_PAGE, "page=1")
+        put(PostQueryCacheNames.SLUG_RESOLVE, "keep-slug")
+
+        invalidator.invalidate(
+            PostReadCacheInvalidationRequest(
+                postId = 10L,
+                scope = PostReadCacheInvalidationScope.AdminPostListOnly,
+                evictReason = "admin-only",
+            ),
+        )
+
+        assertThat(get(PostQueryCacheNames.ADMIN_POSTS_FIRST_PAGE, "page=1")).isNull()
+        assertThat(get(PostQueryCacheNames.SLUG_RESOLVE, "keep-slug")).isEqualTo("cached")
     }
 
     private fun put(

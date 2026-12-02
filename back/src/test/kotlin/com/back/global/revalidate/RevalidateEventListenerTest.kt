@@ -5,6 +5,8 @@ import com.back.boundedContexts.member.application.service.MemberApplicationServ
 import com.back.boundedContexts.member.dto.MemberDto
 import com.back.boundedContexts.post.application.service.PostApplicationService
 import com.back.boundedContexts.post.dto.PostDto
+import com.back.boundedContexts.post.event.PostDeletedEvent
+import com.back.boundedContexts.post.event.PostModifiedEvent
 import com.back.boundedContexts.post.event.PostWrittenEvent
 import com.back.boundedContexts.post.model.PostSummaryMode
 import com.back.global.revalidate.adapter.event.RevalidateEventListener
@@ -186,5 +188,157 @@ class RevalidateEventListenerTest : BaseSeededIntegrationTest() {
                 objectMapper.readValue(envelope.payloadJson, RevalidateHomePayload::class.java).path
             }
         assertThat(paths).containsExactlyInAnyOrder("/", "/about")
+    }
+
+    @Test
+    fun `공개 글 slug 변경 시 새 slug와 이전 slug 경로를 모두 revalidate하고 비공개 이력은 제외한다`() {
+        val testId = UUID.randomUUID().toString().take(8)
+        val author =
+            memberApplicationService.join(
+                username = "revalidate-mod-$testId",
+                password = "Abcd1234!",
+                nickname = "수정작성자-$testId",
+                profileImgUrl = null,
+                email = "revalidate-mod-$testId@example.com",
+            )
+        val post =
+            postApplicationService.write(
+                author = author,
+                title = "slug-rename-$testId",
+                content = "content",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "new-slug-$testId",
+            )
+
+        val previousTaskIds = taskRepository.findAll().map { it.id }.toSet()
+        revalidateEventListener.handle(
+            PostModifiedEvent(
+                uid = UUID.randomUUID(),
+                postDto = PostDto(post),
+                actorDto = MemberDto(author),
+                wasPublic = true,
+                previousSlug = "한글-이전-$testId",
+            ),
+        )
+
+        var renameTasks = emptyList<com.back.global.task.domain.Task>()
+        repeat(30) {
+            val newTasks = taskRepository.findAll().filter { task -> task.id !in previousTaskIds }
+            renameTasks =
+                newTasks.filter {
+                    it.taskType == "global.revalidate.home" &&
+                        it.aggregateId == post.id
+                }
+            if (renameTasks.size == 5) return@repeat
+            Thread.sleep(100)
+        }
+        val encodedPreviousSlug =
+            org.springframework.web.util.UriUtils.encodePathSegment(
+                "한글-이전-$testId",
+                java.nio.charset.StandardCharsets.UTF_8,
+            )
+        val renamePaths =
+            renameTasks.map { task ->
+                val envelope = objectMapper.readValue(task.payload, TaskPayloadEnvelope::class.java)
+                objectMapper.readValue(envelope.payloadJson, RevalidateHomePayload::class.java).path
+            }
+        assertThat(renamePaths).containsExactlyInAnyOrder(
+            "/",
+            "/posts/${post.id}",
+            "/posts/${post.slug}",
+            "/posts/$encodedPreviousSlug",
+            "/sitemap.xml",
+        )
+
+        val afterFirstTaskIds = taskRepository.findAll().map { it.id }.toSet()
+        revalidateEventListener.handle(
+            PostModifiedEvent(
+                uid = UUID.randomUUID(),
+                postDto = PostDto(post),
+                actorDto = MemberDto(author),
+                wasPublic = false,
+                previousSlug = "secret-draft-$testId",
+            ),
+        )
+
+        var nonPublicPreviousTasks = emptyList<com.back.global.task.domain.Task>()
+        repeat(30) {
+            val newTasks = taskRepository.findAll().filter { task -> task.id !in afterFirstTaskIds }
+            nonPublicPreviousTasks =
+                newTasks.filter {
+                    it.taskType == "global.revalidate.home" &&
+                        it.aggregateId == post.id
+                }
+            if (nonPublicPreviousTasks.size == 4) return@repeat
+            Thread.sleep(100)
+        }
+        val nonPublicPaths =
+            nonPublicPreviousTasks.map { task ->
+                val envelope = objectMapper.readValue(task.payload, TaskPayloadEnvelope::class.java)
+                objectMapper.readValue(envelope.payloadJson, RevalidateHomePayload::class.java).path
+            }
+        assertThat(nonPublicPaths).containsExactlyInAnyOrder(
+            "/",
+            "/posts/${post.id}",
+            "/posts/${post.slug}",
+            "/sitemap.xml",
+        )
+    }
+
+    @Test
+    fun `공개 글 삭제 이벤트는 slug 경로 revalidate task도 큐에 적재한다`() {
+        val testId = UUID.randomUUID().toString().take(8)
+        val author =
+            memberApplicationService.join(
+                username = "revalidate-del-$testId",
+                password = "Abcd1234!",
+                nickname = "삭제작성자-$testId",
+                profileImgUrl = null,
+                email = "revalidate-del-$testId@example.com",
+            )
+        val post =
+            postApplicationService.write(
+                author = author,
+                title = "slug-delete-$testId",
+                content = "content",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "deleted-slug-$testId",
+            )
+
+        val previousTaskIds = taskRepository.findAll().map { it.id }.toSet()
+        revalidateEventListener.handle(
+            PostDeletedEvent(
+                uid = UUID.randomUUID(),
+                postDto = PostDto(post),
+                actorDto = MemberDto(author),
+            ),
+        )
+
+        var deleteTasks = emptyList<com.back.global.task.domain.Task>()
+        repeat(30) {
+            val newTasks = taskRepository.findAll().filter { task -> task.id !in previousTaskIds }
+            deleteTasks =
+                newTasks.filter {
+                    it.taskType == "global.revalidate.home" &&
+                        it.aggregateId == post.id
+                }
+            if (deleteTasks.size == 4) return@repeat
+            Thread.sleep(100)
+        }
+        val paths =
+            deleteTasks.map { task ->
+                val envelope = objectMapper.readValue(task.payload, TaskPayloadEnvelope::class.java)
+                objectMapper.readValue(envelope.payloadJson, RevalidateHomePayload::class.java).path
+            }
+        assertThat(paths).containsExactlyInAnyOrder(
+            "/",
+            "/posts/${post.id}",
+            "/posts/${post.slug}",
+            "/sitemap.xml",
+        )
     }
 }

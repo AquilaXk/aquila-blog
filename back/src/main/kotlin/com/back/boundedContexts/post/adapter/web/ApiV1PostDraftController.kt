@@ -59,7 +59,6 @@ class ApiV1PostDraftController(
     }
 
     @PutMapping("/temp/{id}")
-    @Transactional
     @Operation(summary = "임시저장 글 비승격 자동저장")
     fun saveTempDraft(
         @PathVariable @Positive id: Long,

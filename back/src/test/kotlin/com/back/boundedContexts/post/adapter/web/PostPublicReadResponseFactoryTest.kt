@@ -1058,6 +1058,51 @@ class PostPublicReadResponseFactoryTest {
         assertThat(cookieResponse.getHeader(HttpHeaders.VARY)).contains("Authorization", "Cookie")
     }
 
+    @Test
+    @DisplayName("301 slug 리다이렉트 응답은 UTF-8 Location, X-Canonical-Post-Slug, 비중복 Server-Timing을 설정한다")
+    fun respondSlugRedirectSetsCanonicalHeadersAndSingleCachePolicyMetric() {
+        val anonRequest = MockHttpServletRequest("GET", "/post/api/v1/posts/slug/old-slug")
+        val anonResponse = MockHttpServletResponse()
+
+        val anonEntity =
+            responseFactory.respondSlugRedirect(
+                request = anonRequest,
+                response = anonResponse,
+                targetSlug = "한글-새-슬러그",
+                startedAtNanos = System.nanoTime(),
+            )
+
+        assertThat(anonEntity.statusCode).isEqualTo(HttpStatus.MOVED_PERMANENTLY)
+        assertThat(anonEntity.headers.getFirst(HttpHeaders.LOCATION))
+            .isEqualTo("/post/api/v1/posts/slug/%ED%95%9C%EA%B8%80-%EC%83%88-%EC%8A%AC%EB%9F%AC%EA%B7%B8")
+        assertThat(anonEntity.headers.getFirst("X-Canonical-Post-Slug"))
+            .isEqualTo("%ED%95%9C%EA%B8%80-%EC%83%88-%EC%8A%AC%EB%9F%AC%EA%B7%B8")
+        assertThat(anonResponse.getHeader(HttpHeaders.CACHE_CONTROL)).contains("public")
+        val anonServerTiming = anonResponse.getHeaders("Server-Timing").joinToString(",")
+        assertThat(anonServerTiming.split("cache-policy;desc=").size - 1).isEqualTo(1)
+
+        val authRequest =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/slug/old-slug").apply {
+                addHeader(HttpHeaders.AUTHORIZATION, "Bearer secret-token")
+            }
+        val authResponse = MockHttpServletResponse()
+        val authEntity =
+            responseFactory.respondSlugRedirect(
+                request = authRequest,
+                response = authResponse,
+                targetSlug = "new-ascii-slug",
+                startedAtNanos = System.nanoTime(),
+            )
+
+        assertThat(authEntity.statusCode).isEqualTo(HttpStatus.MOVED_PERMANENTLY)
+        assertThat(authEntity.headers.getFirst(HttpHeaders.LOCATION))
+            .isEqualTo("/post/api/v1/posts/slug/new-ascii-slug")
+        assertThat(authEntity.headers.getFirst("X-Canonical-Post-Slug")).isEqualTo("new-ascii-slug")
+        assertThat(authResponse.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("private, no-store, max-age=0")
+        val authServerTiming = authResponse.getHeaders("Server-Timing").joinToString(",")
+        assertThat(authServerTiming.split("cache-policy;desc=").size - 1).isEqualTo(1)
+    }
+
     private fun feedPost(
         id: Long,
         modifiedAt: Instant,

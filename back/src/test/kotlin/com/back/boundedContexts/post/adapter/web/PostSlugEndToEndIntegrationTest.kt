@@ -1,15 +1,19 @@
 package com.back.boundedContexts.post.adapter.web
 
 import com.back.boundedContexts.member.application.service.ActorApplicationService
+import com.back.boundedContexts.post.application.port.output.PostSlugHistoryRepositoryPort
 import com.back.boundedContexts.post.application.service.PostApplicationService
 import com.back.boundedContexts.post.application.service.PostQueryCacheNames
 import com.back.boundedContexts.post.application.service.PostScheduledPublishExecutor
 import com.back.boundedContexts.post.dto.AdmPostBulkActionType
+import com.back.boundedContexts.post.dto.PostSlugResolution
 import com.back.boundedContexts.post.dto.PostSlugResolveCacheDto
 import com.back.boundedContexts.post.dto.PostTempDraftSaveRequest
 import com.back.boundedContexts.post.model.PostSummaryMode
 import com.back.global.exception.application.AppException
 import com.back.global.exception.application.ErrorCode
+import com.back.global.task.adapter.persistence.TaskRepository
+import com.back.global.task.application.TaskPayloadEnvelope
 import com.back.standard.extensions.getOrThrow
 import com.back.support.BaseControllerIntegrationTest
 import jakarta.servlet.http.Cookie
@@ -53,6 +57,15 @@ class PostSlugEndToEndIntegrationTest : BaseControllerIntegrationTest() {
 
     @Autowired
     private lateinit var jdbcTemplate: JdbcTemplate
+
+    @Autowired
+    private lateinit var postSlugHistoryRepository: PostSlugHistoryRepositoryPort
+
+    @Autowired
+    private lateinit var taskRepository: TaskRepository
+
+    @Autowired
+    private lateinit var objectMapper: tools.jackson.databind.ObjectMapper
 
     @AfterEach
     fun clearSlugCaches() {
@@ -650,6 +663,164 @@ class PostSlugEndToEndIntegrationTest : BaseControllerIntegrationTest() {
         } finally {
             runCatching {
                 postApplicationService.deleteById(created.id, admin)
+                postApplicationService.bulkActionForAdmin(
+                    admin,
+                    listOf(created.id),
+                    AdmPostBulkActionType.HARD_DELETE,
+                )
+            }
+            clearSlugCaches()
+        }
+    }
+
+    @Test
+    @DisplayName("동일 prefix 이력이 1005개 이상 있어도 exact base slug와 충돌 해결이 기아 없이 동작한다")
+    fun `findConflictingSlugs avoids prefix starvation beyond 1000 rows and guards history inserts and invalid targets`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val hostPost =
+            postApplicationService.write(
+                author = admin,
+                title = "Starvation Host",
+                content = "host body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "starve-host-post",
+            )
+
+        jdbcTemplate.execute(
+            """
+            INSERT INTO post_slug_history (id, post_id, slug, created_at)
+            SELECT nextval('post_slug_history_seq'), ${hostPost.id}, 'prefix-starve-a-' || lpad(gs::text, 4, '0'), CURRENT_TIMESTAMP
+            FROM generate_series(1, 1005) AS gs
+            ON CONFLICT (slug) DO NOTHING
+            """.trimIndent(),
+        )
+        postSlugHistoryRepository.recordHistoryIfAbsent(hostPost.id, "prefix-starve")
+        // 중복/다른 게시글 충돌 이력 삽입도 ON CONFLICT DO NOTHING으로 예외 없이 멱등 처리한다
+        postSlugHistoryRepository.recordHistoryIfAbsent(hostPost.id, "prefix-starve")
+        postSlugHistoryRepository.recordHistoryIfAbsent(hostPost.id + 99999L, "prefix-starve")
+
+        val conflicts = postSlugHistoryRepository.findConflictingSlugs("prefix-starve", excludePostId = 0L)
+        assertThat(conflicts).contains("prefix-starve")
+        val createdAfterStarve =
+            postApplicationService.write(
+                author = admin,
+                title = "prefix-starve",
+                content = "resolved after 1005 rows",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+            )
+        assertThat(createdAfterStarve.slug).isEqualTo("prefix-starve-2")
+
+        postSlugHistoryRepository.recordHistoryIfAbsent(hostPost.id, "broken-target-alias")
+        jdbcTemplate.update("UPDATE post SET slug = 'admin' WHERE id = ?", hostPost.id)
+        assertThat(postSlugHistoryRepository.resolvePublicSlug("broken-target-alias"))
+            .isEqualTo(PostSlugResolution.NotFound)
+    }
+
+    @Test
+    @DisplayName("동일 제목과 최대 길이 슬러그 동시 작성은 트랜잭션 락과 재시도로 충돌 없이 고유 슬러그를 부여한다")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun `concurrent writes with identical titles and max length slug resolve unique slugs cleanly`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val sharedTitle = "Conc " + "r".repeat(155)
+        val baseExpected = sharedTitle.lowercase().replace(' ', '-')
+        val threads = 4
+        val executor =
+            java.util.concurrent.Executors
+                .newFixedThreadPool(threads)
+        val ready = java.util.concurrent.CountDownLatch(threads)
+        val start = java.util.concurrent.CountDownLatch(1)
+        val createdIds = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val createdSlugs = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+        try {
+            val futures =
+                (1..threads).map { idx ->
+                    executor.submit<Unit> {
+                        ready.countDown()
+                        start.await()
+                        val created =
+                            postApplicationService.write(
+                                author = admin,
+                                title = sharedTitle,
+                                content = "concurrent body $idx",
+                                published = true,
+                                listed = true,
+                                summaryMode = PostSummaryMode.AUTO,
+                            )
+                        createdIds += created.id
+                        createdSlugs += requireNotNull(created.slug)
+                    }
+                }
+            ready.await()
+            start.countDown()
+            futures.forEach { it.get() }
+
+            assertThat(createdSlugs).hasSize(threads)
+            assertThat(createdSlugs.toSet()).hasSize(threads)
+            assertThat(createdSlugs).contains(
+                baseExpected,
+                "${baseExpected.take(158)}-2",
+                "${baseExpected.take(158)}-3",
+                "${baseExpected.take(158)}-4",
+            )
+        } finally {
+            executor.shutdownNow()
+            runCatching {
+                createdIds.forEach { id -> postApplicationService.deleteById(id, admin) }
+                if (createdIds.isNotEmpty()) {
+                    postApplicationService.bulkActionForAdmin(
+                        admin,
+                        createdIds.toList(),
+                        AdmPostBulkActionType.HARD_DELETE,
+                    )
+                }
+            }
+            clearSlugCaches()
+        }
+    }
+
+    @Test
+    @DisplayName("공개 글 하드 삭제 시 PostDeletedEvent의 PostDto.slug가 유지되어 slug 경로도 revalidate된다")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun `hard deleting published post retains slug on PostDeletedEvent for revalidation`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val slugValue = "hard-delete-slug-${System.nanoTime()}"
+        val created =
+            postApplicationService.write(
+                author = admin,
+                title = "Hard Delete Revalidate Slug",
+                content = "hard delete body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = slugValue,
+            )
+
+        try {
+            postApplicationService.deleteById(created.id, admin)
+            val previousTaskIds = taskRepository.findAll().map { it.id }.toSet()
+
+            postApplicationService.bulkActionForAdmin(
+                admin,
+                listOf(created.id),
+                AdmPostBulkActionType.HARD_DELETE,
+            )
+
+            val hardDeleteTasks =
+                taskRepository
+                    .findAll()
+                    .filter { it.id !in previousTaskIds && it.aggregateId == created.id }
+            assertThat(hardDeleteTasks).hasSize(1)
+            val envelope = objectMapper.readValue(hardDeleteTasks.single().payload, TaskPayloadEnvelope::class.java)
+            assertThat(envelope.payloadJson).contains(slugValue)
+            assertThat(postSlugHistoryRepository.resolvePublicSlug(slugValue))
+                .isEqualTo(PostSlugResolution.NotFound)
+        } finally {
+            runCatching {
                 postApplicationService.bulkActionForAdmin(
                     admin,
                     listOf(created.id),

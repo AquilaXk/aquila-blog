@@ -319,7 +319,6 @@ class PostPublicReadResponseFactory(
                 policy = PostPublicReadCachePolicies.DETAIL,
                 surrogateKeys = setOf(PostCacheTags.DETAIL),
             )
-            serverTimingWriter.appendMetric(response, "cache-policy;desc=\"${PostPublicReadCachePolicies.DETAIL.name}\"")
             serverTimingWriter.appendOriginTiming(response, startedAtNanos, "slug-redirect")
         }
         return ResponseEntity

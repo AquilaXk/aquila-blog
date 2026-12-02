@@ -22,6 +22,7 @@ data class PostModifiedEvent
         val beforeTags: List<String> = emptyList(),
         val afterTags: List<String> = emptyList(),
         val wasPublic: Boolean = true,
+        val previousSlug: String? = null,
     ) : EventPayload {
         @JsonGetter("postDto")
         fun getPostDtoForJson() = postDto.forEventLog(preserveSlug = wasPublic || postDto.published)
@@ -33,6 +34,7 @@ data class PostModifiedEvent
             beforeTags: List<String> = emptyList(),
             afterTags: List<String> = emptyList(),
             wasPublic: Boolean = true,
+            previousSlug: String? = null,
         ) : this(
             uid,
             postDto::class.simpleName!!,
@@ -42,5 +44,6 @@ data class PostModifiedEvent
             beforeTags,
             afterTags,
             wasPublic,
+            previousSlug = if (wasPublic) previousSlug else null,
         )
     }

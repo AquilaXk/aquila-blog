@@ -3,6 +3,8 @@ package com.back.boundedContexts.post.application.port.output
 import com.back.boundedContexts.post.dto.PostSlugResolution
 
 interface PostSlugHistoryRepositoryPort {
+    fun lockSlugResolution(slug: String) {}
+
     fun findConflictingSlugs(
         baseSlug: String,
         excludePostId: Long?,

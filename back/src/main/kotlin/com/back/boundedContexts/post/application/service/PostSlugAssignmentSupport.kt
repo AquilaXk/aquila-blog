@@ -4,6 +4,13 @@ import com.back.boundedContexts.post.application.port.output.PostSlugHistoryRepo
 import com.back.boundedContexts.post.domain.Post
 import com.back.boundedContexts.post.domain.PostSlugPolicy
 import com.back.boundedContexts.post.dto.AdmDeletedPostSnapshotDto
+import org.slf4j.Logger
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.TransactionSynchronizationManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.sql.SQLException
 
 internal class PostSlugAssignmentSupport(
     private val postSlugHistoryRepository: PostSlugHistoryRepositoryPort?,
@@ -77,7 +84,80 @@ internal class PostSlugAssignmentSupport(
         baseSlug: String,
         excludePostId: Long,
     ): String {
+        postSlugHistoryRepository?.lockSlugResolution(baseSlug)
         val conflicts = postSlugHistoryRepository?.findConflictingSlugs(baseSlug, excludePostId).orEmpty()
         return PostSlugPolicy.resolveUniqueSlug(baseSlug, conflicts)
     }
+}
+
+internal object PostSlugConflictRetry {
+    private const val DUPLICATE_KEY_SQLSTATE = "23505"
+
+    // 임의·조정 가능 값: DB 유니크 제약 충돌 시 새 트랜잭션에서 슬러그를 재할당하는 최대 재시도 횟수다.
+    private const val MAX_DB_RETRY_ATTEMPTS = 5
+    private val SLUG_UNIQUE_CONSTRAINT_NAMES = setOf("ux_post_slug_active", "ux_post_slug_history_slug")
+
+    fun <T> executeInTransactionWithRetry(
+        transactionManager: PlatformTransactionManager?,
+        logger: Logger,
+        operationName: String,
+        action: () -> T,
+    ): T {
+        if (transactionManager == null || TransactionSynchronizationManager.isActualTransactionActive()) {
+            return action()
+        }
+        val template =
+            TransactionTemplate(transactionManager).apply {
+                propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRED
+            }
+        var attempt = 1
+        while (true) {
+            try {
+                return template.execute { action() }
+            } catch (exception: DataIntegrityViolationException) {
+                if (!isSlugUniqueConstraintViolation(exception) || attempt >= MAX_DB_RETRY_ATTEMPTS) {
+                    throw exception
+                }
+                logger.warn(
+                    "post_slug_unique_constraint_retry operation={} attempt={}",
+                    operationName,
+                    attempt,
+                    exception,
+                )
+                attempt += 1
+            }
+        }
+    }
+
+    fun isSlugUniqueConstraintViolation(exception: DataIntegrityViolationException): Boolean {
+        var current: Throwable? = exception
+        while (current != null) {
+            if (current is SQLException && current.sqlState == DUPLICATE_KEY_SQLSTATE) {
+                val constraint = extractServerConstraintName(current)?.lowercase()
+                if (constraint in SLUG_UNIQUE_CONSTRAINT_NAMES) return true
+                val sqlMessage = current.message
+                if (sqlMessage != null && SLUG_UNIQUE_CONSTRAINT_NAMES.any { sqlMessage.contains(it, ignoreCase = true) }) {
+                    return true
+                }
+            }
+            current = current.cause
+        }
+        val fallbackMessage = exception.mostSpecificCause.message ?: exception.message ?: return false
+        return SLUG_UNIQUE_CONSTRAINT_NAMES.any { fallbackMessage.contains(it, ignoreCase = true) }
+    }
+
+    private fun extractServerConstraintName(sqlException: SQLException): String? =
+        runCatching {
+            val serverErrorMessage =
+                sqlException.javaClass.methods
+                    .firstOrNull { method -> method.name == "getServerErrorMessage" }
+                    ?.invoke(sqlException)
+                    ?: return@runCatching null
+            (
+                serverErrorMessage.javaClass.methods
+                    .firstOrNull { method -> method.name == "getConstraint" }
+                    ?.invoke(serverErrorMessage) as? String
+            )?.trim()
+                ?.takeIf(String::isNotEmpty)
+        }.getOrNull()
 }

@@ -166,4 +166,22 @@ object PostSlugPolicy {
         }
         throw AppException(ErrorCode.RESOURCE_CONFLICT, "사용 가능한 슬러그를 생성하지 못했습니다.")
     }
+
+    fun candidateSlugs(baseSlug: String): Array<String> {
+        val candidates = LinkedHashSet<String>(MAX_COLLISION_ATTEMPTS)
+        candidates.add(baseSlug)
+        for (attempt in 2..MAX_COLLISION_ATTEMPTS) {
+            candidates.add(appendCollisionSuffix(baseSlug, attempt))
+        }
+        return candidates.toTypedArray()
+    }
+
+    fun lockRootKey(slug: String): String {
+        val lastDash = slug.lastIndexOf('-')
+        if (lastDash <= 0 || lastDash >= slug.lastIndex) return slug
+        for (i in (lastDash + 1) until slug.length) {
+            if (slug[i] !in '0'..'9') return slug
+        }
+        return slug.substring(0, lastDash)
+    }
 }

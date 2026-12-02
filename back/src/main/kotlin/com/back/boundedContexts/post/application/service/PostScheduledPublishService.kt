@@ -10,6 +10,7 @@ import com.back.boundedContexts.post.event.PostWrittenEvent
 import com.back.global.storage.application.UploadedFileUrlCodec
 import com.back.global.task.application.TaskFacade
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
@@ -184,13 +185,36 @@ class PostScheduledPublishService(
         val dueIds = postRepository.findDueScheduledDraftIds(effectiveNow, safeBatch)
         var publishedCount = 0
         for (postId in dueIds) {
-            val ok =
-                runCatching { scheduledPublishExecutor.publishDuePost(postId, effectiveNow) }
-                    .onFailure { ex ->
-                        logger.warn("Failed to publish scheduled post postId={}", postId, ex)
-                    }.getOrDefault(false)
+            val ok = publishDuePostWithSlugRetry(postId, effectiveNow)
             if (ok) publishedCount += 1
         }
         return publishedCount
+    }
+
+    private fun publishDuePostWithSlugRetry(
+        postId: Long,
+        now: Instant,
+    ): Boolean {
+        var attempt = 1
+        while (true) {
+            try {
+                return scheduledPublishExecutor.publishDuePost(postId, now)
+            } catch (ex: DataIntegrityViolationException) {
+                if (!PostSlugConflictRetry.isSlugUniqueConstraintViolation(ex) || attempt >= MAX_SLUG_RETRY_ATTEMPTS) {
+                    logger.warn("Failed to publish scheduled post postId={}", postId, ex)
+                    return false
+                }
+                logger.warn("scheduled_post_slug_conflict_retry postId={} attempt={}", postId, attempt, ex)
+                attempt += 1
+            } catch (ex: Exception) {
+                logger.warn("Failed to publish scheduled post postId={}", postId, ex)
+                return false
+            }
+        }
+    }
+
+    companion object {
+        // 임의·조정 가능 값: 예약 발행 시 슬러그 유니크 제약 충돌 재시도 상한이다.
+        private const val MAX_SLUG_RETRY_ATTEMPTS = 5
     }
 }

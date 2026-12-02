@@ -154,17 +154,6 @@ interface PostUseCase {
         series: String,
     ): PublicSearchFacetsResBody = PublicSearchFacetsResBody()
 
-    fun findRecommendedExplorePage(
-        page: Int,
-        pageSize: Int,
-    ): PagedResult<Post>
-
-    fun findRecommendedExplorePage(
-        page: Int,
-        pageSize: Int,
-        preloadedTagCounts: List<TagCountDto>?,
-    ): PagedResult<Post> = findRecommendedExplorePage(page, pageSize)
-
     fun findPagedByKwForAdmin(
         kw: String,
         sort: PostSearchSortType1,

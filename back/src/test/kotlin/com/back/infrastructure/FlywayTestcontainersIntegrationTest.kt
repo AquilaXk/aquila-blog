@@ -171,6 +171,78 @@ class FlywayTestcontainersIntegrationTest {
         }
     }
 
+    @Test
+    @Order(4)
+    fun `cleanup migration removes retired recommendFeatureStoreV1 rows while preserving other post attributes`() {
+        val migrationFile = "V20261202_03__cleanup_post_recommend_feature_store.sql"
+        val prodSql = Files.readString(Path.of("src/main/resources/db/migration/$migrationFile"))
+        val testSql = Files.readString(Path.of("src/main/resources/db/migration-test/$migrationFile"))
+        assertEquals(prodSql, testSql, "Expected prod and test cleanup migrations to stay identical")
+
+        val cleanupDbName = "blog_testcontainers_cleanup"
+        postgres.createConnection("").use { adminConn ->
+            adminConn.autoCommit = true
+            adminConn.createStatement().use { stmt ->
+                stmt.execute("DROP DATABASE IF EXISTS $cleanupDbName")
+                stmt.execute("CREATE DATABASE $cleanupDbName")
+            }
+        }
+        val cleanupJdbcUrl = postgres.jdbcUrl.replace("/blog_testcontainers", "/$cleanupDbName")
+        Flyway
+            .configure()
+            .dataSource(cleanupJdbcUrl, postgres.username, postgres.password)
+            .locations("classpath:db/migration-test")
+            .target("20261202.02")
+            .baselineOnMigrate(true)
+            .validateOnMigrate(true)
+            .load()
+            .migrate()
+
+        openConnection(cleanupJdbcUrl).use { conn ->
+            conn.autoCommit = false
+            conn.createStatement().use { stmt ->
+                stmt.execute(
+                    "INSERT INTO member (id, login_id, nickname, api_key) VALUES (1, 'cleanup-tester', 'tester', 'cleanup-key')",
+                )
+                stmt.execute(
+                    "INSERT INTO post (id, author_id, title, content) VALUES (1, 1, 'cleanup title', 'cleanup content')",
+                )
+                stmt.execute(
+                    "INSERT INTO post_attr (id, subject_id, name, int_value, str_value) VALUES (1, 1, 'recommendFeatureStoreV1', 0, '{}')",
+                )
+                stmt.execute(
+                    "INSERT INTO post_attr (id, subject_id, name, int_value, str_value) VALUES (2, 1, 'hitCount', 42, NULL)",
+                )
+            }
+            conn.commit()
+        }
+
+        val cleanupResult =
+            Flyway
+                .configure()
+                .dataSource(cleanupJdbcUrl, postgres.username, postgres.password)
+                .locations("classpath:db/migration-test")
+                .baselineOnMigrate(true)
+                .validateOnMigrate(true)
+                .load()
+                .migrate()
+        assertEquals(1, cleanupResult.migrationsExecuted)
+        assertEquals("20261202.03", cleanupResult.targetSchemaVersion)
+
+        openConnection(cleanupJdbcUrl).use { conn ->
+            conn.createStatement().use { stmt ->
+                stmt.executeQuery("SELECT COUNT(*) FROM post_attr WHERE name = 'recommendFeatureStoreV1'").use { rs ->
+                    rs.next()
+                    assertEquals(0, rs.getInt(1))
+                }
+                stmt.executeQuery("SELECT COUNT(*) FROM post_attr WHERE name = 'hitCount'").use { rs ->
+                    rs.next()
+                    assertEquals(1, rs.getInt(1))
+                }
+            }
+        }
+    }
+
     private fun hasTable(
         conn: Connection,
         tableName: String,

@@ -61,7 +61,6 @@ class PostApplicationService(
     private val memberRepository: MemberRepositoryPort,
     private val secureTipPort: SecureTipPort,
     private val uploadedFileRetentionService: UploadedFileRetentionService,
-    private val postRecommendRankingService: PostRecommendRankingService,
     private val taskFacade: TaskFacade,
     private val objectMapper: ObjectMapper,
     private val postHydrationService: PostHydrationService,
@@ -269,7 +268,7 @@ class PostApplicationService(
                         publicScope = PostReadCacheInvalidationScope.PublicPostCreated,
                     ),
                 evictReason = if (idempotencyKey == null) "write" else "write-idempotent",
-                recommendationAction = recommendationActionFor(isPublic),
+                recommendationAction = PostRecommendationSideEffect.NONE,
                 preExtractedCurrentKeys = currentAttachmentKeys,
                 seriesNames = if (isPublic) listOfNotNull(post.seriesName) else emptyList(),
                 clearSeriesOnPublicWrite = false,
@@ -508,7 +507,7 @@ class PostApplicationService(
                         PostReadCacheInvalidationScope.AdminPostListOnly
                     },
                 evictReason = "modify",
-                recommendationAction = recommendationActionFor(isPublic),
+                recommendationAction = PostRecommendationSideEffect.NONE,
                 preExtractedCurrentKeys = currentAttachmentKeys,
                 seriesNames =
                     if (affectsPublicRead) {
@@ -733,54 +732,6 @@ class PostApplicationService(
         tag: String,
         series: String,
     ): PublicSearchFacetsResBody = postRepository.findPublicSearchFacets(kw, tag, series)
-
-    override fun findRecommendedExplorePage(
-        page: Int,
-        pageSize: Int,
-    ): PagedResult<Post> = findRecommendedExplorePage(page, pageSize, null)
-
-    override fun findRecommendedExplorePage(
-        page: Int,
-        pageSize: Int,
-        preloadedTagCounts: List<TagCountDto>?,
-    ): PagedResult<Post> {
-        val safePage = page.coerceAtLeast(1)
-        val safePageSize = pageSize.coerceIn(1, 100)
-
-        if (!postRecommendRankingService.isEnabledForPage(safePage, safePageSize)) {
-            return findPagedByKw("", PostSearchSortType1.CREATED_AT, safePage, safePageSize)
-        }
-
-        val poolSize = postRecommendRankingService.resolveCandidatePoolSize(safePageSize)
-        val candidateResult =
-            findAndHydratePagedPosts(page = 1, pageSize = poolSize) {
-                postRepository.findQPagedByKw(
-                    PostRepositoryPort.PagedQuery(
-                        kw = "",
-                        zeroBasedPage = 0,
-                        pageSize = poolSize,
-                        sortProperty = PostSearchSortType1.CREATED_AT.property,
-                        sortAscending = false,
-                    ),
-                )
-            }
-        if (candidateResult.content.isEmpty()) {
-            return PagedResult(
-                content = emptyList(),
-                page = safePage,
-                pageSize = safePageSize,
-                totalElements = 0,
-            )
-        }
-
-        return postRecommendRankingService.rerank(
-            candidates = candidateResult.content,
-            tagCounts = preloadedTagCounts ?: getPublicTagCounts(),
-            page = safePage,
-            pageSize = safePageSize,
-            candidateTotalElements = candidateResult.totalElements,
-        )
-    }
 
     @Transactional(readOnly = true)
     override fun findPagedByKwForAdmin(
@@ -1159,9 +1110,6 @@ class PostApplicationService(
         postHydrationService.hydrateMembersPublishedProfileWorkspaces(posts.map { it.author })
         return posts
     }
-
-    private fun recommendationActionFor(isPublic: Boolean): PostRecommendationSideEffect =
-        if (isPublic) PostRecommendationSideEffect.REFRESH else PostRecommendationSideEffect.EVICT
 
     @Transactional(readOnly = true)
     override fun getPublicSitemapItems(limit: Int): List<PublicSitemapPostItemDto> = postRepository.findPublicSitemapItems(limit)

@@ -347,7 +347,7 @@ class PostPublishingMetadataValidatorAndSchedulerTest {
         val listedPayload = queuedAfterFirst.first()
         assertThat(listedPayload.beforeTags).isEmpty()
         assertThat(listedPayload.afterTags).containsExactly("kotlin")
-        assertThat(listedPayload.recommendationAction).isEqualTo(PostRecommendationSideEffect.REFRESH)
+        assertThat(listedPayload.recommendationAction).isEqualTo(PostRecommendationSideEffect.NONE)
         assertThat(listedPayload.cacheInvalidationTargets)
             .isEqualTo(PostReadCacheInvalidationScope.PublicPostCreated.targets())
         val listedEvent = objectMapper.readValue(listedPayload.domainEventJson!!, PostWrittenEvent::class.java)
@@ -360,7 +360,7 @@ class PostPublishingMetadataValidatorAndSchedulerTest {
         syncs.first().afterCommit()
         TransactionSynchronizationManager.clearSynchronization()
 
-        // 비목록(unlisted) 예약 글은 공개 피드·태그 캐시를 비우지 않고 추천 스토어 EVICT로 격리한다
+        // 비목록(unlisted) 예약 글은 공개 피드·태그 캐시를 비우지 않고 관리자 목록·상세 캐시 무효화로 격리한다
         val workingCacheManager =
             ConcurrentMapCacheManager(
                 PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE,
@@ -423,7 +423,7 @@ class PostPublishingMetadataValidatorAndSchedulerTest {
         val unlistedPayload = allQueuedPayloads.last()
         assertThat(unlistedPayload.beforeTags).isEmpty()
         assertThat(unlistedPayload.afterTags).containsExactly("unlisted")
-        assertThat(unlistedPayload.recommendationAction).isEqualTo(PostRecommendationSideEffect.EVICT)
+        assertThat(unlistedPayload.recommendationAction).isEqualTo(PostRecommendationSideEffect.NONE)
         assertThat(unlistedPayload.cacheInvalidationTargets)
             .isEqualTo(PostReadCacheInvalidationScope.AdminPostListAndDetail.targets())
         val unlistedEvent = objectMapper.readValue(unlistedPayload.domainEventJson!!, PostWrittenEvent::class.java)

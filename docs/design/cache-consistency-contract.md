@@ -24,7 +24,7 @@
 - `GET /post/api/v1/posts/{id}` serves anonymous requests with `PostPublicReadCachePolicies.DETAIL` (`public, max-age=15, s-maxage=60, stale-while-revalidate=60`), weak `ETag` (`304 Not Modified`), `Vary: Authorization, Cookie`, and `Surrogate-Key` / `Cache-Tag` headers.
 - `GET /post/api/v1/posts/{id}` enforces Fail-Closed isolation (`private, no-store, max-age=0`, `Vary: Authorization, Cookie`, no `ETag`, no `304`, no `Surrogate-Key`/`Cache-Tag`) whenever the request includes `Authorization`, auth cookies (`AuthCookieNames`), non-anonymous `SecurityContext`, or response `Authorization`/`Set-Cookie` headers.
 - author representation은 `authorId`, `authorName`, `authorUsername`, profile image URL 계열을 length-prefixed token으로 포함한다.
-- post write side effect는 DB commit 이후 task로 실행되어 read cache eviction, CDN purge event, recommendation refresh/evict를 분리 수행한다.
+- post write side effect는 DB commit 이후 task로 실행되어 read cache eviction, 첨부파일 retention 동기화, CDN purge·도메인 이벤트 발행을 분리 수행한다.
 - author nickname/profile image 변경은 `MemberPublicProfileChangedEvent`로 발행되고, post read cache는 `invalidateAuthorRepresentation`으로 clear된다.
 - Cache tag는 `PostCacheTags`에서 단일 정의하며 response header와 purge key drift를 줄인다.
 

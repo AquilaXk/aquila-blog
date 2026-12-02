@@ -25,7 +25,6 @@ import com.back.standard.dto.page.PagedResult
 import com.back.standard.dto.post.type1.PostSearchSortType1
 import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.cache.CacheManager
 import org.springframework.cache.annotation.Cacheable
@@ -52,7 +51,6 @@ class PostPublicReadQueryService(
     @Value("\${custom.post.read.detail-content-cache-max-chars:120000}") detailContentCacheMaxChars: Int,
     @Value("\${custom.post.read.detail-snapshot-cache-max-chars:180000}") detailSnapshotCacheMaxChars: Int,
     clock: Clock,
-    private val selfProvider: ObjectProvider<PostPublicReadQueryUseCase>? = null,
     private val transactionManager: PlatformTransactionManager? = null,
 ) : PostPublicReadQueryUseCase {
     private val logger = LoggerFactory.getLogger(PostPublicReadQueryService::class.java)
@@ -162,21 +160,11 @@ class PostPublicReadQueryService(
         ) {
             val normalizedKw = kw.trim()
             val normalizedTag = tag.trim()
-            val preloadedTagCounts =
-                if (normalizedTag.isBlank() && normalizedKw.isBlank() && sort.isCreatedAtDesc) {
-                    resolveCachedPublicTagCounts()
-                } else {
-                    null
-                }
             postReadBulkheadService.withExplorePermit {
                 executeReadOnlyTransaction {
                     val postPage =
                         if (normalizedTag.isBlank()) {
-                            if (normalizedKw.isBlank() && sort.isCreatedAtDesc) {
-                                postUseCase.findRecommendedExplorePage(page, pageSize, preloadedTagCounts)
-                            } else {
-                                postUseCase.findPagedByKw(normalizedKw, sort, page, pageSize)
-                            }
+                            postUseCase.findPagedByKw(normalizedKw, sort, page, pageSize)
                         } else {
                             postUseCase.findPagedByKwAndTag(normalizedKw, normalizedTag, sort, page, pageSize)
                         }
@@ -455,16 +443,6 @@ class PostPublicReadQueryService(
                 executeReadOnlyTransaction {
                     postUseCase.getPublicTagCounts()
                 }
-            }
-        }
-
-    private fun resolveCachedPublicTagCounts(): List<TagCountDto> =
-        cacheSupport.resolveCachedPublicTagCounts {
-            val proxied = selfProvider?.ifAvailable
-            if (proxied != null && proxied !== this) {
-                proxied.getPublicTagCounts()
-            } else {
-                getPublicTagCounts()
             }
         }
 

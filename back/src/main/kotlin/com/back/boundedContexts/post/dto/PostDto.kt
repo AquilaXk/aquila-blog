@@ -15,7 +15,7 @@ data class PostDto
         val modifiedAt: Instant,
         val authorId: Long,
         val authorName: String,
-        val authorUsername: String,
+        val authorUsername: String = "",
         val authorProfileImgUrl: String,
         val title: String,
         val thumbnail: String? = null,

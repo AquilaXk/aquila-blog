@@ -16,7 +16,6 @@ import com.back.boundedContexts.post.dto.PublicSeriesArchiveRowProjection
 import com.back.boundedContexts.post.dto.PublicSeriesPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
-import com.back.boundedContexts.post.dto.TagCountDto
 import com.back.boundedContexts.post.model.PostSummarySource
 import com.back.global.app.AppConfig
 import com.back.global.exception.application.AppException
@@ -341,16 +340,6 @@ class PostPublicReadCollaboratorsUnitTest {
             .isInstanceOf(AppException::class.java)
         assertThat(support.isDetailNegativeCached(15L)).isTrue()
 
-        // Tags cache: miss -> put -> hit -> mismatch types
-        val loadedTags = support.resolveCachedPublicTagCounts { listOf(TagCountDto("kotlin", 3)) }
-        assertThat(loadedTags).hasSize(1)
-        assertThat(support.resolveCachedPublicTagCounts { emptyList() }).hasSize(1)
-        val tagsCache = cacheManager.getCache(PostQueryCacheNames.TAGS)!!
-        tagsCache.put("public", "not-a-list")
-        assertThat(support.resolveCachedPublicTagCounts { listOf(TagCountDto("spring", 2)) }).hasSize(1)
-        tagsCache.put("public", listOf("bad-element"))
-        assertThat(support.resolveCachedPublicTagCounts { listOf(TagCountDto("java", 1)) }).hasSize(1)
-
         // Other caches (with null & non-null payloadBytes + AdjacentPosts null/non-null)
         assertThat(support.readCachedSearchFacets("k1")).isNull()
         support.cacheSearchFacets("k1", PublicSearchFacetsResBody(totalPosts = 2L))
@@ -426,7 +415,6 @@ class PostPublicReadCollaboratorsUnitTest {
         nullSupport.cacheSearchFacets("k", PublicSearchFacetsResBody())
         nullSupport.recordSearchNegativeResult(1, 10, PostSearchSortType1.CREATED_AT, "kw", "", "", true)
         nullSupport.recordSearchNegativeResult(1, 10, PostSearchSortType1.CREATED_AT, "kw", "", "", false)
-        assertThat(nullSupport.resolveCachedPublicTagCounts { listOf(TagCountDto("kotlin", 1)) }).hasSize(1)
 
         val failingManager = mock(CacheManager::class.java)
         val failingCache = mock(Cache::class.java)
@@ -439,15 +427,9 @@ class PostPublicReadCollaboratorsUnitTest {
                 detailCacheLockRegistry = ConcurrentHashMap(),
                 logger = logger,
             )
-        `when`(failingManager.getCache(PostQueryCacheNames.TAGS)).thenThrow(RuntimeException("no cache"))
-        assertThat(failingSupport.resolveCachedPublicTagCounts { listOf(TagCountDto("t", 1)) }).hasSize(1)
-
-        Mockito.reset(failingManager)
         `when`(failingManager.getCache(Mockito.anyString())).thenReturn(failingCache)
-        `when`(failingCache.get("public")).thenThrow(RuntimeException("read fail"))
         doThrow(RuntimeException("put fail")).`when`(failingCache).put(Mockito.any(), Mockito.any())
         doThrow(RuntimeException("evict fail")).`when`(failingCache).evict(Mockito.any())
-        assertThat(failingSupport.resolveCachedPublicTagCounts { listOf(TagCountDto("t", 1)) }).hasSize(1)
 
         `when`(failingCache.get(1L, PublicPostDetailMetaCacheDto::class.java)).thenThrow(RuntimeException("bad meta"))
         assertThat(failingSupport.readCachedDetailMeta(1L)).isNull()

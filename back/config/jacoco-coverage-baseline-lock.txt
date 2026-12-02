@@ -62,8 +62,6 @@ com/back/boundedContexts/post/application/service/PostKeywordSearchPipelineServi
 com/back/boundedContexts/post/application/service/PostPublicReadQueryService.class
 com/back/boundedContexts/post/application/service/PostReadBulkheadService.class
 com/back/boundedContexts/post/application/service/PostReadPrewarmService.class
-com/back/boundedContexts/post/application/service/PostRecommendFeatureStoreService.class
-com/back/boundedContexts/post/application/service/PostRecommendRankingService.class
 com/back/boundedContexts/post/application/service/PostSearchEngineMirrorService.class
 com/back/boundedContexts/post/application/service/PostSearchIndexSyncService.class
 com/back/boundedContexts/post/application/service/PostWriteRequestIdempotencyRetentionService.class

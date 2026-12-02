@@ -11,7 +11,6 @@ import com.back.boundedContexts.post.dto.PublicPostDetailSnapshotCacheDto
 import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
 import com.back.boundedContexts.post.dto.PublicSeriesArchiveListResBody
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
-import com.back.boundedContexts.post.dto.TagCountDto
 import com.back.global.exception.application.AppException
 import com.back.global.exception.application.ErrorCode
 import com.back.standard.dto.post.type1.PostSearchSortType1
@@ -164,51 +163,6 @@ internal class PostPublicReadCacheSupport(
             )
         } else {
             recordCacheResult(PostQueryCacheNames.DETAIL_PUBLIC_CONTENT, "skip_large")
-        }
-        return loaded
-    }
-
-    fun resolveCachedPublicTagCounts(loadTags: () -> List<TagCountDto>): List<TagCountDto> {
-        val cache =
-            try {
-                cacheManager.getCache(PostQueryCacheNames.TAGS)
-            } catch (exception: RuntimeException) {
-                logger.warn("tag_cache_lookup_failed cache={}", PostQueryCacheNames.TAGS, exception)
-                null
-            }
-        if (cache != null) {
-            try {
-                val cachedRaw = cache.get("public")?.get()
-                if (cachedRaw != null) {
-                    if (cachedRaw is List<*>) {
-                        val typed = cachedRaw.filterIsInstance<TagCountDto>()
-                        if (typed.size == cachedRaw.size) {
-                            return typed
-                        }
-                    }
-                    logger.warn(
-                        "tag_cache_value_mismatch cache={} key=public valueType={} -> evict",
-                        PostQueryCacheNames.TAGS,
-                        cachedRaw::class.java.name,
-                    )
-                    runCatching { cache.evict("public") }
-                    recordCacheResult(PostQueryCacheNames.TAGS, "evict_mismatch")
-                }
-            } catch (exception: RuntimeException) {
-                logger.warn(
-                    "tag_cache_read_failed cache={} key=public -> fallback query",
-                    PostQueryCacheNames.TAGS,
-                    exception,
-                )
-                runCatching { cache.evict("public") }
-                recordCacheResult(PostQueryCacheNames.TAGS, "evict_error")
-            }
-        }
-        val loaded = loadTags()
-        if (cache != null) {
-            recordCacheWriteFailureSafe(PostQueryCacheNames.TAGS, "put") {
-                cache.put("public", loaded)
-            }
         }
         return loaded
     }

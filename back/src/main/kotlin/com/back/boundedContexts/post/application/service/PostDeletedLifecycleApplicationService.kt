@@ -95,7 +95,7 @@ internal class PostDeletedLifecycleApplicationService(
                         publicScope = PostReadCacheInvalidationScope.PublicPostDeleted,
                     ),
                 evictReason = "soft-delete",
-                recommendationAction = PostRecommendationSideEffect.EVICT,
+                recommendationAction = PostRecommendationSideEffect.NONE,
                 seriesNames = if (wasPublic) listOfNotNull(post.seriesName) else emptyList(),
                 clearSeriesOnPublicWrite = false,
             )
@@ -201,8 +201,7 @@ internal class PostDeletedLifecycleApplicationService(
                                     publicScope = PostReadCacheInvalidationScope.PublicPostRestored,
                                 ),
                             evictReason = "restore",
-                            recommendationAction =
-                                if (isPublic) PostRecommendationSideEffect.REFRESH else PostRecommendationSideEffect.EVICT,
+                            recommendationAction = PostRecommendationSideEffect.NONE,
                             seriesNames = if (isPublic) listOfNotNull(restoredPost.seriesName) else emptyList(),
                             clearSeriesOnPublicWrite = false,
                         ),
@@ -254,7 +253,7 @@ internal class PostDeletedLifecycleApplicationService(
                         publicScope = PostReadCacheInvalidationScope.PublicPostHardDeleted,
                     ),
                 evictReason = "hard-delete",
-                recommendationAction = PostRecommendationSideEffect.EVICT,
+                recommendationAction = PostRecommendationSideEffect.NONE,
                 seriesNames = emptyList(),
                 clearSeriesOnPublicWrite = wasPublic,
             )

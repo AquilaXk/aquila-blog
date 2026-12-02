@@ -17,7 +17,7 @@
 | Retention cleanup | `back/src/main/kotlin/com/back/global/task/application/TaskRetentionService.kt` |
 | 운영 API | `back/src/main/kotlin/com/back/global/system/adapter/web/ApiV1AdmSystemController.kt` |
 | Post write task | `back/src/main/kotlin/com/back/boundedContexts/post/application/service/PostWriteSideEffectCommand.kt` |
-| Post interaction task | `back/src/main/kotlin/com/back/boundedContexts/post/application/service/PostInteractionSideEffectCommand.kt` |
+| Post hit task | `back/src/main/kotlin/com/back/boundedContexts/post/application/service/PostHitSideEffectCommand.kt` |
 
 ## Delivery guarantee
 
@@ -28,8 +28,8 @@
 - Scheduler는 `PENDING` + `nextRetryAt <= now` task를 DB lock으로 가져와 `PROCESSING`으로 전이한다.
 - Worker는 task마다 `executionLeaseToken`을 발급하고, 완료/실패 전이는 현재 lease가 일치할 때만 반영한다.
 - 처리 보장은 at-least-once이다. 동일 task가 timeout, worker crash, stale PROCESSING recovery 뒤 재실행될 수 있으므로 handler는 `TaskExecutionContext.idempotencyKey` 또는 payload UID를 기준으로 idempotent해야 한다.
-- Post write/interaction side effect task는 payload UID를 이벤트 UID 또는 command operation UID에서 만든다. 같은 payload UID는 queue에 중복 저장되지 않는다.
-- Post write task는 본문 대신 image/file object key snapshot만 저장한다. raw payload는 admin 응답, log, metric, CI artifact에 포함하지 않는다.
+- Post write side effect task는 payload UID를 이벤트 UID 또는 command operation UID에서 만든다. 같은 payload UID는 queue에 중복 저장되지 않는다.
+- Post write task는 본문 대신 image/file object key snapshot만 저장하며 `recommendationAction`은 v2 schema 호환성을 위해 `NONE`으로 고정한다. raw payload는 admin 응답, log, metric, CI artifact에 포함하지 않는다.
 
 ## Retry 조건
 
@@ -55,8 +55,8 @@
 - Post write side effect:
   - domain event가 있으면 event UID 기반.
   - no-event side effect는 command operation UID 기반.
-- Post interaction side effect:
-  - domain event와 recommendation refresh가 동시에 필요하면 event publish task와 recommendation refresh task를 분리해 각각 UID를 가진다.
+- Post hit side effect (`post.hit.side-effect`):
+  - 조회·좋아요·좋아요 취소 요청마다 새 UUID payload UID를 발급해 ranked sort hot page(`HIT_COUNT`/`LIKES_COUNT`)와 상세 카운터 캐시만 무효화한다.
 
 ## 실패 후 수동 복구
 

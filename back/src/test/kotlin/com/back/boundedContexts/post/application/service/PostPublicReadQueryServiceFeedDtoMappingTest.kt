@@ -13,7 +13,6 @@ import com.back.boundedContexts.post.domain.postMixin.LIKES_COUNT
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
 import com.back.boundedContexts.post.dto.PublicPostDetailMetaCacheDto
 import com.back.boundedContexts.post.dto.PublicPostDetailSnapshotCacheDto
-import com.back.boundedContexts.post.dto.TagCountDto
 import com.back.global.app.AppConfig
 import com.back.global.exception.application.AppException
 import com.back.standard.dto.page.PagedResult
@@ -906,63 +905,45 @@ class PostPublicReadQueryServiceFeedDtoMappingTest {
     }
 
     @Test
-    @DisplayName("RECOMMENDED explore 조회는 캐시된 POST_TAGS 결과를 findRecommendedExplorePage에 전달한다")
-    fun recommendedExploreUsesCachedTagCountsWithoutRequeryingUncachedTags() {
+    @DisplayName("빈 kw와 tag explore 조회는 tag count 선조회 없이 findPagedByKw에 최신순 정렬을 위임한다")
+    fun exploreDelegatesChronologicalOrderWithoutTagPreloadWhenKwAndTagBlank() {
         val postUseCase = mock(PostUseCase::class.java)
         val meterRegistry = SimpleMeterRegistry()
-        val cacheManager =
-            ConcurrentMapCacheManager(
-                PostQueryCacheNames.TAGS,
-                PostQueryCacheNames.EXPLORE,
-            )
+        val cacheManager = ConcurrentMapCacheManager(PostQueryCacheNames.EXPLORE)
         val service = createService(postUseCase, meterRegistry, cacheManager = cacheManager)
-        val cachedTags = listOf(TagCountDto("kotlin", 4))
-        val post = postByAuthor(id = 44L)
-        given(postUseCase.getPublicTagCounts()).willReturn(cachedTags)
-        given(postUseCase.findRecommendedExplorePage(1, 10, cachedTags))
+        val newerPost = postByAuthor(id = 45L)
+        val olderPost = postByAuthor(id = 44L)
+        given(postUseCase.findPagedByKw("", PostSearchSortType1.CREATED_AT, 1, 10))
             .willReturn(
                 PagedResult(
-                    content = listOf(post),
+                    content = listOf(newerPost, olderPost),
                     page = 1,
                     pageSize = 10,
-                    totalElements = 1,
+                    totalElements = 2,
                 ),
             )
 
-        cacheManager.getCache(PostQueryCacheNames.TAGS)?.put("public", cachedTags)
         val exploreResult =
             service.getPublicExplore(
                 page = 1,
                 pageSize = 10,
-                kw = "",
-                tag = "",
+                kw = "  ",
+                tag = " ",
                 sort = PostSearchSortType1.CREATED_AT,
             )
 
-        assertThat(exploreResult.content.map { it.id }).containsExactly(44L)
+        assertThat(exploreResult.content.map { it.id }).containsExactly(45L, 44L)
         then(postUseCase).should(never()).getPublicTagCounts()
-        then(postUseCase).should(times(1)).findRecommendedExplorePage(1, 10, cachedTags)
+        then(postUseCase).should(times(1)).findPagedByKw("", PostSearchSortType1.CREATED_AT, 1, 10)
     }
 
     @Test
-    @DisplayName("RECOMMENDED explore 조회는 POST_TAGS 캐시 읽기·쓰기 RuntimeException 시 500 대신 DB 조회로 Fail-Open 복구한다")
-    fun recommendedExploreFailsOpenWhenTagsCacheReadOrWriteThrows() {
+    @DisplayName("tag가 지정된 explore 조회는 findPagedByKwAndTag로 라우팅한다")
+    fun exploreRoutesNonBlankTagToFindPagedByKwAndTag() {
         val postUseCase = mock(PostUseCase::class.java)
-        val meterRegistry = SimpleMeterRegistry()
-        val failingTagsCache = mock(Cache::class.java)
-        val cacheManager = mock(CacheManager::class.java)
-        given(cacheManager.getCache(PostQueryCacheNames.TAGS)).willReturn(failingTagsCache)
-        given(failingTagsCache.get("public")).willThrow(IllegalStateException("redis read down"))
-        doThrow(IllegalStateException("redis write down")).`when`(failingTagsCache).put(
-            "public",
-            listOf(TagCountDto("kotlin", 4)),
-        )
-
-        val service = createService(postUseCase, meterRegistry, cacheManager = cacheManager)
-        val fallbackTags = listOf(TagCountDto("kotlin", 4))
-        val post = postByAuthor(id = 45L)
-        given(postUseCase.getPublicTagCounts()).willReturn(fallbackTags)
-        given(postUseCase.findRecommendedExplorePage(1, 10, fallbackTags))
+        val service = createService(postUseCase, SimpleMeterRegistry())
+        val post = postByAuthor(id = 46L)
+        given(postUseCase.findPagedByKwAndTag("spring", "kotlin", PostSearchSortType1.CREATED_AT, 1, 10))
             .willReturn(
                 PagedResult(
                     content = listOf(post),
@@ -976,19 +957,14 @@ class PostPublicReadQueryServiceFeedDtoMappingTest {
             service.getPublicExplore(
                 page = 1,
                 pageSize = 10,
-                kw = "",
-                tag = "",
+                kw = "spring",
+                tag = "kotlin",
                 sort = PostSearchSortType1.CREATED_AT,
             )
 
-        assertThat(exploreResult.content.map { it.id }).containsExactly(45L)
-        then(postUseCase).should(times(1)).getPublicTagCounts()
-        then(postUseCase).should(times(1)).findRecommendedExplorePage(1, 10, fallbackTags)
-        assertThat(
-            meterRegistry
-                .counter("post.read.cache.write.failure", "cache", PostQueryCacheNames.TAGS, "operation", "put")
-                .count(),
-        ).isEqualTo(1.0)
+        assertThat(exploreResult.content.map { it.id }).containsExactly(46L)
+        then(postUseCase).should(never()).getPublicTagCounts()
+        then(postUseCase).should(times(1)).findPagedByKwAndTag("spring", "kotlin", PostSearchSortType1.CREATED_AT, 1, 10)
     }
 
     @Test

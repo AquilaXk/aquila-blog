@@ -1,14 +1,9 @@
 package com.back.boundedContexts.post.application.service
 
-import com.back.boundedContexts.member.application.port.output.MemberAttrRepositoryPort
 import com.back.boundedContexts.member.domain.shared.Member
 import com.back.boundedContexts.member.dto.MemberDto
-import com.back.boundedContexts.post.application.port.output.PostAttrRepositoryPort
 import com.back.boundedContexts.post.application.port.output.PostRepositoryPort
 import com.back.boundedContexts.post.domain.Post
-import com.back.boundedContexts.post.domain.PostAttr
-import com.back.boundedContexts.post.domain.postMixin.HIT_COUNT
-import com.back.boundedContexts.post.domain.postMixin.LIKES_COUNT
 import com.back.boundedContexts.post.dto.PostDto
 import com.back.boundedContexts.post.event.PostDeletedEvent
 import com.back.global.app.AppConfig
@@ -19,13 +14,13 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
-import org.mockito.Mockito.`when`
+import org.mockito.Mockito.verifyNoMoreInteractions
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.transaction.PlatformTransactionManager
@@ -35,7 +30,6 @@ import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.SimpleTransactionStatus
 import tools.jackson.databind.ObjectMapper
 import java.time.Instant
-import java.util.Optional
 import java.util.UUID
 
 @DisplayName("PostWriteSideEffectHandler 테스트")
@@ -46,12 +40,7 @@ class PostWriteSideEffectHandlerTest {
 
     private val uploadedFileRetentionService: UploadedFileRetentionService =
         mock(UploadedFileRetentionService::class.java)
-    private val postRecommendFeatureStoreService: PostRecommendFeatureStoreService =
-        mock(PostRecommendFeatureStoreService::class.java)
     private val postRepository: PostRepositoryPort = mock(PostRepositoryPort::class.java)
-    private val postAttrRepository: PostAttrRepositoryPort = mock(PostAttrRepositoryPort::class.java)
-    private val memberAttrRepository: MemberAttrRepositoryPort = mock(MemberAttrRepositoryPort::class.java)
-    private val postHydrationService = PostHydrationService(postAttrRepository, memberAttrRepository)
     private val eventPublisher: EventPublisher = mock(EventPublisher::class.java)
     private val handler = newHandler()
 
@@ -59,9 +48,7 @@ class PostWriteSideEffectHandlerTest {
         PostWriteSideEffectHandler(
             postReadCacheInvalidator = PostReadCacheInvalidator(ConcurrentMapCacheManager()),
             uploadedFileRetentionService = uploadedFileRetentionService,
-            postRecommendFeatureStoreService = postRecommendFeatureStoreService,
             postRepository = postRepository,
-            postHydrationService = postHydrationService,
             eventPublisher = eventPublisher,
             objectMapper = ObjectMapper(),
             transactionManager = NoopTransactionManager(),
@@ -82,32 +69,11 @@ class PostWriteSideEffectHandlerTest {
                     postId = 10L,
                     previousContent = "before",
                     currentContent = "after",
-                    recommendationAction = PostRecommendationSideEffect.EVICT,
+                    recommendationAction = PostRecommendationSideEffect.NONE,
                 ),
             )
         }.isInstanceOf(RuntimeException::class.java)
             .hasMessageContaining("storage down")
-        verify(postRecommendFeatureStoreService).evict(10L)
-    }
-
-    @Test
-    @DisplayName("추천 feature store evict 실패는 후속 작업 handler 밖으로 전파한다")
-    fun propagateRecommendationEvictFailure() {
-        // given
-        doThrow(RuntimeException("recommendation cache down"))
-            .`when`(postRecommendFeatureStoreService)
-            .evict(12L)
-
-        // when & then
-        assertThatThrownBy {
-            handler.handle(
-                postWriteSideEffectPayload(
-                    postId = 12L,
-                    recommendationAction = PostRecommendationSideEffect.EVICT,
-                ),
-            )
-        }.isInstanceOf(RuntimeException::class.java)
-            .hasMessageContaining("recommendation cache down")
     }
 
     @Test
@@ -143,30 +109,31 @@ class PostWriteSideEffectHandlerTest {
         handler.handle(
             postWriteSideEffectPayload(
                 postId = 14L,
-                recommendationAction = PostRecommendationSideEffect.EVICT,
+                recommendationAction = PostRecommendationSideEffect.NONE,
                 domainEventType = PostDeletedEvent::class.java.name,
                 domainEventJson = ObjectMapper().writeValueAsString(domainEvent),
             ),
         )
 
         // then
-        verify(postRecommendFeatureStoreService).evict(14L)
+        verifyNoInteractions(postRepository)
         verify(eventPublisher).publish(domainEvent)
     }
 
-    @Test
-    @DisplayName("추천 후속 작업이 없으면 feature store를 변경하지 않는다")
-    fun skipRecommendationSideEffectWhenNone() {
+    @ParameterizedTest
+    @EnumSource(PostRecommendationSideEffect::class)
+    @DisplayName("모든 recommendationAction 값은 feature store나 게시글 재조회 없이 explicit no-op로 처리한다")
+    fun treatAllRecommendationActionsAsNoOpWithoutTouchingPostRepository(action: PostRecommendationSideEffect) {
         // when
         handler.handle(
             postWriteSideEffectPayload(
                 postId = 18L,
-                recommendationAction = PostRecommendationSideEffect.NONE,
+                recommendationAction = action,
             ),
         )
 
         // then
-        verifyNoInteractions(postRecommendFeatureStoreService, postRepository, postAttrRepository)
+        verifyNoInteractions(postRepository, eventPublisher)
     }
 
     @Test
@@ -189,84 +156,13 @@ class PostWriteSideEffectHandlerTest {
             handler.handle(
                 postWriteSideEffectPayload(
                     postId = 15L,
-                    recommendationAction = PostRecommendationSideEffect.EVICT,
+                    recommendationAction = PostRecommendationSideEffect.NONE,
                     domainEventType = PostDeletedEvent::class.java.name,
                     domainEventJson = ObjectMapper().writeValueAsString(domainEvent),
                 ),
             )
         }.isInstanceOf(RuntimeException::class.java)
             .hasMessageContaining("event bus down")
-        verify(postRecommendFeatureStoreService).evict(15L)
-    }
-
-    @Test
-    @DisplayName("추천 갱신 시점에 글이 사라졌으면 task retry를 위해 실패한다")
-    fun failRecommendationRefreshWhenPostIsMissing() {
-        // given
-        `when`(postRepository.findById(11L)).thenReturn(Optional.empty())
-
-        // when & then
-        assertThatThrownBy {
-            handler.handle(
-                postWriteSideEffectPayload(
-                    postId = 11L,
-                    recommendationAction = PostRecommendationSideEffect.REFRESH,
-                ),
-            )
-        }.isInstanceOf(IllegalStateException::class.java)
-            .hasMessageContaining("missing postId=11")
-        verify(postRecommendFeatureStoreService, never()).refresh(anyPost())
-    }
-
-    @Test
-    @DisplayName("추천 갱신 전 누락된 post counter attr를 조회해 hydrate한다")
-    fun hydrateMissingCountersBeforeRecommendationRefresh() {
-        // given
-        val post = testPost(16L)
-        `when`(postRepository.findById(16L)).thenReturn(Optional.of(post))
-        `when`(postAttrRepository.findBySubjectInAndNameIn(listOf(post), listOf(LIKES_COUNT, HIT_COUNT)))
-            .thenReturn(
-                listOf(
-                    PostAttr(1L, post, LIKES_COUNT, 7),
-                    PostAttr(2L, post, HIT_COUNT, 11),
-                ),
-            )
-
-        // when
-        handler.handle(
-            postWriteSideEffectPayload(
-                postId = 16L,
-                recommendationAction = PostRecommendationSideEffect.REFRESH,
-            ),
-        )
-
-        // then
-        assertThat(post.likesCount).isEqualTo(7)
-        assertThat(post.hitCount).isEqualTo(11)
-        verify(postAttrRepository).findBySubjectInAndNameIn(listOf(post), listOf(LIKES_COUNT, HIT_COUNT))
-        verify(postRecommendFeatureStoreService).refresh(post)
-    }
-
-    @Test
-    @DisplayName("post counter attr가 이미 있으면 추천 갱신 전 재조회하지 않는다")
-    fun skipCounterLookupWhenCountersAlreadyHydrated() {
-        // given
-        val post = testPost(17L)
-        post.likesCountAttr = PostAttr(4L, post, LIKES_COUNT, 8)
-        post.hitCountAttr = PostAttr(5L, post, HIT_COUNT, 12)
-        `when`(postRepository.findById(17L)).thenReturn(Optional.of(post))
-
-        // when
-        handler.handle(
-            postWriteSideEffectPayload(
-                postId = 17L,
-                recommendationAction = PostRecommendationSideEffect.REFRESH,
-            ),
-        )
-
-        // then
-        verifyNoInteractions(postAttrRepository)
-        verify(postRecommendFeatureStoreService).refresh(post)
     }
 
     @Test
@@ -299,18 +195,16 @@ class PostWriteSideEffectHandlerTest {
     }
 
     @Test
-    @DisplayName("domain event 없는 durable task payload도 삭제 첨부 정리와 추천 갱신을 수행한다")
+    @DisplayName("domain event 없는 durable task payload도 삭제 첨부 정리를 수행한다")
     fun handleTaskPayloadWithoutDomainEvent() {
         // given
-        val post = testPost(34L)
-        `when`(postRepository.findById(34L)).thenReturn(Optional.of(post))
         val payload =
             postWriteSideEffectPayload(
                 postId = 34L,
                 deletedContent =
                     "![image](/post/api/v1/images/posts/image.png) " +
                         "[file](/post/api/v1/files/posts/file.pdf)",
-                recommendationAction = PostRecommendationSideEffect.REFRESH,
+                recommendationAction = PostRecommendationSideEffect.NONE,
             )
 
         // when
@@ -321,7 +215,8 @@ class PostWriteSideEffectHandlerTest {
             listOf("posts/image.png"),
             listOf("posts/file.pdf"),
         )
-        verify(postRecommendFeatureStoreService).refresh(post)
+        verify(postRepository).deleteImageReferencesByPostId(34L)
+        verifyNoMoreInteractions(postRepository)
         verifyNoInteractions(eventPublisher)
     }
 
@@ -374,14 +269,6 @@ class PostWriteSideEffectHandlerTest {
             .hasCauseInstanceOf(AssertionError::class.java)
     }
 
-    private fun anyPost(): Post =
-        ArgumentMatchers.any(Post::class.java)
-            ?: Post(
-                author = Member(id = 0, username = "dummy", nickname = "dummy", apiKey = "dummy"),
-                title = "dummy",
-                content = "dummy",
-            )
-
     private fun testPost(id: Long): Post =
         Post(
             id = id,
@@ -427,7 +314,7 @@ class PostWriteSideEffectHandlerTest {
         deletedContent: String? = null,
         beforeTags: List<String> = emptyList(),
         afterTags: List<String> = emptyList(),
-        recommendationAction: PostRecommendationSideEffect = PostRecommendationSideEffect.REFRESH,
+        recommendationAction: PostRecommendationSideEffect = PostRecommendationSideEffect.NONE,
         domainEventType: String? = null,
         domainEventJson: String? = null,
     ): PostWriteSideEffectPayload =

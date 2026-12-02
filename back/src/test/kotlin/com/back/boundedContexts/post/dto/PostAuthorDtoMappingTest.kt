@@ -11,6 +11,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.DeserializationFeature
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 
@@ -152,6 +153,99 @@ class PostAuthorDtoMappingTest {
 
         assertThat(eventLogDto.title).isEmpty()
         assertThat(eventLogDto.summary).isEmpty()
+    }
+
+    @Test
+    @DisplayName("Wave 3 호환: FeedPostDto와 PostDto는 authorUsername이 생략된 JSON도 빈 문자열로 역직렬화한다")
+    fun deserializesFeedAndPostDtosWithDefaultAuthorUsernameWhenOmitted() {
+        val mapper = jacksonObjectMapper()
+        val feedJson =
+            """
+            {
+              "id": 1,
+              "createdAt": "2026-01-01T00:00:00Z",
+              "modifiedAt": "2026-01-01T00:01:00Z",
+              "authorId": 2,
+              "authorName": "작성자",
+              "authorProfileImgUrl": "",
+              "title": "제목",
+              "summary": "요약",
+              "summarySource": "EXTRACTED",
+              "tags": ["kotlin"],
+              "category": ["backend"],
+              "published": true,
+              "listed": true,
+              "likesCount": 3,
+              "hitCount": 10
+            }
+            """.trimIndent()
+        val postJson =
+            """
+            {
+              "id": 1,
+              "createdAt": "2026-01-01T00:00:00Z",
+              "modifiedAt": "2026-01-01T00:01:00Z",
+              "authorId": 2,
+              "authorName": "작성자",
+              "authorProfileImgUrl": "",
+              "title": "제목",
+              "summary": "요약",
+              "version": 0,
+              "published": true,
+              "listed": true,
+              "likesCount": 3,
+              "hitCount": 10
+            }
+            """.trimIndent()
+
+        val feedDto = mapper.readValue(feedJson, FeedPostDto::class.java)
+        val postDto = mapper.readValue(postJson, PostDto::class.java)
+
+        assertThat(feedDto.authorUsername).isEmpty()
+        assertThat(postDto.authorUsername).isEmpty()
+    }
+
+    @Test
+    @DisplayName("Wave 3 호환: PublicPostDetailMetaCacheDto와 PublicPostDetailSnapshotCacheDto는 알 수 없는 JSON 필드를 무시한다")
+    fun publicPostDetailCacheDtosIgnoreUnknownProperties() {
+        val mapper = jacksonObjectMapper()
+        val metaJson =
+            """
+            {
+              "id": 10,
+              "authorId": 1,
+              "authorName": "작성자",
+              "title": "제목",
+              "retiredLegacyField": "old-meta-value"
+            }
+            """.trimIndent()
+        val snapshotJson =
+            """
+            {
+              "id": 10,
+              "authorId": 1,
+              "authorName": "작성자",
+              "title": "제목",
+              "content": "본문",
+              "retiredLegacyField": "old-snapshot-value"
+            }
+            """.trimIndent()
+
+        val meta =
+            mapper
+                .readerFor(PublicPostDetailMetaCacheDto::class.java)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue<PublicPostDetailMetaCacheDto>(metaJson)
+        val snapshot =
+            mapper
+                .readerFor(PublicPostDetailSnapshotCacheDto::class.java)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue<PublicPostDetailSnapshotCacheDto>(snapshotJson)
+
+        assertThat(meta.id).isEqualTo(10L)
+        assertThat(meta.authorUsername).isEmpty()
+        assertThat(snapshot.id).isEqualTo(10L)
+        assertThat(snapshot.authorUsername).isEmpty()
     }
 
     private fun postByAuthor(

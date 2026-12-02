@@ -73,12 +73,6 @@ class PostScheduledPublishExecutor(
             } else {
                 PostReadCacheInvalidationScope.AdminPostListAndDetail
             }
-        val recommendationAction =
-            if (isPublic) {
-                PostRecommendationSideEffect.REFRESH
-            } else {
-                PostRecommendationSideEffect.EVICT
-            }
 
         val domainEvent =
             PostWrittenEvent(
@@ -98,7 +92,7 @@ class PostScheduledPublishExecutor(
                 afterTags = afterTags,
                 cacheInvalidationScope = cacheInvalidationScope,
                 evictReason = "scheduled-publish",
-                recommendationAction = recommendationAction,
+                recommendationAction = PostRecommendationSideEffect.NONE,
                 preExtractedCurrentKeys = currentAttachmentKeys,
             )
         val taskUid =

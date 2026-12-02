@@ -4,6 +4,7 @@ import com.back.boundedContexts.post.application.service.PostAttachmentObjectKey
 import com.back.boundedContexts.post.application.service.PostRecommendationSideEffect
 import com.back.boundedContexts.post.application.service.PostWriteSideEffectPayload
 import com.back.boundedContexts.post.dto.PostSearchIndexSyncPayload
+import com.back.boundedContexts.post.event.PostWrittenEvent
 import com.back.global.app.AppConfig
 import com.back.global.task.annotation.TaskPayloadSensitivity
 import com.back.standard.dto.TaskPayload
@@ -113,6 +114,113 @@ class TaskPayloadPrivacyContractTest {
         }.isInstanceOf(TaskPayloadQuarantineException::class.java)
             .extracting { exception -> (exception as TaskPayloadQuarantineException).reason }
             .isEqualTo(TaskQuarantineReason.MALFORMED_PAYLOAD)
+    }
+
+    @Test
+    fun `post write v2 envelope은 NONE action과 N-1 및 authorUsername 생략 payload 호환을 유지한다`() {
+        val entry = postWriteEntry()
+        val emptyAttachmentKeys =
+            withIsolatedAppConfig {
+                PostAttachmentObjectKeySnapshot.fromContents(null, null, null)
+            }
+        val payload =
+            PostWriteSideEffectPayload(
+                uid = UUID.randomUUID(),
+                aggregateType = "Post",
+                aggregateId = 51L,
+                postId = 51L,
+                attachmentKeys = emptyAttachmentKeys,
+                beforeTags = emptyList(),
+                afterTags = listOf("kotlin"),
+                cacheInvalidationTargets = emptySet(),
+                evictReason = "test",
+                recommendationAction = PostRecommendationSideEffect.NONE,
+                domainEventType = null,
+                domainEventJson = null,
+            )
+
+        val encoded = codec.encode(payload, entry)
+        val encodedEnvelope = objectMapper.readValue(encoded, TaskPayloadEnvelope::class.java)
+        assertThat(encodedEnvelope.schemaVersion).isEqualTo(2)
+        assertThat(encodedEnvelope.payloadJson).contains("\"recommendationAction\":\"NONE\"")
+
+        val postDtoWithoutAuthorUsernameJson =
+            """
+            {
+              "id": 51,
+              "createdAt": "2026-08-11T00:00:00Z",
+              "modifiedAt": "2026-08-11T00:00:00Z",
+              "authorId": 1,
+              "authorName": "작성자",
+              "authorProfileImgUrl": "",
+              "title": "",
+              "summary": "",
+              "version": 1,
+              "published": true,
+              "listed": true,
+              "likesCount": 0,
+              "hitCount": 0
+            }
+            """.trimIndent()
+        val domainEventJson =
+            """
+            {
+              "@class": "${PostWrittenEvent::class.java.name}",
+              "uid": "${UUID.randomUUID()}",
+              "aggregateType": "PostDto",
+              "aggregateId": 51,
+              "postDto": $postDtoWithoutAuthorUsernameJson,
+              "actorDto": {
+                "id": 1,
+                "createdAt": "2026-08-11T00:00:00Z",
+                "modifiedAt": "2026-08-11T00:00:00Z",
+                "isAdmin": true,
+                "name": "작성자"
+              },
+              "beforeTags": [],
+              "afterTags": ["kotlin"]
+            }
+            """.trimIndent()
+
+        val cases = listOf("REFRESH", "EVICT", "NONE", null)
+        cases.forEach { actionName ->
+            val payloadMap =
+                linkedMapOf<String, Any?>(
+                    "uid" to payload.uid,
+                    "aggregateType" to payload.aggregateType,
+                    "aggregateId" to payload.aggregateId,
+                    "postId" to payload.postId,
+                    "attachmentKeys" to emptyAttachmentKeys,
+                    "beforeTags" to emptyList<String>(),
+                    "afterTags" to listOf("kotlin"),
+                    "cacheInvalidationTargets" to emptyList<String>(),
+                    "evictReason" to "rolling",
+                    "domainEventType" to PostWrittenEvent::class.java.name,
+                    "domainEventJson" to domainEventJson,
+                )
+            if (actionName != null) {
+                payloadMap["recommendationAction"] = actionName
+            }
+            val envelopeJson =
+                objectMapper.writeValueAsString(
+                    TaskPayloadEnvelope(
+                        schemaVersion = 2,
+                        taskType = entry.taskType,
+                        sensitivity = entry.sensitivity,
+                        createdAtEpochMs = now.toEpochMilli(),
+                        expiresAtEpochMs = null,
+                        payloadJson = objectMapper.writeValueAsString(payloadMap),
+                    ),
+                )
+
+            val decoded = codec.decode(envelopeJson, metadata(payload, entry.taskType), entry) as PostWriteSideEffectPayload
+            val expectedAction =
+                actionName?.let(PostRecommendationSideEffect::valueOf) ?: PostRecommendationSideEffect.NONE
+            assertThat(decoded.recommendationAction).isEqualTo(expectedAction)
+
+            val decodedEvent = objectMapper.readValue(decoded.domainEventJson!!, PostWrittenEvent::class.java)
+            assertThat(decodedEvent.postDto.authorUsername).isEmpty()
+        }
     }
 
     private fun postWriteEntry(): TaskHandlerEntry =

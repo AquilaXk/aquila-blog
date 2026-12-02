@@ -1016,6 +1016,58 @@ class ApiV1PostControllerTest : BaseControllerIntegrationTest() {
         }
 
         @Test
+        fun `빈 kw와 tag의 CREATED_AT 탐색 조회는 추천 재정렬 없이 최신순을 유지한다`() {
+            val actor = actorApplicationService.findByEmail("user1@test.com").getOrThrow()
+            val stamp = System.currentTimeMillis()
+            val olderHighEngagementPost =
+                writePost(
+                    actor,
+                    "explore-older-high-engagement-$stamp",
+                    "조회수와 좋아요가 높지만 먼저 작성된 글",
+                    true,
+                    true,
+                )
+            val newerPost =
+                writePost(
+                    actor,
+                    "explore-newer-$stamp",
+                    "가장 최근에 작성된 글",
+                    true,
+                    true,
+                )
+
+            entityManager.flush()
+            jdbcTemplate.update(
+                "update post set created_at = created_at - interval '1 day', published_at = coalesce(published_at, created_at) - interval '1 day' where id = ?",
+                olderHighEngagementPost.id,
+            )
+            setPostCounterAttr(olderHighEngagementPost.id, "hitCount", "hit_count_attr_id", 500)
+            setPostCounterAttr(olderHighEngagementPost.id, "likesCount", "likes_count_attr_id", 100)
+            entityManager.clear()
+            cacheManager.getCache(PostQueryCacheNames.EXPLORE)?.clear()
+
+            val responseBody =
+                mvc
+                    .get("/post/api/v1/posts/explore") {
+                        param("kw", "")
+                        param("tag", "")
+                        param("page", "1")
+                        param("pageSize", "30")
+                        param("sort", "CREATED_AT")
+                    }.andExpect {
+                        status { isOk() }
+                        match(handler().handlerType(ApiV1PostPublicReadController::class.java))
+                        match(handler().methodName("explore"))
+                    }.andReturn()
+                    .response
+                    .contentAsString
+
+            val returnedIds = JsonPath.read<List<Number>>(responseBody, "$.content[*].id").map { it.toLong() }
+            assertThat(returnedIds).contains(newerPost.id, olderHighEngagementPost.id)
+            assertThat(returnedIds.indexOf(newerPost.id)).isLessThan(returnedIds.indexOf(olderHighEngagementPost.id))
+        }
+
+        @Test
         fun `검색 목록 조회는 keyword 기준으로 공개 글을 반환한다`() {
             val actor = actorApplicationService.findByEmail("user1@test.com").getOrThrow()
             val uniqueTitle = "search-list-${System.currentTimeMillis()}"

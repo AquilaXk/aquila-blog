@@ -12,7 +12,7 @@ data class FeedPostDto(
     val publishedAt: Instant? = null,
     val authorId: Long,
     val authorName: String,
-    val authorUsername: String,
+    val authorUsername: String = "",
     val authorProfileImgUrl: String,
     val title: String,
     val thumbnail: String? = null,

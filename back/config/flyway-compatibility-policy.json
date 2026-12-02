@@ -91,6 +91,10 @@
     {
       "file": "back/src/main/resources/db/migration/V20261202_02__add_post_published_at_indexes_concurrently.sql",
       "class": "EXPAND_SAFE"
+    },
+    {
+      "file": "back/src/main/resources/db/migration/V20261202_03__cleanup_post_recommend_feature_store.sql",
+      "class": "EXPAND_SAFE"
     }
   ],
   "cutovers": [

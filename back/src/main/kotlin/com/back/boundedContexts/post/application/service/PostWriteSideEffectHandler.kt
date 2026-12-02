@@ -14,15 +14,12 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.ObjectMapper
-import kotlin.jvm.optionals.getOrNull
 
 @Component
 class PostWriteSideEffectHandler(
     private val postReadCacheInvalidator: PostReadCacheInvalidator,
     private val uploadedFileRetentionService: UploadedFileRetentionService,
-    private val postRecommendFeatureStoreService: PostRecommendFeatureStoreService,
     private val postRepository: PostRepositoryPort,
-    private val postHydrationService: PostHydrationService,
     private val eventPublisher: EventPublisher,
     private val objectMapper: ObjectMapper,
     transactionManager: PlatformTransactionManager,
@@ -117,22 +114,8 @@ class PostWriteSideEffectHandler(
         }
 
         when (recommendationAction) {
-            PostRecommendationSideEffect.REFRESH ->
-                runAfterCommitSideEffectInNewTransaction(
-                    postId = postId,
-                    failureMessage = "Failed to refresh recommend feature store after commit",
-                ) {
-                    refreshRecommendFeatureStoreAfterCommit(postId)
-                }?.let(failures::add)
-
-            PostRecommendationSideEffect.EVICT ->
-                runAfterCommitSideEffectInNewTransaction(
-                    postId = postId,
-                    failureMessage = "Failed to evict recommend feature store after commit",
-                ) {
-                    postRecommendFeatureStoreService.evict(postId)
-                }?.let(failures::add)
-
+            PostRecommendationSideEffect.REFRESH -> Unit
+            PostRecommendationSideEffect.EVICT -> Unit
             PostRecommendationSideEffect.NONE -> Unit
         }
 
@@ -153,14 +136,6 @@ class PostWriteSideEffectHandler(
             return exception
         }
         return null
-    }
-
-    private fun refreshRecommendFeatureStoreAfterCommit(postId: Long) {
-        val post =
-            postRepository.findById(postId).getOrNull()
-                ?: error("Cannot refresh recommendation features for missing postId=$postId")
-        postHydrationService.hydratePostAttrs(post)
-        postRecommendFeatureStoreService.refresh(post)
     }
 
     private fun PostWriteSideEffectPayload.toDomainEvent(): EventPayload? {

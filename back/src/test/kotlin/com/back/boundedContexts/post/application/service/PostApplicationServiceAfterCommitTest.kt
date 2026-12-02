@@ -1,11 +1,9 @@
 package com.back.boundedContexts.post.application.service
 
 import com.back.boundedContexts.member.application.service.ActorApplicationService
-import com.back.boundedContexts.member.domain.shared.Member
 import com.back.boundedContexts.post.adapter.persistence.PostRepository
 import com.back.boundedContexts.post.adapter.persistence.PostWriteRequestIdempotencyRepository
 import com.back.boundedContexts.post.application.port.output.PostAttrRepositoryPort
-import com.back.boundedContexts.post.domain.Post
 import com.back.boundedContexts.post.domain.postMixin.HIT_COUNT
 import com.back.boundedContexts.post.domain.postMixin.LIKES_COUNT
 import com.back.boundedContexts.post.event.PostModifiedEvent
@@ -128,7 +126,7 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
     }
 
     @Test
-    @DisplayName("글 작성 트랜잭션이 rollback되면 첨부파일·추천 후속 작업을 실행하지 않는다")
+    @DisplayName("글 작성 트랜잭션이 rollback되면 첨부파일·이벤트 후속 작업을 실행하지 않는다")
     fun writeRollbackDoesNotRunSideEffects() {
         // given
         clearSideEffectMocks()
@@ -150,7 +148,6 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
         // then
         verifyNoInteractions(
             uploadedFileRetentionService,
-            postRecommendFeatureStoreService,
             eventPublisher,
             cacheManager,
         )
@@ -319,7 +316,7 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
     }
 
     @Test
-    @DisplayName("글 작성 트랜잭션이 commit되면 durable task 실행으로 첨부파일·추천 후속 작업을 처리한다")
+    @DisplayName("글 작성 트랜잭션이 commit되면 durable task 실행으로 첨부파일·이벤트 후속 작업을 처리한다")
     fun writeCommitRunsSideEffects() {
         // given
         clearSideEffectMocks()
@@ -347,8 +344,8 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
         postWriteSideEffectHandler.handle(payload)
 
         // then
+        assertThat(payload.recommendationAction).isEqualTo(PostRecommendationSideEffect.NONE)
         assertThat(invokedMethodNames(uploadedFileRetentionService)).contains("syncPostAttachmentKeys")
-        assertThat(invokedMethodNames(postRecommendFeatureStoreService)).contains("refresh")
         assertThat(sideEffectTransactions).containsOnly(true)
         assertThat(publishedEvents()).hasAtLeastOneElementOfType(PostWrittenEvent::class.java)
     }
@@ -462,7 +459,7 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
     }
 
     @Test
-    @DisplayName("durable task 실행 중 캐시 축출 실패는 첨부파일·추천 후속 작업 이후 retry로 전파된다")
+    @DisplayName("durable task 실행 중 캐시 축출 실패는 첨부파일 후속 작업 이후 retry로 전파된다")
     fun writeCommitContinuesSideEffectsWhenCacheEvictionFails() {
         // given
         clearSideEffectMocks()
@@ -492,13 +489,13 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
             .hasMessageContaining("cache backend down")
 
         // then
+        assertThat(payload.recommendationAction).isEqualTo(PostRecommendationSideEffect.NONE)
         assertThat(invokedMethodNames(uploadedFileRetentionService)).contains("syncPostAttachmentKeys")
-        assertThat(invokedMethodNames(postRecommendFeatureStoreService)).contains("refresh")
     }
 
     @Test
-    @DisplayName("글 수정 후 추천 feature store 갱신은 기존 hit/like 카운터를 유지한다")
-    fun modifyCommitRefreshesRecommendFeatureStoreWithHydratedCounters() {
+    @DisplayName("글 수정 후 후속 작업은 recommendationAction NONE을 유지하고 기존 hit/like 카운터를 보존한다")
+    fun modifyCommitEmitsNoneRecommendationActionAndPreservesHydratedCounters() {
         // given
         clearSideEffectMocks()
         val admin = actorApplicationService.findByEmail("admin@test.com")!!
@@ -507,8 +504,8 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
                 transactionTemplate.execute {
                     postApplicationService.write(
                         author = admin,
-                        title = "recommend counter source",
-                        content = "recommend counter content",
+                        title = "counter source",
+                        content = "counter content",
                         published = true,
                         listed = true,
                         summaryMode = PostSummaryMode.AUTO,
@@ -519,9 +516,7 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
             postAttrRepository.incrementIntValue(post, HIT_COUNT, 11)
             postAttrRepository.incrementIntValue(post, LIKES_COUNT, 7)
         }
-        val refreshedCounters = mutableListOf<PostCounterSnapshot>()
         clearSideEffectMocks()
-        recordRefreshedCounters(refreshedCounters)
         val previousTaskIds = taskRepository.findAll().map { it.id }.toSet()
 
         // when
@@ -530,8 +525,8 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
             postApplicationService.modify(
                 actor = admin,
                 post = latestPost,
-                title = "recommend counter source modified",
-                content = "recommend counter content modified",
+                title = "counter source modified",
+                content = "counter content modified",
                 published = true,
                 listed = true,
                 expectedVersion = latestPost.version ?: 0L,
@@ -543,12 +538,10 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
         postWriteSideEffectHandler.handle(payload)
 
         // then
-        assertThat(refreshedCounters).contains(
-            PostCounterSnapshot(
-                hitCount = 11,
-                likesCount = 7,
-            ),
-        )
+        val reloaded = requireNotNull(transactionTemplate.execute { postApplicationService.findById(post.id) })
+        assertThat(payload.recommendationAction).isEqualTo(PostRecommendationSideEffect.NONE)
+        assertThat(reloaded.hitCount).isEqualTo(11)
+        assertThat(reloaded.likesCount).isEqualTo(7)
         assertThat(publishedEvents()).hasAtLeastOneElementOfType(PostModifiedEvent::class.java)
     }
 
@@ -773,7 +766,6 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
     private fun clearSideEffectMocks() {
         clearInvocations(
             uploadedFileRetentionService,
-            postRecommendFeatureStoreService,
             eventPublisher,
             cacheManager,
         )
@@ -823,31 +815,6 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
             ArgumentMatchers.anyCollection(),
         )
     }
-
-    private fun recordRefreshedCounters(refreshedCounters: MutableList<PostCounterSnapshot>) {
-        doAnswer { invocation ->
-            val post = invocation.getArgument<Post>(0)
-            refreshedCounters +=
-                PostCounterSnapshot(
-                    hitCount = post.hitCount,
-                    likesCount = post.likesCount,
-                )
-            null
-        }.`when`(postRecommendFeatureStoreService).refresh(anyPost())
-    }
-
-    private fun anyPost(): Post =
-        ArgumentMatchers.any(Post::class.java)
-            ?: Post(
-                author = Member(id = 0, username = "dummy", nickname = "dummy", apiKey = "dummy"),
-                title = "dummy",
-                content = "dummy",
-            )
-
-    private data class PostCounterSnapshot(
-        val hitCount: Int,
-        val likesCount: Int,
-    )
 
     private data class ConcurrentWriteResult(
         val postId: Long,

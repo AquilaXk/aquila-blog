@@ -33,7 +33,7 @@ data class PostWriteSideEffectPayload(
     val afterTags: List<String>,
     val cacheInvalidationTargets: Set<PostReadCacheInvalidationTarget>,
     val evictReason: String,
-    val recommendationAction: PostRecommendationSideEffect,
+    val recommendationAction: PostRecommendationSideEffect = PostRecommendationSideEffect.NONE,
     val domainEventType: String?,
     val domainEventJson: String?,
 ) : TaskPayload {
@@ -102,7 +102,7 @@ internal data class PostWriteSideEffectCommand(
     val afterTags: List<String>,
     val cacheInvalidationScope: PostReadCacheInvalidationScope,
     val evictReason: String,
-    val recommendationAction: PostRecommendationSideEffect,
+    val recommendationAction: PostRecommendationSideEffect = PostRecommendationSideEffect.NONE,
     val operationUid: UUID = UUID.randomUUID(),
     val preExtractedCurrentKeys: UploadedFileUrlCodec.PartitionedObjectKeys? = null,
     val seriesNames: List<String> = emptyList(),

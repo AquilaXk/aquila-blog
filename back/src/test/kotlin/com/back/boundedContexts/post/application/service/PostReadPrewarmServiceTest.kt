@@ -16,6 +16,7 @@ import com.back.boundedContexts.post.dto.PublicWikilinkCatalogResBody
 import com.back.boundedContexts.post.dto.TagCountDto
 import com.back.standard.dto.page.PageDto
 import com.back.standard.dto.post.type1.PostSearchSortType1
+import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -31,7 +32,6 @@ class PostReadPrewarmServiceTest {
         val useCase =
             FakePostPublicReadQueryUseCase(
                 failFeedByCursor = true,
-                failExplore = true,
                 failTagCounts = true,
                 failDetail = true,
                 failExploreByCursor = true,
@@ -52,7 +52,6 @@ class PostReadPrewarmServiceTest {
         val useCase =
             FakePostPublicReadQueryUseCase(
                 failFeedByCursor = false,
-                failExplore = true,
                 failTagCounts = true,
                 failDetail = true,
                 failExploreByCursor = true,
@@ -63,15 +62,18 @@ class PostReadPrewarmServiceTest {
         assertThatCode {
             sut.prewarm(postId = 102L, tags = listOf("kotlin"), warmDetail = true)
         }.doesNotThrowAnyException()
+        assertThat(useCase.exploreCallCount).isZero()
     }
 
     private class FakePostPublicReadQueryUseCase(
         private val failFeedByCursor: Boolean = false,
-        private val failExplore: Boolean = false,
         private val failTagCounts: Boolean = false,
         private val failDetail: Boolean = false,
         private val failExploreByCursor: Boolean = false,
     ) : PostPublicReadQueryUseCase {
+        var exploreCallCount: Int = 0
+            private set
+
         override fun getPublicFeed(
             page: Int,
             pageSize: Int,
@@ -94,7 +96,7 @@ class PostReadPrewarmServiceTest {
             tag: String,
             sort: PostSearchSortType1,
         ): PageDto<FeedPostDto> {
-            if (failExplore) throw IllegalStateException("explore fail")
+            exploreCallCount++
             return PageDto()
         }
 

@@ -240,8 +240,7 @@ internal class PostAdminBulkApplicationService(
                     afterTags = afterTags,
                     cacheInvalidationScope = scope,
                     evictReason = "bulk-visibility",
-                    recommendationAction =
-                        if (change.isPublic) PostRecommendationSideEffect.REFRESH else PostRecommendationSideEffect.EVICT,
+                    recommendationAction = PostRecommendationSideEffect.NONE,
                     seriesNames = if (affectsPublicRead) listOfNotNull(change.post.seriesName) else emptyList(),
                     clearSeriesOnPublicWrite = false,
                 )

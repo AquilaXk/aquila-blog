@@ -67,15 +67,6 @@ class PostReadPrewarmService(
                 sort = PostSearchSortType1.CREATED_AT,
             )
         }
-        runStep("explore-first") {
-            postPublicReadQueryUseCase.getPublicExplore(
-                page = 1,
-                pageSize = safePageSize,
-                kw = "",
-                tag = "",
-                sort = PostSearchSortType1.CREATED_AT,
-            )
-        }
         runStep("tags") {
             postPublicReadQueryUseCase.getPublicTagCounts()
         }

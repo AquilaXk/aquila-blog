@@ -4,12 +4,14 @@ import com.back.boundedContexts.post.domain.Post
 import com.back.boundedContexts.post.model.PostSummarySource
 import com.back.global.security.application.ContentHtmlTrustState
 import com.back.global.security.application.HtmlContentSanitizer
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import java.time.Instant
 
 /**
  * 공개 상세 read 캐시를 메타/본문으로 분리하기 위한 캐시 전용 DTO입니다.
  * 본문이 큰 글은 content 캐시를 생략할 수 있어 Redis 메모리 폭주를 완화합니다.
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class PublicPostDetailMetaCacheDto(
     var id: Long = 0L,
     var createdAt: Instant = Instant.EPOCH,
@@ -139,6 +141,7 @@ data class PublicPostDetailContentCacheDto(
     }
 }
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class PublicPostDetailSnapshotCacheDto(
     var id: Long = 0L,
     var createdAt: Instant = Instant.EPOCH,

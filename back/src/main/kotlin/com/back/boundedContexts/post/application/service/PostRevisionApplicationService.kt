@@ -206,7 +206,7 @@ internal class PostRevisionApplicationService(
                 afterTags = afterState.tags,
                 cacheInvalidationScope = cacheInvalidationScope,
                 evictReason = "restore-revision",
-                recommendationAction = if (isPublic) PostRecommendationSideEffect.REFRESH else PostRecommendationSideEffect.EVICT,
+                recommendationAction = PostRecommendationSideEffect.NONE,
                 preExtractedCurrentKeys = afterState.attachmentKeys,
                 seriesNames = if (beforeState.wasPublic || isPublic) listOfNotNull(post.seriesName) else emptyList(),
                 clearSeriesOnPublicWrite = false,

@@ -80,15 +80,14 @@
 
 ### 쓰기 후속 작업
 
-게시글 생성, 수정, 삭제의 DB 변경은 `PostApplicationService` 트랜잭션 안에서 처리하고, 캐시 무효화와 첨부파일 retention, 추천 feature store, domain event 발행은 `PostWriteAfterCommitEvent`와 `PostWriteSideEffectCommand`를 통해 commit 이후로 넘긴다.
+게시글 생성, 수정, 삭제의 DB 변경은 `PostApplicationService` 트랜잭션 안에서 처리하고, 캐시 무효화와 첨부파일 retention, domain event 발행은 `PostWriteSideEffectCommand`를 통해 commit 이후 durable task queue(`PostWriteSideEffectHandler`)로 넘긴다.
 
-- `PostWriteSideEffectHandler.handle`은 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)`로 실행된다.
-- `PostWriteSideEffectCommand`는 `postId`, 이전/현재/삭제 본문, 이전/현재 tag, `PostReadCacheInvalidationScope`, eviction reason, 추천 side effect(`REFRESH` 또는 `EVICT`)만 담는다.
+- `PostWriteSideEffectHandler.handle`은 `@TaskHandler`로 실행되며 `PostWriteSideEffectPayload`(schemaVersion 2)를 처리한다.
+- `PostWriteSideEffectCommand`는 `postId`, 이전/현재/삭제 본문, 이전/현재 tag, `PostReadCacheInvalidationScope`, eviction reason을 담으며 `recommendationAction`은 v2 schema 호환을 위해 `PostRecommendationSideEffect.NONE`으로 고정한다.
 - cache 범위는 boolean 조합 대신 `PostReadCacheInvalidationScope`로 표현한다. 생성/삭제/복구/하드 삭제는 공개 조회 대상 전체를, `DetailOnly`는 상세만, `PublicPostModified`는 공개 여부/제목/본문/tag 영향에 따라 feed/search/tag/detail 대상을 계산한다.
-- commit 이후 `PostReadCacheInvalidator.invalidate`가 public read cache를 제거하고, `UploadedFileRetentionService.syncPostContent` 또는 `scheduleDeletedPostAttachments`가 본문 첨부파일 상태를 동기화한다.
-- 추천 갱신은 post attr을 다시 hydrate한 뒤 `PostRecommendFeatureStoreService.refresh`를 호출하고, 추천 대상에서 빠지는 경우 `evict`를 호출한다.
-- domain event가 있으면 commit 이후 별도 트랜잭션에서 `EventPublisher.publish`를 호출한다.
-- 후속 작업은 `PROPAGATION_REQUIRES_NEW` 트랜잭션으로 분리되고 실패 시 warn 로그만 남긴다. 게시글 DB commit 성공을 되돌리지는 않으므로, retention 또는 추천 갱신 실패 로그는 운영 재처리 대상으로 본다.
+- commit 직후 즉시 캐시 무효화를 시도한 뒤, durable task에서 `PostReadCacheInvalidator.invalidate`가 public read cache를 제거하고, `UploadedFileRetentionService.syncPostAttachmentKeys` 또는 `scheduleDeletedPostAttachmentKeys`가 본문 첨부파일 상태를 동기화한다.
+- domain event가 있으면 별도 `PROPAGATION_REQUIRES_NEW` 트랜잭션에서 `EventPublisher.publish`를 호출한다.
+- 후속 작업은 `PROPAGATION_REQUIRES_NEW` 트랜잭션으로 분리되고 실패 시 예외를 전파해 task retry 대상으로 남긴다. 게시글 DB commit 성공을 되돌리지는 않는다.
 
 ### 공개 조회 cache 정책
 

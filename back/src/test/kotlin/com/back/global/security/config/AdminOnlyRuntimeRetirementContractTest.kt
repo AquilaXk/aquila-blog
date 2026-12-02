@@ -3,7 +3,6 @@ package com.back.global.security.config
 import com.back.boundedContexts.member.subContexts.memberActionLog.adapter.event.MemberActionLogEventListener
 import com.back.boundedContexts.post.adapter.event.PostReadModelTaskEventListener
 import com.back.boundedContexts.post.application.port.input.PostUseCase
-import com.back.boundedContexts.post.application.service.PostRecommendFeatureStoreService
 import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.PostDto
 import com.back.boundedContexts.post.dto.PostWithContentDto
@@ -116,10 +115,9 @@ class AdminOnlyRuntimeRetirementContractTest : BaseControllerIntegrationTest() {
         }
 
         assertThat(PostUseCase::class.java.methods.map { it.name })
-            .doesNotContain("isLiked", "findLikedPostIds")
-        assertThat(PostRecommendFeatureStoreService.RecommendFeatureVector::class.java.declaredFields.map { it.name })
-            .contains("likesCount")
-            .doesNotContain("commentsCount")
+            .doesNotContain("isLiked", "findLikedPostIds", "findRecommendedExplorePage")
+        assertThat(applicationContext.containsBean("postRecommendRankingService")).isFalse()
+        assertThat(applicationContext.containsBean("postRecommendFeatureStoreService")).isFalse()
     }
 
     @Test

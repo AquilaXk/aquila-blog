@@ -94,9 +94,6 @@ class PostApplicationServiceDeleteResilienceTest {
     private val uploadedFileRetentionService: UploadedFileRetentionService = mock(UploadedFileRetentionService::class.java)
     private val cacheManager: CacheManager = mock(CacheManager::class.java)
     private val transactionManager: PlatformTransactionManager = NoopTransactionManager()
-    private val postRecommendRankingService: PostRecommendRankingService = mock(PostRecommendRankingService::class.java)
-    private val postRecommendFeatureStoreService: PostRecommendFeatureStoreService =
-        mock(PostRecommendFeatureStoreService::class.java)
     private val objectMapper = jacksonObjectMapper().also { Ut.JSON.objectMapper = it }
     private val postReadCacheInvalidator = PostReadCacheInvalidator(cacheManager)
     private val postHydrationService = PostHydrationService(postAttrRepository, memberAttrRepository)
@@ -104,9 +101,7 @@ class PostApplicationServiceDeleteResilienceTest {
         PostWriteSideEffectHandler(
             postReadCacheInvalidator = postReadCacheInvalidator,
             uploadedFileRetentionService = uploadedFileRetentionService,
-            postRecommendFeatureStoreService = postRecommendFeatureStoreService,
             postRepository = postRepository,
-            postHydrationService = postHydrationService,
             eventPublisher = eventPublisher,
             objectMapper = objectMapper,
             transactionManager = transactionManager,
@@ -138,7 +133,6 @@ class PostApplicationServiceDeleteResilienceTest {
             memberRepository = memberRepository,
             secureTipPort = secureTipPort,
             uploadedFileRetentionService = uploadedFileRetentionService,
-            postRecommendRankingService = postRecommendRankingService,
             taskFacade = taskFacade,
             objectMapper = objectMapper,
             postHydrationService = postHydrationService,
@@ -448,14 +442,14 @@ class PostApplicationServiceDeleteResilienceTest {
         val payload = capturePostWriteSideEffectPayload()
 
         // then
-        verifyNoInteractions(cacheManager, postRecommendFeatureStoreService)
+        assertThat(payload.recommendationAction).isEqualTo(PostRecommendationSideEffect.NONE)
+        verifyNoInteractions(cacheManager)
 
         // when
         postWriteSideEffectHandler.handle(payload)
 
         // then
         then(cacheManager).should().getCache(PostQueryCacheNames.FEED)
-        then(postRecommendFeatureStoreService).should().refresh(restoredPost)
         then(postTagIndexRepository).should().replacePostTags(21, listOf("tag"))
     }
 
@@ -511,7 +505,7 @@ class PostApplicationServiceDeleteResilienceTest {
     }
 
     @Test
-    @DisplayName("관리자 영구삭제는 캐시와 첨부파일 정리와 추천 evict를 commit 이후에 실행한다")
+    @DisplayName("관리자 영구삭제는 캐시와 첨부파일 정리를 commit 이후에 실행한다")
     fun runHardDeleteSideEffectsAfterCommit() {
         // given
         val snapshot =
@@ -531,7 +525,8 @@ class PostApplicationServiceDeleteResilienceTest {
         val payload = capturePostWriteSideEffectPayload()
 
         // then
-        verifyNoInteractions(cacheManager, uploadedFileRetentionService, postRecommendFeatureStoreService)
+        assertThat(payload.recommendationAction).isEqualTo(PostRecommendationSideEffect.NONE)
+        verifyNoInteractions(cacheManager, uploadedFileRetentionService)
 
         // when
         postWriteSideEffectHandler.handle(payload)
@@ -539,7 +534,6 @@ class PostApplicationServiceDeleteResilienceTest {
         // then
         then(cacheManager).should().getCache(PostQueryCacheNames.FEED)
         then(uploadedFileRetentionService).should().scheduleDeletedPostAttachmentKeys(emptyList(), emptyList())
-        then(postRecommendFeatureStoreService).should().evict(22)
     }
 
     @Test
@@ -568,7 +562,6 @@ class PostApplicationServiceDeleteResilienceTest {
         then(cacheManager).should().getCache(PostQueryCacheNames.ADMIN_POSTS_FIRST_PAGE)
         then(cacheManager).shouldHaveNoMoreInteractions()
         then(uploadedFileRetentionService).should().scheduleDeletedPostAttachmentKeys(emptyList(), emptyList())
-        then(postRecommendFeatureStoreService).should().evict(23)
     }
 
     @ParameterizedTest
@@ -612,7 +605,6 @@ class PostApplicationServiceDeleteResilienceTest {
         then(cacheManager).should().getCache(PostQueryCacheNames.ADMIN_POSTS_FIRST_PAGE)
         then(cacheManager).shouldHaveNoMoreInteractions()
         then(uploadedFileRetentionService).should().scheduleDeletedPostAttachmentKeys(emptyList(), emptyList())
-        then(postRecommendFeatureStoreService).should().evict(24)
     }
 
     @Test
@@ -625,7 +617,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 memberRepository = memberRepository,
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
-                postRecommendRankingService = postRecommendRankingService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,
@@ -770,7 +761,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 memberRepository = memberRepository,
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
-                postRecommendRankingService = postRecommendRankingService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,
@@ -820,7 +810,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 memberRepository = memberRepository,
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
-                postRecommendRankingService = postRecommendRankingService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,
@@ -886,7 +875,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 memberRepository = memberRepository,
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
-                postRecommendRankingService = postRecommendRankingService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,
@@ -956,7 +944,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 memberRepository = memberRepository,
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
-                postRecommendRankingService = postRecommendRankingService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,
@@ -1012,7 +999,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 memberRepository = memberRepository,
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
-                postRecommendRankingService = postRecommendRankingService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,

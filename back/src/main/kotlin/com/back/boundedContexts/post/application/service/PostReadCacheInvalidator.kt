@@ -291,16 +291,16 @@ class PostReadCacheInvalidator(
             return
         }
         val seriesCache = cacheManager.getCache(PostQueryCacheNames.SERIES)
-        if (normalizedSeriesNames.isNotEmpty()) {
-            normalizedSeriesNames.forEach { seriesName ->
-                val cacheKey = PostPublicReadQueryService.buildSeriesCacheKey(seriesName)
-                seriesCache?.evict(cacheKey)
-                recordCacheEvict(PostQueryCacheNames.SERIES, "key", request.evictReason)
-            }
+        if (shouldClearSeries) {
+            seriesCache?.clear()
+            recordCacheEvict(PostQueryCacheNames.SERIES, "clear", request.evictReason)
             return
         }
-        seriesCache?.clear()
-        recordCacheEvict(PostQueryCacheNames.SERIES, "clear", request.evictReason)
+        normalizedSeriesNames.forEach { seriesName ->
+            val cacheKey = PostPublicReadQueryService.buildSeriesCacheKey(seriesName)
+            seriesCache?.evict(cacheKey)
+            recordCacheEvict(PostQueryCacheNames.SERIES, "key", request.evictReason)
+        }
     }
 
     private fun recordCacheEvict(

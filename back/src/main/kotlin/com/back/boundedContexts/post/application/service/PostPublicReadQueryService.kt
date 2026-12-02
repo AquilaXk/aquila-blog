@@ -460,9 +460,9 @@ class PostPublicReadQueryService(
             val normalizedTag = tag.trim()
             val safeSort = cursorCodec.requireCursorSort(sort)
             val safePageSize = pageSize.coerceIn(1, MAX_CURSOR_PAGE_SIZE)
-            executeReadOnlyTransaction {
-                val feed =
-                    postReadBulkheadService.withFeedPermit {
+            val feed =
+                postReadBulkheadService.withFeedPermit {
+                    executeReadOnlyTransaction {
                         val rows =
                             if (normalizedTag.isBlank()) {
                                 postUseCase.findPublicByCursor(
@@ -482,12 +482,14 @@ class PostPublicReadQueryService(
                             }
                         toCursorFeedPageDto(rows, safePageSize, safeSort)
                     }
-                val tags =
-                    postReadBulkheadService.withTagsPermit {
+                }
+            val tags =
+                postReadBulkheadService.withTagsPermit {
+                    executeReadOnlyTransaction {
                         postUseCase.getPublicTagCounts()
                     }
-                PublicPostsBootstrapDto(feed = feed, tags = tags)
-            }
+                }
+            PublicPostsBootstrapDto(feed = feed, tags = tags)
         }
 
     @Cacheable(

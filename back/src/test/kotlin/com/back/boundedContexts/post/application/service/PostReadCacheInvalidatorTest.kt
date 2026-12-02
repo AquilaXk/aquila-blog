@@ -614,6 +614,28 @@ class PostReadCacheInvalidatorTest {
     }
 
     @Test
+    @DisplayName("SERIES 캐시는 seriesNames가 있어도 clearSeriesOnPublicWrite가 true면 전체 캐시를 비운다")
+    fun clearsEntireSeriesCacheWhenClearFlagIsSetAlongsideSeriesNames() {
+        val alphaKey = PostPublicReadQueryService.buildSeriesCacheKey("Compiler Alpha")
+        val betaKey = PostPublicReadQueryService.buildSeriesCacheKey("Compiler Beta")
+        put(PostQueryCacheNames.SERIES, alphaKey)
+        put(PostQueryCacheNames.SERIES, betaKey)
+
+        invalidator.invalidate(
+            PostReadCacheInvalidationRequest(
+                postId = 77L,
+                seriesNames = listOf("Compiler Alpha"),
+                clearSeriesOnPublicWrite = true,
+                scope = PostReadCacheInvalidationScope.PublicPostCreated,
+                evictReason = "clear-priority",
+            ),
+        )
+
+        assertThat(get(PostQueryCacheNames.SERIES, alphaKey)).isNull()
+        assertThat(get(PostQueryCacheNames.SERIES, betaKey)).isNull()
+    }
+
+    @Test
     @DisplayName("배치 detail 무효화는 대상 postIds 키만 제거하고 다른 상세 캐시를 유지한다")
     fun evictsExplicitBatchDetailIdsWithoutClearingUnrelatedDetails() {
         put(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, 10L)

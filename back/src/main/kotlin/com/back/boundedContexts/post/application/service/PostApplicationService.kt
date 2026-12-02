@@ -302,7 +302,6 @@ class PostApplicationService(
             canonicalUrl = canonicalUrl,
             updatePublishingMetadata = updatePublishingMetadata,
         )
-        postHydrationService.hydrateMembersPublishedProfileWorkspaces(listOf(post.author))
         return post
     }
 

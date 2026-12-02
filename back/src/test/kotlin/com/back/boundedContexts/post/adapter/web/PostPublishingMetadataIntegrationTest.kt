@@ -649,13 +649,53 @@ class PostPublishingMetadataIntegrationTest : BaseControllerIntegrationTest() {
         assertThat(publishedCount).isEqualTo(1)
 
         val releasedScheduled = postFacade.findById(scheduledPost.id).getOrThrow()
-        assertThat(releasedScheduled.publishedAt).isNotNull()
-        assertThat(releasedScheduled.publishedAt).isAfterOrEqualTo(releasedScheduled.createdAt)
+        val expectedPublishedAt = requireNotNull(releasedScheduled.publishedAt)
+        assertThat(expectedPublishedAt).isAfterOrEqualTo(releasedScheduled.createdAt)
+        assertThat(expectedPublishedAt).isNotEqualTo(releasedScheduled.createdAt)
 
         mvc.get("/post/api/v1/posts/${releasedScheduled.id}/series").andExpect {
             status { isOk() }
             jsonPath("$.seriesName") { value("Release Series") }
             jsonPath("$.items[0].publishedAt") { exists() }
         }
+
+        val feedRes =
+            mvc
+                .get("/post/api/v1/posts/feed?page=1&pageSize=30&sort=CREATED_AT")
+                .andExpect { status { isOk() } }
+                .andReturn()
+        val feedPublishedAtValues =
+            JsonPath.read<List<String>>(
+                feedRes.response.contentAsString,
+                "$.content[?(@.id == ${releasedScheduled.id})].publishedAt",
+            )
+        assertThat(feedPublishedAtValues).hasSize(1)
+        assertThat(Instant.parse(feedPublishedAtValues.single())).isEqualTo(expectedPublishedAt)
+
+        val cursorRes =
+            mvc
+                .get("/post/api/v1/posts/feed/cursor?pageSize=30&sort=CREATED_AT")
+                .andExpect { status { isOk() } }
+                .andReturn()
+        val cursorPublishedAtValues =
+            JsonPath.read<List<String>>(
+                cursorRes.response.contentAsString,
+                "$.content[?(@.id == ${releasedScheduled.id})].publishedAt",
+            )
+        assertThat(cursorPublishedAtValues).hasSize(1)
+        assertThat(Instant.parse(cursorPublishedAtValues.single())).isEqualTo(expectedPublishedAt)
+
+        val admRes =
+            mvc
+                .get("/post/api/v1/adm/posts?page=1&pageSize=20&sort=MODIFIED_AT&status=all")
+                .andExpect { status { isOk() } }
+                .andReturn()
+        val admPublishedAtValues =
+            JsonPath.read<List<String>>(
+                admRes.response.contentAsString,
+                "$.content[?(@.id == ${releasedScheduled.id})].publishedAt",
+            )
+        assertThat(admPublishedAtValues).hasSize(1)
+        assertThat(Instant.parse(admPublishedAtValues.single())).isEqualTo(expectedPublishedAt)
     }
 }

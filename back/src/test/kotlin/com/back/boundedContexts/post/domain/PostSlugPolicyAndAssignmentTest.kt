@@ -217,6 +217,23 @@ class PostSlugPolicyAndAssignmentTest {
         ).isTrue()
         assertThat(unslugged.slug).isEqualTo("promoted-draft")
 
+        val unsluggedPublished =
+            Post(
+                id = 23L,
+                author = author,
+                title = "Legacy Published",
+                content = "body",
+                published = true,
+                slug = null,
+            )
+        `when`(repo.findConflictingSlugs("legacy-published", 23L)).thenReturn(emptySet())
+        assertThat(
+            support.applySlugOnModify(unsluggedPublished, "Legacy Published", null, wasTempDraft = false, wasPublished = true),
+        ).isTrue()
+        verify(repo).deleteHistoryForPostAndSlug(23L, "legacy-published")
+        verify(repo, never()).recordHistoryIfAbsent(23L, "legacy-published")
+        assertThat(unsluggedPublished.slug).isEqualTo("legacy-published")
+
         val tempDraft = Post(id = 13L, author = author, title = "Temp", content = "body", slug = "temp-slug")
         assertThat(support.resolveSlugForTempDraftSave(tempDraft, null)).isEqualTo("temp-slug")
         assertThat(support.resolveSlugForTempDraftSave(tempDraft, "temp-slug")).isEqualTo("temp-slug")

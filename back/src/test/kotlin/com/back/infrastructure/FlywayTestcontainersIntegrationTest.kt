@@ -301,6 +301,8 @@ class FlywayTestcontainersIntegrationTest {
                 Triple(14L, "Soft Deleted", true),
                 Triple(15L, "Spring Boot - JPA Guide", false),
                 Triple(16L, "a--b", false),
+                Triple(17L, "Spring  Boot--JPA   Guide", false),
+                Triple(18L, "---Leading--Trailing---", false),
             )
         openConnection(slugJdbcUrl).use { conn ->
             conn.autoCommit = false
@@ -443,6 +445,8 @@ class FlywayTestcontainersIntegrationTest {
         assertNull(slugsById[14L])
         assertEquals("spring-boot-jpa-guide", slugsById[15L])
         assertEquals("a-b", slugsById[16L])
+        assertEquals("spring-boot-jpa-guide-2", slugsById[17L])
+        assertEquals("leading-trailing", slugsById[18L])
         slugsById.values.filterNotNull().forEach { slug ->
             assertTrue(PostSlugPolicy.isValidCanonicalSlug(slug), "Expected canonical slug for $slug")
         }
@@ -452,7 +456,10 @@ class FlywayTestcontainersIntegrationTest {
             )
         assertEquals(PostSlugResolution.Found(15L), slugRepo.resolvePublicSlug("spring-boot-jpa-guide"))
         assertEquals(PostSlugResolution.Found(16L), slugRepo.resolvePublicSlug("a-b"))
+        assertEquals(PostSlugResolution.Found(17L), slugRepo.resolvePublicSlug("spring-boot-jpa-guide-2"))
+        assertEquals(PostSlugResolution.Found(18L), slugRepo.resolvePublicSlug("leading-trailing"))
         assertEquals(PostSlugResolution.NotFound, slugRepo.resolvePublicSlug("spring-boot---jpa-guide"))
+        assertEquals(PostSlugResolution.NotFound, slugRepo.resolvePublicSlug("a--b"))
     }
 
     private fun hasTable(

@@ -587,7 +587,7 @@ class PostApplicationService(
                 previousTags,
                 afterTags,
                 wasPublic = wasPublished,
-                previousSlug = if (wasPublished && slugChanged) previousSlug else null,
+                previousSlug = if (wasPublished && !wasTempDraft && slugChanged) previousSlug else null,
             ),
         )
         logger.info("post_update_completed postId={} actorId={}", post.id, actor.id)

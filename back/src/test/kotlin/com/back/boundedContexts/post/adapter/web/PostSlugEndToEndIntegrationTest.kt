@@ -5,10 +5,12 @@ import com.back.boundedContexts.post.application.port.output.PostSlugHistoryRepo
 import com.back.boundedContexts.post.application.service.PostApplicationService
 import com.back.boundedContexts.post.application.service.PostQueryCacheNames
 import com.back.boundedContexts.post.application.service.PostScheduledPublishExecutor
+import com.back.boundedContexts.post.application.service.PostWriteSideEffectPayload
 import com.back.boundedContexts.post.dto.AdmPostBulkActionType
 import com.back.boundedContexts.post.dto.PostSlugResolution
 import com.back.boundedContexts.post.dto.PostSlugResolveCacheDto
 import com.back.boundedContexts.post.dto.PostTempDraftSaveRequest
+import com.back.boundedContexts.post.event.PostModifiedEvent
 import com.back.boundedContexts.post.model.PostSummaryMode
 import com.back.global.exception.application.AppException
 import com.back.global.exception.application.ErrorCode
@@ -16,6 +18,7 @@ import com.back.global.task.adapter.persistence.TaskRepository
 import com.back.global.task.application.TaskPayloadEnvelope
 import com.back.standard.extensions.getOrThrow
 import com.back.support.BaseControllerIntegrationTest
+import jakarta.persistence.EntityManager
 import jakarta.servlet.http.Cookie
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -37,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.util.UriUtils
 import java.net.URI
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
 import java.text.Normalizer
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -66,6 +71,9 @@ class PostSlugEndToEndIntegrationTest : BaseControllerIntegrationTest() {
 
     @Autowired
     private lateinit var objectMapper: tools.jackson.databind.ObjectMapper
+
+    @Autowired
+    private lateinit var entityManager: EntityManager
 
     @AfterEach
     fun clearSlugCaches() {
@@ -1021,6 +1029,206 @@ class PostSlugEndToEndIntegrationTest : BaseControllerIntegrationTest() {
         }
         mvc.get("/post/api/v1/posts/slug/spring-boot---jpa-guide").andExpect {
             status { isNotFound() }
+        }
+        mvc.get("/post/api/v1/posts/slug/a--b").andExpect {
+            status { isNotFound() }
+        }
+    }
+
+    @Test
+    @DisplayName("V20261202_04 백필 SQL로 생성된 연속·공백 하이픈 제목 행이 slug HTTP 엔드포인트에서 200으로 조회된다")
+    fun `flyway v4 backfill sql normalizes consecutive hyphens and resolves via http slug endpoint`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val spaced =
+            postApplicationService.write(
+                author = admin,
+                title = "Spring Boot - JPA Guide",
+                content = "backfill spaced hyphen body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "temp-before-backfill-1",
+            )
+        val doubleHyphen =
+            postApplicationService.write(
+                author = admin,
+                title = "a--b",
+                content = "backfill double hyphen body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "temp-before-backfill-2",
+            )
+        val collided =
+            postApplicationService.write(
+                author = admin,
+                title = "Spring  Boot--JPA   Guide",
+                content = "backfill collision body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "temp-before-backfill-3",
+            )
+        val trimmed =
+            postApplicationService.write(
+                author = admin,
+                title = "---Leading--Trailing---",
+                content = "backfill trimmed hyphen body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "temp-before-backfill-4",
+            )
+        entityManager.flush()
+        jdbcTemplate.update(
+            "UPDATE post SET slug = NULL WHERE id IN (?, ?, ?, ?)",
+            spaced.id,
+            doubleHyphen.id,
+            collided.id,
+            trimmed.id,
+        )
+        entityManager.clear()
+
+        val v4File = "V20261202_04__add_post_slug_and_history.sql"
+        val prodSql = Files.readString(Path.of("src/main/resources/db/migration/$v4File"))
+        val testSql = Files.readString(Path.of("src/main/resources/db/migration-test/$v4File"))
+        assertThat(prodSql).isEqualTo(testSql)
+        val doBlockStart = prodSql.indexOf("DO $$")
+        assertThat(doBlockStart).isNotNegative()
+        jdbcTemplate.execute(prodSql.substring(doBlockStart))
+        entityManager.clear()
+        clearSlugCaches()
+
+        mvc.get("/post/api/v1/posts/slug/spring-boot-jpa-guide").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(spaced.id) }
+            jsonPath("$.slug") { value("spring-boot-jpa-guide") }
+        }
+        mvc.get("/post/api/v1/posts/slug/a-b").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(doubleHyphen.id) }
+            jsonPath("$.slug") { value("a-b") }
+        }
+        mvc.get("/post/api/v1/posts/slug/spring-boot-jpa-guide-2").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(collided.id) }
+            jsonPath("$.slug") { value("spring-boot-jpa-guide-2") }
+        }
+        mvc.get("/post/api/v1/posts/slug/leading-trailing").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(trimmed.id) }
+            jsonPath("$.slug") { value("leading-trailing") }
+        }
+        mvc.get("/post/api/v1/posts/slug/spring-boot---jpa-guide").andExpect {
+            status { isNotFound() }
+        }
+        mvc.get("/post/api/v1/posts/slug/a--b").andExpect {
+            status { isNotFound() }
+        }
+    }
+
+    @Test
+    @DisplayName("HTTP PUT 미공개 초안·예약 글 슬러그 변경은 이력과 이벤트 슬러그를 남기지 않는다")
+    @WithUserDetails("admin@test.com")
+    fun `http put unpublished draft and scheduled pre-publish slug renames omit history and event slug`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val draft =
+            postApplicationService.write(
+                author = admin,
+                title = "HTTP Draft Slug",
+                content = "http draft body",
+                published = false,
+                listed = false,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "http-draft-v1",
+            )
+        val beforeTaskIds = taskRepository.findAll().map { it.id }.toSet()
+
+        // published를 생략(null)한 HTTP PUT 초안 수정에서도 이력과 이벤트 슬러그가 남지 않는다.
+        mvc
+            .put("/post/api/v1/posts/${draft.id}") {
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    """
+                    {
+                      "title": "HTTP Draft Slug Updated",
+                      "content": "http draft body updated",
+                      "version": ${draft.version ?: 0L},
+                      "slug": "http-draft-v2"
+                    }
+                    """.trimIndent()
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.data.published") { value(false) }
+                jsonPath("$.data.slug") { value("http-draft-v2") }
+            }
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM post_slug_history WHERE post_id = ?",
+                Long::class.java,
+                draft.id,
+            ),
+        ).isZero()
+
+        val draftTasks =
+            taskRepository.findAll().filter { it.id !in beforeTaskIds && it.aggregateId == draft.id }
+        assertThat(draftTasks).hasSize(1)
+        val envelope = objectMapper.readValue(draftTasks.single().payload, TaskPayloadEnvelope::class.java)
+        val sideEffect = objectMapper.readValue(envelope.payloadJson, PostWriteSideEffectPayload::class.java)
+        val modifiedEvent = objectMapper.readValue(sideEffect.domainEventJson!!, PostModifiedEvent::class.java)
+        assertThat(modifiedEvent.wasPublic).isFalse()
+        assertThat(modifiedEvent.previousSlug).isNull()
+        assertThat(modifiedEvent.getPostDtoForJson().slug).isNull()
+
+        // 예약 발행 전 초안 슬러그 변경 후 예약 발행이 실행되어도 이전 초안 슬러그는 301 이력이 되지 않는다.
+        val scheduled =
+            postApplicationService.write(
+                author = admin,
+                title = "Scheduled Rename Draft",
+                content = "scheduled rename body",
+                published = false,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                scheduledAt = Instant.now().plus(1, ChronoUnit.DAYS),
+                slug = "sched-only-v1",
+            )
+        mvc
+            .put("/post/api/v1/posts/${scheduled.id}") {
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    """
+                    {
+                      "title": "Scheduled Rename Draft",
+                      "content": "scheduled rename body updated",
+                      "published": false,
+                      "listed": true,
+                      "version": ${scheduled.version ?: 0L},
+                      "scheduledAt": "${Instant.now().plus(1, ChronoUnit.DAYS)}",
+                      "slug": "sched-only-v2"
+                    }
+                    """.trimIndent()
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.data.slug") { value("sched-only-v2") }
+            }
+        scheduled.scheduledAt = Instant.now().minusSeconds(10)
+        entityManager.flush()
+        postScheduledPublishExecutor.publishDuePost(scheduled.id, Instant.now())
+        clearSlugCaches()
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM post_slug_history WHERE post_id = ?",
+                Long::class.java,
+                scheduled.id,
+            ),
+        ).isZero()
+        mvc.get("/post/api/v1/posts/slug/sched-only-v1").andExpect { status { isNotFound() } }
+        mvc.get("/post/api/v1/posts/slug/sched-only-v2").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(scheduled.id) }
+            jsonPath("$.slug") { value("sched-only-v2") }
         }
     }
 }

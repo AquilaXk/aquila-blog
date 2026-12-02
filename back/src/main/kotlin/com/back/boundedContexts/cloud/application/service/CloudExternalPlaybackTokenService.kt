@@ -352,8 +352,11 @@ class CloudExternalPlaybackTokenService(
         fileId: Long,
     ): CloudFile {
         val file = findActiveOwnedFile(ownerMemberId, fileId)
-        if (file.mediaKind != CloudFileMediaKind.VIDEO) {
-            throw AppException(ErrorCode.BAD_REQUEST, "동영상 파일만 외부 재생할 수 있습니다.")
+        when (file.mediaKind) {
+            CloudFileMediaKind.VIDEO -> Unit
+            CloudFileMediaKind.DOCUMENT,
+            CloudFileMediaKind.PHOTO,
+            -> throw AppException(ErrorCode.BAD_REQUEST, "동영상 파일만 외부 재생할 수 있습니다.")
         }
         return file
     }
@@ -415,6 +418,7 @@ class CloudExternalPlaybackTokenService(
     }
 
     companion object {
+        // 임의·조정 가능 값: 외부 재생·공유 링크의 기본 유효 시간(6시간)으로 실측 근거 없이 편의와 노출 최소화 균형으로 정했다.
         private val TOKEN_TTL: Duration = Duration.ofHours(6)
         private val ALLOWED_SHARE_TTL_SECONDS: Set<Long> = setOf(3_600L, 21_600L, 86_400L, 604_800L)
         private val secureRandom = SecureRandom()

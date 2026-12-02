@@ -414,7 +414,10 @@ class PostRepositoryImpl(
             PostSearchSortType1.HIT_COUNT -> idQuery.orderBy(post.hitCount.desc(), post.id.desc())
             PostSearchSortType1.LIKES_COUNT -> idQuery.orderBy(post.likesCount.desc(), post.id.desc())
             PostSearchSortType1.CREATED_AT_ASC -> idQuery.orderBy(post.createdAt.asc(), post.id.asc())
-            else -> idQuery.orderBy(post.createdAt.desc(), post.id.desc())
+            PostSearchSortType1.CREATED_AT,
+            PostSearchSortType1.MODIFIED_AT,
+            PostSearchSortType1.MODIFIED_AT_ASC,
+            -> idQuery.orderBy(post.createdAt.desc(), post.id.desc())
         }
 
         val ids =
@@ -527,7 +530,10 @@ class PostRepositoryImpl(
                     .gt(cursorCreatedAt)
                     .or(post.createdAt.eq(cursorCreatedAt).and(post.id.gt(cursorId)))
             }
-            else -> {
+            PostSearchSortType1.CREATED_AT,
+            PostSearchSortType1.MODIFIED_AT,
+            PostSearchSortType1.MODIFIED_AT_ASC,
+            -> {
                 val cursorCreatedAt = resolveCursorInstant(cursorSortValue)
                 post.createdAt
                     .lt(cursorCreatedAt)
@@ -1094,6 +1100,9 @@ class PostRepositoryImpl(
             Expressions.stringTemplate("substring({0}, 1, 131072)", post.content)
         private const val FLAG_PGROONGA_SPECIAL = 1
         private const val FLAG_WHITESPACE = 2
+
+        // 임의·조정 가능 값: 사이트맵·위키링크 카탈로그·백링크 후보 쿼리의 단일 조회 행 상한이다.
+        // 벤치마크 근거가 없으므로 게시글 수 증가에 따라 쿼리 지연과 메모리 사용량을 보고 조정할 수 있다.
         private const val MAX_PUBLIC_SITEMAP_LIMIT = 10_000
         private const val MAX_WIKILINK_CATALOG_LIMIT = 5_000
         private const val MAX_BACKLINK_CANDIDATE_LIMIT = 200

@@ -3,6 +3,8 @@ package com.back.global.security.config
 import jakarta.servlet.http.HttpServletRequest
 
 object RequestPathNormalizer {
+    // 임의·조정 가능 값: 이중·삼중 퍼센트 인코딩 경로 우회 정규화의 최대 반복 상한(3회)이다.
+    // 실측 근거가 없으므로 CPU 비용과 우회 방어 깊이 균형에 맞춰 조정할 수 있다.
     private const val MAX_DECODE_PASSES = 3
     private val MULTIPLE_SLASH_REGEX = Regex("/+")
     private const val ATTR_RAW_URI = "com.back.RequestPathNormalizer.rawUri"

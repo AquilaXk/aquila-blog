@@ -8,6 +8,8 @@ package com.back.global.util
  * matchesAtFolded 내부 루프에서 토큰 문자 재변환 및 객체 할당을 완전히 제거한다.
  */
 object TokenBitmaskMatcher {
+    // 근거·제약 고정 값: 부호 있는 32비트 Int 비트마스크(부호 비트 제외 31비트)에 맞춘 청크 상한이다.
+    // 마스크 워드 폭을 바꾸지 않고 31을 넘기지 않는다.
     private const val CHUNK_SIZE = 31
 
     private val ASCII_FOLD_TABLE =

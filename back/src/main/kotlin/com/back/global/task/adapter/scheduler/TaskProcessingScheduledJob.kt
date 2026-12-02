@@ -38,11 +38,13 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 
+// 임의·조정 가능 값: 설정 실수로 과도한 taskType별 스레드 점유가 생기지 않게 막는 상한이다.
+// 벤치마크 근거가 없으므로 워크로드 특성에 따라 조정할 수 있다.
 private const val MAX_CONFIGURED_PER_TYPE_CONCURRENT = 256
 
 @Component
@@ -127,12 +129,7 @@ class TaskProcessingScheduledJob(
     private val recentHandlerDurationMs = AtomicLong(dynamicBatchTargetHandlerDurationMs.coerceIn(100, 60_000))
     private val queueAvailable = AtomicLong(0)
     private val lifecycleLock = ReentrantLock()
-
-    private val running = AtomicBoolean(true)
-    private val acceptingClaims = AtomicBoolean(true)
-    private val drainStarted = AtomicBoolean(false)
-    private val drainCompleted = CountDownLatch(1)
-    private val drainTerminated = AtomicBoolean(false)
+    private val lifecycleState = AtomicReference<LifecycleState>(LifecycleState.Running)
 
     init {
         require(workerShutdownTimeoutSeconds > 0 && lifecycleShutdownPhaseTimeout > Duration.ofSeconds(workerShutdownTimeoutSeconds)) {
@@ -583,16 +580,25 @@ class TaskProcessingScheduledJob(
             if (!task.isCurrentExecution(leaseToken)) return@execute
             task.errorMessage = errorMessage
             task.scheduleRetry(taskHandlerRegistry.getRetryPolicy(taskType), Instant.now(clock))
-            if (task.status == TaskStatus.FAILED) {
-                logger.error(
-                    "task_dead_lettered taskId={} taskType={} retryCount={} maxRetries={}",
-                    task.id,
-                    taskType,
-                    task.retryCount,
-                    task.maxRetries,
-                )
-            }
-            recordTaskResult(taskType, if (task.status == TaskStatus.FAILED) "dlq" else "retry")
+            val resultStatus =
+                when (task.status) {
+                    TaskStatus.FAILED -> {
+                        logger.error(
+                            "task_dead_lettered taskId={} taskType={} retryCount={} maxRetries={}",
+                            task.id,
+                            taskType,
+                            task.retryCount,
+                            task.maxRetries,
+                        )
+                        "dlq"
+                    }
+                    TaskStatus.PENDING,
+                    TaskStatus.PROCESSING,
+                    TaskStatus.COMPLETED,
+                    TaskStatus.QUARANTINED,
+                    -> "retry"
+                }
+            recordTaskResult(taskType, resultStatus)
         }
     }
 
@@ -710,45 +716,83 @@ class TaskProcessingScheduledJob(
     override fun start() = Unit
 
     override fun onApplicationEvent(event: ContextClosedEvent) {
-        acceptingClaims.set(false)
+        lifecycleState.updateAndGet { current ->
+            when (current) {
+                LifecycleState.Running -> LifecycleState.Closing
+                LifecycleState.Closing,
+                is LifecycleState.Draining,
+                is LifecycleState.Drained,
+                -> current
+            }
+        }
     }
 
     override fun stop() {
-        val deadlines =
+        val drainStart =
             beginDrain()
                 ?: run {
                     awaitDrainCompletion()
                     return
                 }
-        completeDrain(deadlines)
+        completeDrain(drainStart)
     }
 
     override fun stop(callback: Runnable) {
-        val deadlines = beginDrain()
+        val drainStart = beginDrain()
         Thread.ofVirtual().start {
-            val terminated = deadlines?.let(::completeDrain) ?: awaitDrainCompletion()
+            val terminated = drainStart?.let(::completeDrain) ?: awaitDrainCompletion()
             if (terminated) callback.run()
         }
     }
 
-    private fun beginDrain(): DrainDeadlines? {
-        if (!drainStarted.compareAndSet(false, true)) return null
-        running.set(false)
-        return DrainDeadlines(
-            workerDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(workerShutdownTimeoutSeconds),
-            phaseDeadlineNanos = System.nanoTime() + lifecycleShutdownPhaseTimeout.toNanos(),
-        )
+    private fun beginDrain(): DrainStart? {
+        while (true) {
+            when (val current = lifecycleState.get()) {
+                LifecycleState.Running,
+                LifecycleState.Closing,
+                -> {
+                    val draining = LifecycleState.Draining()
+                    if (lifecycleState.compareAndSet(current, draining)) {
+                        return DrainStart(
+                            state = draining,
+                            deadlines =
+                                DrainDeadlines(
+                                    workerDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(workerShutdownTimeoutSeconds),
+                                    phaseDeadlineNanos = System.nanoTime() + lifecycleShutdownPhaseTimeout.toNanos(),
+                                ),
+                        )
+                    }
+                }
+                is LifecycleState.Draining,
+                is LifecycleState.Drained,
+                -> return null
+            }
+        }
     }
 
-    private fun completeDrain(deadlines: DrainDeadlines): Boolean {
-        val pollReleased = awaitInFlightPoll(deadlines.workerDeadlineNanos)
-        val terminated = awaitWorkerTermination(deadlines.workerDeadlineNanos, deadlines.phaseDeadlineNanos, pollReleased)
-        drainTerminated.set(terminated)
-        drainCompleted.countDown()
+    private fun completeDrain(drainStart: DrainStart): Boolean {
+        val pollReleased = awaitInFlightPoll(drainStart.deadlines.workerDeadlineNanos)
+        val terminated =
+            awaitWorkerTermination(
+                drainStart.deadlines.workerDeadlineNanos,
+                drainStart.deadlines.phaseDeadlineNanos,
+                pollReleased,
+            )
+        // Publish Drained before countDown so waiters observe the final state via latch happens-before.
+        lifecycleState.set(LifecycleState.Drained(terminated))
+        drainStart.state.completed.countDown()
         return terminated
     }
 
-    override fun isRunning(): Boolean = running.get()
+    override fun isRunning(): Boolean =
+        when (lifecycleState.get()) {
+            LifecycleState.Running,
+            LifecycleState.Closing,
+            -> true
+            is LifecycleState.Draining,
+            is LifecycleState.Drained,
+            -> false
+        }
 
     override fun isAutoStartup(): Boolean = true
 
@@ -757,17 +801,40 @@ class TaskProcessingScheduledJob(
     @PreDestroy
     fun shutdownExecutor() = stop()
 
-    private fun canClaimTasks(): Boolean = running.get() && acceptingClaims.get()
-
-    private fun awaitDrainCompletion(): Boolean {
-        return try {
-            if (!drainCompleted.await(lifecycleShutdownPhaseTimeout.toNanos(), TimeUnit.NANOSECONDS)) return false
-            drainTerminated.get()
-        } catch (interruptedException: InterruptedException) {
-            Thread.currentThread().interrupt()
-            false
+    private fun canClaimTasks(): Boolean =
+        when (lifecycleState.get()) {
+            LifecycleState.Running -> true
+            LifecycleState.Closing,
+            is LifecycleState.Draining,
+            is LifecycleState.Drained,
+            -> false
         }
-    }
+
+    private fun awaitDrainCompletion(): Boolean =
+        when (val current = lifecycleState.get()) {
+            is LifecycleState.Drained -> current.terminated
+            is LifecycleState.Draining -> {
+                try {
+                    if (!current.completed.await(lifecycleShutdownPhaseTimeout.toNanos(), TimeUnit.NANOSECONDS)) {
+                        false
+                    } else {
+                        when (val finalState = lifecycleState.get()) {
+                            is LifecycleState.Drained -> finalState.terminated
+                            LifecycleState.Running,
+                            LifecycleState.Closing,
+                            is LifecycleState.Draining,
+                            -> false
+                        }
+                    }
+                } catch (interruptedException: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    false
+                }
+            }
+            LifecycleState.Running,
+            LifecycleState.Closing,
+            -> false
+        }
 
     private fun awaitWorkerTermination(
         workerDeadlineNanos: Long,
@@ -823,6 +890,25 @@ class TaskProcessingScheduledJob(
             false
         }
     }
+
+    private sealed interface LifecycleState {
+        data object Running : LifecycleState
+
+        data object Closing : LifecycleState
+
+        class Draining(
+            val completed: CountDownLatch = CountDownLatch(1),
+        ) : LifecycleState
+
+        data class Drained(
+            val terminated: Boolean,
+        ) : LifecycleState
+    }
+
+    private data class DrainStart(
+        val state: LifecycleState.Draining,
+        val deadlines: DrainDeadlines,
+    )
 
     private data class DrainDeadlines(
         val workerDeadlineNanos: Long,

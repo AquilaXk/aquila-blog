@@ -484,6 +484,8 @@ class ImageUploadAdmissionValidator(
     )
 
     companion object {
+        // 임의·조정 가능 값: 게시글·클라우드 이미지 픽셀 폭탄 방어, 동시 디코드 세마포어, I/O 버퍼 및 스캔 예산이다.
+        // 벤치마크 근거가 없으므로 서버 메모리 예산과 허용 해상도 정책에 맞춰 조정할 수 있다.
         private const val MAX_IMAGE_WIDTH = 4_096
         private const val MAX_IMAGE_HEIGHT = 4_096
         private const val MAX_DECODED_PIXELS = 16_777_216L
@@ -495,19 +497,22 @@ class ImageUploadAdmissionValidator(
         private const val MAX_CONCURRENT_DECODES = 2
         private const val DECODE_WAIT_TIMEOUT_SECONDS = 30L
         private const val IO_BUFFER_BYTES = 8_192
+        private const val MAX_PNG_CHUNKS = 65_536
+        private const val MAX_ICO_IMAGES = 64
+        private const val MAX_ICO_FILE_BYTES = 2L * 1024 * 1024
+        private const val AVIF_HEADER_SCAN_LIMIT_BYTES = 262_144L
+        private const val MAX_ISOBMFF_DEPTH = 6
+
+        // 근거·제약 고정 값: PNG·ICO·AVIF·RIFF/WebP 컨테이너 바이너리 규격에 정의된 시그니처와 헤더 바이트 길이다.
+        // 각 이미지 포맷 규격 변경 없이 이 값들을 수정하지 않는다.
         private const val HEADER_PROBE_BYTES = 64
         private const val PNG_SIGNATURE_BYTES = 8
         private const val PNG_CHUNK_HEADER_BYTES = 8
         private const val PNG_CRC_BYTES = 4L
         private const val PNG_CHUNK_OVERHEAD = 12L
-        private const val MAX_PNG_CHUNKS = 65_536
         private const val ICO_HEADER_BYTES = 6
         private const val ICO_ENTRY_BYTES = 16
-        private const val MAX_ICO_IMAGES = 64
-        private const val MAX_ICO_FILE_BYTES = 2L * 1024 * 1024
         private const val AVIF_MIN_FILE_BYTES = 24L
-        private const val AVIF_HEADER_SCAN_LIMIT_BYTES = 262_144L
-        private const val MAX_ISOBMFF_DEPTH = 6
 
         private val PNG_SIGNATURE_WORD: Long = 0x8950_4E47_0D0A_1A0AuL.toLong()
         private const val APNG_ACTL_CHUNK_WORD = 0x6163_544C
@@ -527,6 +532,8 @@ class ImageUploadAdmissionValidator(
         private const val IPRP_BOX_WORD = 0x6970_7270
         private const val IPCO_BOX_WORD = 0x6970_636F
         private const val ISPE_BOX_WORD = 0x6973_7065
+
+        // 근거·제약 고정 값: RIFF/WebP(VP8·VP8L·VP8X) 비트스트림 규격에 정의된 고정 헤더 길이다.
         private const val RIFF_HEADER_BYTES = 12
         private const val RIFF_CHUNK_HEADER_BYTES = 8
         private const val WEBP_MIN_FILE_BYTES = 20L

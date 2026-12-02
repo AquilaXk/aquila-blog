@@ -48,6 +48,7 @@ class ApiV1AdmPostController(
     private val rq: com.back.global.web.application.Rq? = null,
 ) {
     companion object {
+        // 임의·조정 가능 값: 관리자 목록 첫 페이지 기본 행 수로 실측 근거 없이 화면 밀도 균형으로 정했다.
         const val DEFAULT_ADMIN_POST_PAGE_SIZE = 20
         private val validAdminListStatuses = setOf("all", "draft", "published", "private", "unlisted")
     }
@@ -108,7 +109,7 @@ class ApiV1AdmPostController(
             kw.isBlank() &&
             validPage == 1 &&
             validPageSize == DEFAULT_ADMIN_POST_PAGE_SIZE &&
-            sort == PostSearchSortType1.MODIFIED_AT &&
+            sort.isModifiedAtDesc &&
             validStatus == "all"
         ) {
             return adminPostListSnapshotService.getFirstPageSnapshot(sort)

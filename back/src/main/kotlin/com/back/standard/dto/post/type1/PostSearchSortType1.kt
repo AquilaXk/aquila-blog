@@ -25,7 +25,46 @@ enum class PostSearchSortType1(
                 HIT_COUNT,
                 LIKES_COUNT,
                 -> true
-                else -> false
+                MODIFIED_AT,
+                MODIFIED_AT_ASC,
+                -> false
+            }
+
+    val isRankedSort: Boolean
+        get() =
+            when (this) {
+                HIT_COUNT,
+                LIKES_COUNT,
+                -> true
+                CREATED_AT,
+                CREATED_AT_ASC,
+                MODIFIED_AT,
+                MODIFIED_AT_ASC,
+                -> false
+            }
+
+    val isCreatedAtDesc: Boolean
+        get() =
+            when (this) {
+                CREATED_AT -> true
+                CREATED_AT_ASC,
+                MODIFIED_AT,
+                MODIFIED_AT_ASC,
+                HIT_COUNT,
+                LIKES_COUNT,
+                -> false
+            }
+
+    val isModifiedAtDesc: Boolean
+        get() =
+            when (this) {
+                MODIFIED_AT -> true
+                CREATED_AT,
+                CREATED_AT_ASC,
+                MODIFIED_AT_ASC,
+                HIT_COUNT,
+                LIKES_COUNT,
+                -> false
             }
 
     fun normalizeForCursor(): PostSearchSortType1 = if (isCursorSupported) this else CREATED_AT

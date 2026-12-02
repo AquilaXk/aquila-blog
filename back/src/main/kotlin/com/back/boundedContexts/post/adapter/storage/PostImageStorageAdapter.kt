@@ -446,7 +446,10 @@ class PostImageStorageAdapter(
     }
 
     companion object {
+        // 임의·조정 가능 값: 단일 인벤토리 호출의 오브젝트 수 상한으로 벤치마크 근거 없이 메모리·응답 시간 균형으로 정했다.
         private const val MAX_LIST_OBJECTS = 1_000
+
+        // 근거·제약 고정 값: S3 ListObjectsV2 API의 단일 페이지 `MaxKeys` 규격 상한(1,000)이다.
         private const val S3_PAGE_SIZE = 1_000
     }
 }

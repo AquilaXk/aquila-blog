@@ -48,6 +48,7 @@ class ApiV1PostImageController(
     private val postImageReadAccessUseCase: PostImageReadAccessUseCase,
 ) {
     companion object {
+        // 임의·조정 가능 값: 게시글 이미지 업로드의 기본 크기 상한(8 MiB)으로 벤치마크 근거 없이 웹 전송 균형으로 정했다.
         private const val POST_IMAGE_MAX_FILE_SIZE_BYTES = 8L * 1024 * 1024
         private const val IMAGE_NOT_FOUND_MESSAGE = "이미지를 찾을 수 없습니다."
     }
@@ -254,39 +255,46 @@ class ApiV1PostImageController(
             builder
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Security-Policy", "default-src 'none'; sandbox")
-        return if (readPlan.access == ProfileImageReadUseCase.Access.OWNER_ONLY) {
-            securedBuilder
-                .cacheControl(CacheControl.noStore().cachePrivate())
-                .header(HttpHeaders.VARY, HttpHeaders.COOKIE)
-        } else if (readPlan.purpose == UploadedFilePurpose.POST_IMAGE) {
-            val cacheTags =
-                buildSet {
-                    add(PostCacheTags.IMAGES)
-                    add("post-image:$objectKey")
-                    readPlan.ownerPostId?.let {
-                        add(PostCacheTags.byPostId(it))
-                        add("post:$it")
+        return when (readPlan.access) {
+            ProfileImageReadUseCase.Access.OWNER_ONLY ->
+                securedBuilder
+                    .cacheControl(CacheControl.noStore().cachePrivate())
+                    .header(HttpHeaders.VARY, HttpHeaders.COOKIE)
+            ProfileImageReadUseCase.Access.PUBLIC ->
+                when (readPlan.purpose) {
+                    UploadedFilePurpose.POST_IMAGE -> {
+                        val cacheTags =
+                            buildSet {
+                                add(PostCacheTags.IMAGES)
+                                add("post-image:$objectKey")
+                                readPlan.ownerPostId?.let {
+                                    add(PostCacheTags.byPostId(it))
+                                    add("post:$it")
+                                }
+                                readPlan.referencingPostId?.let {
+                                    add(PostCacheTags.byPostId(it))
+                                    add("post:$it")
+                                }
+                            }
+                        securedBuilder
+                            .cacheControl(
+                                CacheControl
+                                    .maxAge(3600, TimeUnit.SECONDS)
+                                    .staleWhileRevalidate(86400, TimeUnit.SECONDS)
+                                    .cachePublic(),
+                            ).header("Surrogate-Key", cacheTags.joinToString(" "))
+                            .header("Cache-Tag", cacheTags.joinToString(","))
                     }
-                    readPlan.referencingPostId?.let {
-                        add(PostCacheTags.byPostId(it))
-                        add("post:$it")
-                    }
+                    UploadedFilePurpose.POST_FILE,
+                    UploadedFilePurpose.PROFILE_IMAGE,
+                    ->
+                        securedBuilder.cacheControl(
+                            CacheControl
+                                .maxAge(3600, TimeUnit.SECONDS)
+                                .staleWhileRevalidate(86400, TimeUnit.SECONDS)
+                                .cachePublic(),
+                        )
                 }
-            securedBuilder
-                .cacheControl(
-                    CacheControl
-                        .maxAge(3600, TimeUnit.SECONDS)
-                        .staleWhileRevalidate(86400, TimeUnit.SECONDS)
-                        .cachePublic(),
-                ).header("Surrogate-Key", cacheTags.joinToString(" "))
-                .header("Cache-Tag", cacheTags.joinToString(","))
-        } else {
-            securedBuilder.cacheControl(
-                CacheControl
-                    .maxAge(3600, TimeUnit.SECONDS)
-                    .staleWhileRevalidate(86400, TimeUnit.SECONDS)
-                    .cachePublic(),
-            )
         }
     }
 

@@ -27,6 +27,7 @@ class MemberSessionCleanupScheduledJob(
     private val log = LoggerFactory.getLogger(javaClass)
 
     companion object {
+        // 임의·조정 가능 값: 단일 스케줄 실행이 DB 락과 워커 스레드를 오래 점유하지 않도록 둔 배치 반복 상한이다.
         private const val MAX_CLEANUP_ITERATIONS = 10
     }
 

@@ -174,45 +174,28 @@ internal sealed class PostReadCacheInvalidationScope(
             buildSet {
                 add(PostReadCacheInvalidationTarget.ADMIN_POSTS_FIRST_PAGE)
                 add(PostReadCacheInvalidationTarget.HOT_READ_PAGES)
-                if (
-                    impacts.any {
-                        it == PostPublicChangeImpact.LISTING_VISIBILITY ||
-                            it == PostPublicChangeImpact.TITLE ||
-                            it == PostPublicChangeImpact.CONTENT ||
-                            it == PostPublicChangeImpact.TAG ||
-                            it == PostPublicChangeImpact.SUMMARY
+                for (impact in impacts) {
+                    when (impact) {
+                        PostPublicChangeImpact.LISTING_VISIBILITY -> {
+                            add(PostReadCacheInvalidationTarget.SEARCH_FIRST_PAGE)
+                            add(PostReadCacheInvalidationTarget.IMPACTED_TAG_PAGES)
+                            add(PostReadCacheInvalidationTarget.PUBLIC_TAGS)
+                            add(PostReadCacheInvalidationTarget.DETAIL)
+                        }
+                        PostPublicChangeImpact.TITLE,
+                        PostPublicChangeImpact.CONTENT,
+                        PostPublicChangeImpact.SUMMARY,
+                        -> {
+                            add(PostReadCacheInvalidationTarget.SEARCH_FIRST_PAGE)
+                            add(PostReadCacheInvalidationTarget.IMPACTED_TAG_PAGES)
+                            add(PostReadCacheInvalidationTarget.DETAIL)
+                        }
+                        PostPublicChangeImpact.TAG -> {
+                            add(PostReadCacheInvalidationTarget.SEARCH_FIRST_PAGE)
+                            add(PostReadCacheInvalidationTarget.IMPACTED_TAG_PAGES)
+                            add(PostReadCacheInvalidationTarget.PUBLIC_TAGS)
+                        }
                     }
-                ) {
-                    add(PostReadCacheInvalidationTarget.SEARCH_FIRST_PAGE)
-                }
-                if (
-                    impacts.any {
-                        it == PostPublicChangeImpact.LISTING_VISIBILITY ||
-                            it == PostPublicChangeImpact.TITLE ||
-                            it == PostPublicChangeImpact.CONTENT ||
-                            it == PostPublicChangeImpact.TAG ||
-                            it == PostPublicChangeImpact.SUMMARY
-                    }
-                ) {
-                    add(PostReadCacheInvalidationTarget.IMPACTED_TAG_PAGES)
-                }
-                if (
-                    impacts.any {
-                        it == PostPublicChangeImpact.LISTING_VISIBILITY ||
-                            it == PostPublicChangeImpact.TAG
-                    }
-                ) {
-                    add(PostReadCacheInvalidationTarget.PUBLIC_TAGS)
-                }
-                if (
-                    impacts.any {
-                        it == PostPublicChangeImpact.LISTING_VISIBILITY ||
-                            it == PostPublicChangeImpact.TITLE ||
-                            it == PostPublicChangeImpact.CONTENT ||
-                            it == PostPublicChangeImpact.SUMMARY
-                    }
-                ) {
-                    add(PostReadCacheInvalidationTarget.DETAIL)
                 }
             }
     }

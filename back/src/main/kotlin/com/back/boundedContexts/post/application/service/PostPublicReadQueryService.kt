@@ -156,7 +156,7 @@ class PostPublicReadQueryService(
             val normalizedKw = kw.trim()
             val normalizedTag = tag.trim()
             val preloadedTagCounts =
-                if (normalizedTag.isBlank() && normalizedKw.isBlank() && sort == PostSearchSortType1.CREATED_AT) {
+                if (normalizedTag.isBlank() && normalizedKw.isBlank() && sort.isCreatedAtDesc) {
                     resolveCachedPublicTagCounts()
                 } else {
                     null
@@ -165,7 +165,7 @@ class PostPublicReadQueryService(
                 executeReadOnlyTransaction {
                     val postPage =
                         if (normalizedTag.isBlank()) {
-                            if (normalizedKw.isBlank() && sort == PostSearchSortType1.CREATED_AT) {
+                            if (normalizedKw.isBlank() && sort.isCreatedAtDesc) {
                                 postUseCase.findRecommendedExplorePage(page, pageSize, preloadedTagCounts)
                             } else {
                                 postUseCase.findPagedByKw(normalizedKw, sort, page, pageSize)
@@ -1315,6 +1315,8 @@ class PostPublicReadQueryService(
             return HexFormat.of().formatHex(digest, 0, CACHE_KEY_HASH_BYTES)
         }
 
+        // 임의·조정 가능 값: 공개 목록 캐시 키 축약·캐시 허용 범위·로그 절단·백링크 결과 상한이다.
+        // 벤치마크 근거가 없으므로 캐시 카디널리티와 응답 크기 추이에 따라 조정할 수 있다.
         private const val CACHE_KEY_DIRECT_MAX_LENGTH = 24
         private const val CACHE_KEY_HASH_BYTES = 12
         private const val MAX_CACHEABLE_PAGE = 10

@@ -28,8 +28,12 @@ class MemberApplicationService(
     private val logger = LoggerFactory.getLogger(MemberApplicationService::class.java)
 
     companion object {
+        // 근거·제약 고정 값: `member.username` 컬럼 및 외부 입력 검증 상한(30자)에 맞춘 길이이며,
+        // 접두사(24자)는 충돌 suffix 여유를 확보하기 위한 임의·조정 가능 값이다.
         private const val USERNAME_MAX_LENGTH = 30
         private const val AUTO_USERNAME_BASE_MAX_LENGTH = 24
+
+        // 임의·조정 가능 값: 자동 사용자명 충돌 재시도 상한(100회)으로 실측 근거 없이 무한 루프 방지용으로 정했다.
         private const val AUTO_USERNAME_MAX_RETRY = 100
         private const val FALLBACK_AUTO_USERNAME_PREFIX = "user"
         private val INVALID_USERNAME_CHAR_REGEX = Regex("[^a-z0-9._-]")

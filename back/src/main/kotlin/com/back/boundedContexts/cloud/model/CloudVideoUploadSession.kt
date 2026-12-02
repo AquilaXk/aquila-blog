@@ -27,6 +27,22 @@ enum class CloudVideoUploadSessionStatus {
     FAILED,
 }
 
+val CloudVideoUploadSessionStatus.isTerminal: Boolean
+    get() =
+        when (this) {
+            CloudVideoUploadSessionStatus.COMPLETED,
+            CloudVideoUploadSessionStatus.CANCELLED,
+            CloudVideoUploadSessionStatus.EXPIRED,
+            CloudVideoUploadSessionStatus.FAILED,
+            -> true
+            CloudVideoUploadSessionStatus.INITIATING,
+            CloudVideoUploadSessionStatus.IN_PROGRESS,
+            CloudVideoUploadSessionStatus.UPLOADING_PART,
+            CloudVideoUploadSessionStatus.COMPLETING,
+            CloudVideoUploadSessionStatus.ABORTING,
+            -> false
+        }
+
 @Entity
 @DynamicUpdate
 @AfterDDL(

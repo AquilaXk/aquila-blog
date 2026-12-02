@@ -79,9 +79,12 @@ internal class StorageDependencyDownCache(
     @Synchronized
     fun record(result: StorageDependencyProbeResult) {
         snapshot =
-            result
-                .takeIf { it.state == StorageDependencyState.DOWN }
-                ?.let { Snapshot(it, nanoTime()) }
+            when (result.state) {
+                StorageDependencyState.DOWN -> Snapshot(result, nanoTime())
+                StorageDependencyState.DISABLED,
+                StorageDependencyState.READY,
+                -> null
+            }
     }
 
     private data class Snapshot(
@@ -90,6 +93,8 @@ internal class StorageDependencyDownCache(
     )
 
     private companion object {
+        // 임의·조정 가능 값: 스토리지 장애 시 재프로브 폭주를 막기 위한 5초 최소 재시도 간격이다.
+        // 실측 근거가 없으므로 복구 감지 지연 허용치에 맞춰 조정할 수 있다.
         const val MINIMUM_REPROBE_NANOS = 5_000_000_000L
     }
 }
@@ -170,6 +175,7 @@ object StorageDependencyProber {
         }
     }
 
+    // 임의·조정 가능 값: S3/MinIO 프로브·I/O 연결/소켓 타임아웃으로 벤치마크 근거 없이 빠른 실패와 대용량 응답 균형으로 정했다.
     internal val HTTP_CONNECTION_TIMEOUT: Duration = Duration.ofSeconds(3)
     internal val HTTP_SOCKET_TIMEOUT: Duration = Duration.ofSeconds(15)
 
@@ -216,7 +222,16 @@ object StorageDependencyOperationGuard {
         onUnavailable: (StorageDependencyFailureReason, String) -> Unit,
     ) {
         val reason = StorageDependencyFailureClassifier.classify(error)
-        if (reason == StorageDependencyFailureReason.OTHER) return
+        when (reason) {
+            StorageDependencyFailureReason.OTHER -> return
+            StorageDependencyFailureReason.MISSING_BUCKET,
+            StorageDependencyFailureReason.ACCESS_DENIED,
+            StorageDependencyFailureReason.INVALID_CREDENTIAL,
+            StorageDependencyFailureReason.DNS,
+            StorageDependencyFailureReason.TIMEOUT,
+            StorageDependencyFailureReason.INVALID_CONFIGURATION,
+            -> Unit
+        }
 
         val safeMessage = "$dependencyLabel dependency 사용 불가 (reason=${reason.wireValue})"
         onUnavailable(reason, safeMessage)

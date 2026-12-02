@@ -471,8 +471,11 @@ class ApiV1AdmCloudController(
                 ownerMemberId = securityUser.id,
                 fileId = id,
             )
-        if (file.mediaKind != CloudFileMediaKind.PHOTO) {
-            throw AppException(ErrorCode.BAD_REQUEST, "이미지 파일만 게시글에 삽입할 수 있습니다.")
+        when (file.mediaKind) {
+            CloudFileMediaKind.PHOTO -> Unit
+            CloudFileMediaKind.DOCUMENT,
+            CloudFileMediaKind.VIDEO,
+            -> throw AppException(ErrorCode.BAD_REQUEST, "이미지 파일만 게시글에 삽입할 수 있습니다.")
         }
         val normalizedType =
             file.contentType

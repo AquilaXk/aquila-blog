@@ -85,7 +85,11 @@ internal class PostPublicCursorCodec(
             when (sort) {
                 PostSearchSortType1.HIT_COUNT -> post.hitCount.toLong()
                 PostSearchSortType1.LIKES_COUNT -> post.likesCount.toLong()
-                else -> {
+                PostSearchSortType1.CREATED_AT,
+                PostSearchSortType1.CREATED_AT_ASC,
+                PostSearchSortType1.MODIFIED_AT,
+                PostSearchSortType1.MODIFIED_AT_ASC,
+                -> {
                     val createdAt =
                         try {
                             post.createdAt
@@ -337,12 +341,19 @@ internal class PostPublicCursorCodec(
 
     companion object {
         private const val CURSOR_HMAC_ALGORITHM = "HmacSHA256"
+
+        // 근거·제약 고정 값: 18바이트(144비트) HMAC 서명을 무패딩 Base64URL로 인코딩하면 정확히 24자가 된다.
+        // 기존 발급 커서 서명 형식과 맞추기 위해 두 상수를 따로 바꾸지 않는다.
         private const val CURSOR_SIGNATURE_BYTES = 18
         private const val CURSOR_ENCODED_SIGNATURE_LENGTH = 24
+
+        // 근거·제약 고정 값: HMAC-SHA256 최소 256비트 키 강도(32바이트)를 강제하는 보안 하한이다.
         private const val MIN_CURSOR_SECRET_LENGTH = 32
+
+        // 임의·조정 가능 값: 공개 피드 커서 유효 기간(24시간)으로 실측 근거 없이 캐시·페이지네이션 수명 균형으로 정했다.
         private const val MAX_CURSOR_AGE_SECONDS = 86_400L
 
-        // RFC 7519 §4.1.5: 블루그린/컨테이너 간 미세 시계 스큐 허용
+        // 임의·조정 가능 값: RFC 7519 §4.1.5 관행에 따라 블루그린·컨테이너 간 시계 오차(30초)를 허용한다.
         private const val MAX_CURSOR_FUTURE_SKEW_SECONDS = 30L
         private val CANONICAL_POSITIVE_DECIMAL = Regex("[1-9][0-9]*")
 

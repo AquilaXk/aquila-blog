@@ -87,17 +87,21 @@ class CloudFileService(
                 val detected = detectContent(tempFile, contentType, safeFilename)
                 validateFileSize(contentLength, detected)
                 val validatedContentType =
-                    when {
-                        detected.mediaKind == CloudFileMediaKind.PHOTO && detected.contentType == SVG_CONTENT_TYPE ->
-                            detected.contentType
-                        detected.mediaKind == CloudFileMediaKind.PHOTO ->
-                            imageAdmissionValidator
-                                .validate(
-                                    tempFile,
-                                    detected.contentType,
-                                    ImageUploadAdmissionValidator.ImageValidationPolicy.CLOUD_PHOTO,
-                                ).contentType
-                        else -> detected.contentType
+                    when (detected.mediaKind) {
+                        CloudFileMediaKind.PHOTO ->
+                            if (detected.contentType == SVG_CONTENT_TYPE) {
+                                detected.contentType
+                            } else {
+                                imageAdmissionValidator
+                                    .validate(
+                                        tempFile,
+                                        detected.contentType,
+                                        ImageUploadAdmissionValidator.ImageValidationPolicy.CLOUD_PHOTO,
+                                    ).contentType
+                            }
+                        CloudFileMediaKind.DOCUMENT,
+                        CloudFileMediaKind.VIDEO,
+                        -> detected.contentType
                     }
                 val objectKey =
                     buildObjectKey(
@@ -448,17 +452,20 @@ class CloudFileService(
 
     private fun resolveUploadLimit(detected: DetectedContent): UploadLimit {
         val typeLimit =
-            when {
-                detected.contentType == ZIP_CONTENT_TYPE ->
-                    UploadLimit("ZIP", cloudStorageProperties.cloudArchiveMaxFileSizeBytes)
-                detected.contentType in ARCHIVE_CONTENT_TYPES ->
-                    UploadLimit("압축", cloudStorageProperties.cloudArchiveMaxFileSizeBytes)
-                detected.mediaKind == CloudFileMediaKind.PHOTO ->
+            when (detected.mediaKind) {
+                CloudFileMediaKind.PHOTO ->
                     UploadLimit("사진", cloudStorageProperties.cloudPhotoMaxFileSizeBytes)
-                detected.mediaKind == CloudFileMediaKind.VIDEO ->
+                CloudFileMediaKind.VIDEO ->
                     UploadLimit("동영상", cloudStorageProperties.cloudVideoMaxFileSizeBytes)
-                else ->
-                    UploadLimit("문서", cloudStorageProperties.cloudDocumentMaxFileSizeBytes)
+                CloudFileMediaKind.DOCUMENT ->
+                    when {
+                        detected.contentType == ZIP_CONTENT_TYPE ->
+                            UploadLimit("ZIP", cloudStorageProperties.cloudArchiveMaxFileSizeBytes)
+                        detected.contentType in ARCHIVE_CONTENT_TYPES ->
+                            UploadLimit("압축", cloudStorageProperties.cloudArchiveMaxFileSizeBytes)
+                        else ->
+                            UploadLimit("문서", cloudStorageProperties.cloudDocumentMaxFileSizeBytes)
+                    }
             }
 
         val effectiveMaxBytes = minOf(typeLimit.maxBytes, cloudStorageProperties.maxFileSizeBytes)
@@ -621,8 +628,12 @@ class CloudFileService(
     )
 
     companion object {
+        // 임의·조정 가능 값: 임시 파일 복사·헤더 읽기 I/O 버퍼 크기로 벤치마크 근거 없이 균형값으로 정했다.
         private const val STREAM_COPY_BUFFER_SIZE = 65_536
         private const val IO_BUFFER_BYTES = 8_192
+
+        // 근거·제약 고정 값: PDF·이미지·비디오·압축 매직바이트 판별에 필요한 최대 선두 시그니처 길이(64B)다.
+        // 포맷 탐지기가 참조하는 최대 오프셋을 줄이지 않고 이 값을 낮추지 않는다.
         private const val SIGNATURE_HEADER_BYTES = 64
         private const val PDF_MAGIC_WORD = 0x2550_4446
         private const val HWPX_CONTENT_TYPE = CloudArchiveAndDocumentInspector.HWPX_CONTENT_TYPE

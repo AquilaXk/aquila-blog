@@ -29,6 +29,7 @@ import com.back.boundedContexts.post.event.PostModifiedEvent
 import com.back.boundedContexts.post.event.PostWrittenEvent
 import com.back.boundedContexts.post.model.PostSummaryMode
 import com.back.boundedContexts.post.model.PostSummarySource
+import com.back.boundedContexts.post.model.isAutoRefreshable
 import com.back.global.exception.application.AppException
 import com.back.global.exception.application.ErrorCode
 import com.back.global.security.application.ContentHtmlTrustState
@@ -586,7 +587,7 @@ class PostApplicationService(
                 if (submittedSummary != null) throw AppException(ErrorCode.BAD_REQUEST, "summaryMode를 명시해야 합니다.")
                 if (
                     content != previousContent &&
-                    previousSummarySource != PostSummarySource.MANUAL &&
+                    previousSummarySource.isAutoRefreshable &&
                     (
                         previousSummaryText == null ||
                             previousSummaryText == PostSummaryResolver.resolveAutomatic(previousTitle, previousContent).text
@@ -2125,6 +2126,7 @@ class PostApplicationService(
     }
 
     companion object {
+        // 임의·조정 가능 값: 게시글당 보관할 최대 리비전 수로 실측 근거 없이 복원 이력과 DB 용량 균형으로 정했다.
         private const val MAX_REVISIONS_PER_POST = 20
     }
 }

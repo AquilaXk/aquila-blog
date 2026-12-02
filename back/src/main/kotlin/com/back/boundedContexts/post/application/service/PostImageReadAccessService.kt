@@ -34,13 +34,20 @@ class PostImageReadAccessService(
         val (access, publicViaOwner) = resolveAccess(objectKey, uploadedFile, viewerId, isAdmin)
         val ownerPostId = uploadedFile.ownerId?.takeIf { it > 0L }
         val referencingPostId =
-            if (access != ProfileImageReadUseCase.Access.OWNER_ONLY &&
-                uploadedFile.purpose == UploadedFilePurpose.POST_IMAGE &&
-                !publicViaOwner
-            ) {
-                postRepository.findFirstReferencingPostId(uploadedFile.objectKey)?.takeIf { it > 0L }
-            } else {
-                null
+            when (access) {
+                ProfileImageReadUseCase.Access.OWNER_ONLY -> null
+                ProfileImageReadUseCase.Access.PUBLIC ->
+                    when (uploadedFile.purpose) {
+                        UploadedFilePurpose.POST_IMAGE ->
+                            if (!publicViaOwner) {
+                                postRepository.findFirstReferencingPostId(uploadedFile.objectKey)?.takeIf { it > 0L }
+                            } else {
+                                null
+                            }
+                        UploadedFilePurpose.POST_FILE,
+                        UploadedFilePurpose.PROFILE_IMAGE,
+                        -> null
+                    }
             }
         return PostImageReadPlanDto(
             access = access,
@@ -65,7 +72,7 @@ class PostImageReadAccessService(
                 }
             UploadedFilePurpose.POST_IMAGE ->
                 resolvePostImageAccess(uploadedFile, isAdmin, ::postImageNotFound)
-            else -> throw postImageNotFound()
+            UploadedFilePurpose.POST_FILE -> throw postImageNotFound()
         }
 
     private fun resolvePostImageAccess(
@@ -73,22 +80,22 @@ class PostImageReadAccessService(
         isAdmin: Boolean,
         notFound: () -> AppException,
     ): Pair<ProfileImageReadUseCase.Access, Boolean> {
-        if (uploadedFile.status == UploadedFileStatus.TEMP) {
-            if (isAdmin) return ProfileImageReadUseCase.Access.OWNER_ONLY to false
-            throw notFound()
-        }
-        if (
-            uploadedFile.status != UploadedFileStatus.ACTIVE ||
-            (uploadedFile.ownerType != UploadedFileOwnerType.POST && uploadedFile.ownerType != UploadedFileOwnerType.MEMBER_PROFILE)
-        ) {
-            throw notFound()
+        when (uploadedFile.status) {
+            UploadedFileStatus.TEMP -> {
+                if (isAdmin) return ProfileImageReadUseCase.Access.OWNER_ONLY to false
+                throw notFound()
+            }
+            UploadedFileStatus.ACTIVE -> Unit
+            UploadedFileStatus.PENDING_DELETE,
+            UploadedFileStatus.DELETED,
+            -> throw notFound()
         }
 
         val postId =
-            if (uploadedFile.ownerType == UploadedFileOwnerType.POST) {
-                uploadedFile.ownerId?.takeIf { it > 0L }
-            } else {
-                null
+            when (uploadedFile.ownerType) {
+                UploadedFileOwnerType.POST -> uploadedFile.ownerId?.takeIf { it > 0L }
+                UploadedFileOwnerType.MEMBER_PROFILE -> null
+                null -> throw notFound()
             }
         if (postId != null && postRepository.isPublicDetailReadable(postId)) {
             return ProfileImageReadUseCase.Access.PUBLIC to true

@@ -9,6 +9,8 @@ import java.time.Instant
  * 예약 발행 시각, 연재 시리즈명/순번, 교차 게시 정본 URL의 입력 정규화 및 Fail-Closed 검증.
  */
 object PostPublishingMetadataValidator {
+    // 임의·조정 가능 값: 게시글 본문·요약·시리즈명·정본 URL 상한과 예약 발행 시계 여유(30초)다.
+    // 벤치마크 근거가 없으므로 DB 컬럼 길이·입력 정책 변경 시 함께 조정할 수 있다.
     const val MAX_CONTENT_LENGTH = 500_000
     const val MAX_SUMMARY_LENGTH = 300
     const val MAX_SERIES_NAME_LENGTH = 120

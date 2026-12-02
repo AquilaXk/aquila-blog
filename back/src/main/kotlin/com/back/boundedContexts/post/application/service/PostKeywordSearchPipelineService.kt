@@ -141,7 +141,7 @@ class PostKeywordSearchPipelineService(
     ): Boolean =
         enabled &&
             keyword.trim().isNotBlank() &&
-            sort == PostSearchSortType1.CREATED_AT &&
+            sort.isCreatedAtDesc &&
             page in 1..maxRerankPages
 
     fun shouldApply(
@@ -153,7 +153,7 @@ class PostKeywordSearchPipelineService(
         val safePageSize = pageSize.coerceIn(1, 100)
         return enabled &&
             keyword.trim().isNotBlank() &&
-            sort == PostSearchSortType1.CREATED_AT &&
+            sort.isCreatedAtDesc &&
             page >= 1 &&
             (page - 1L) * safePageSize < resolveCandidatePoolSize(safePageSize)
     }

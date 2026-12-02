@@ -141,9 +141,23 @@ class ProfileImageRetentionService(
         uploadedFileRepository.save(uploadedFile)
     }
 
-    private fun isPostOwnedFile(uploadedFile: UploadedFile): Boolean =
-        uploadedFile.ownerType == UploadedFileOwnerType.POST ||
-            uploadedFile.purpose in setOf(UploadedFilePurpose.POST_IMAGE, UploadedFilePurpose.POST_FILE)
+    private fun isPostOwnedFile(uploadedFile: UploadedFile): Boolean {
+        val isPostOwner =
+            when (uploadedFile.ownerType) {
+                UploadedFileOwnerType.POST -> true
+                UploadedFileOwnerType.MEMBER_PROFILE,
+                null,
+                -> false
+            }
+        val isPostPurpose =
+            when (uploadedFile.purpose) {
+                UploadedFilePurpose.POST_IMAGE,
+                UploadedFilePurpose.POST_FILE,
+                -> true
+                UploadedFilePurpose.PROFILE_IMAGE -> false
+            }
+        return isPostOwner || isPostPurpose
+    }
 
     private fun findOrCreate(objectKey: String): UploadedFile =
         uploadedFileRepository.findByObjectKey(objectKey)

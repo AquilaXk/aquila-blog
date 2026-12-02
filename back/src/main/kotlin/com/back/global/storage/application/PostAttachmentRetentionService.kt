@@ -104,10 +104,11 @@ class PostAttachmentRetentionService(
             if (objectKey.isBlank()) return@forEach
             val uploadedFile =
                 existingByKey[objectKey]
-                    ?: if (purpose == UploadedFilePurpose.POST_IMAGE) {
-                        newPostImageRecord(objectKey)
-                    } else {
-                        return@forEach
+                    ?: when (purpose) {
+                        UploadedFilePurpose.POST_IMAGE -> newPostImageRecord(objectKey)
+                        UploadedFilePurpose.POST_FILE,
+                        UploadedFilePurpose.PROFILE_IMAGE,
+                        -> return@forEach
                     }
             if (isProfileOwnedFile(uploadedFile) || hasActiveOwnerPostReference(uploadedFile, postId)) return@forEach
             uploadedFile.attachToPost(postId, purpose)
@@ -180,10 +181,14 @@ class PostAttachmentRetentionService(
 
         targetKeys.forEach { objectKey ->
             val uploadedFile = existingByKey[objectKey] ?: return@forEach
-            if (uploadedFile.status == UploadedFileStatus.DELETED ||
-                isProfileOwnedFile(uploadedFile) ||
-                hasActiveOwnerPostReference(uploadedFile, postId)
-            ) {
+            when (uploadedFile.status) {
+                UploadedFileStatus.DELETED -> return@forEach
+                UploadedFileStatus.TEMP,
+                UploadedFileStatus.ACTIVE,
+                UploadedFileStatus.PENDING_DELETE,
+                -> Unit
+            }
+            if (isProfileOwnedFile(uploadedFile) || hasActiveOwnerPostReference(uploadedFile, postId)) {
                 return@forEach
             }
             uploadedFile.attachToPost(postId, purpose)
@@ -206,10 +211,16 @@ class PostAttachmentRetentionService(
 
         val objectKey = uploadedFile.objectKey
         val existingOwnerId = uploadedFile.ownerId
-        if (uploadedFile.ownerType == UploadedFileOwnerType.POST &&
-            existingOwnerId != null &&
-            postRepository?.existsImageReference(existingOwnerId, objectKey) == true
-        ) {
+        val ownedByReferencingPost =
+            when (uploadedFile.ownerType) {
+                UploadedFileOwnerType.POST ->
+                    existingOwnerId != null &&
+                        postRepository?.existsImageReference(existingOwnerId, objectKey) == true
+                UploadedFileOwnerType.MEMBER_PROFILE,
+                null,
+                -> false
+            }
+        if (ownedByReferencingPost) {
             return
         }
 
@@ -225,20 +236,40 @@ class PostAttachmentRetentionService(
         toSave.add(uploadedFile)
     }
 
-    private fun isProfileOwnedFile(uploadedFile: UploadedFile): Boolean =
-        uploadedFile.purpose == UploadedFilePurpose.PROFILE_IMAGE ||
-            uploadedFile.ownerType == UploadedFileOwnerType.MEMBER_PROFILE ||
+    private fun isProfileOwnedFile(uploadedFile: UploadedFile): Boolean {
+        val isProfilePurpose =
+            when (uploadedFile.purpose) {
+                UploadedFilePurpose.PROFILE_IMAGE -> true
+                UploadedFilePurpose.POST_IMAGE,
+                UploadedFilePurpose.POST_FILE,
+                -> false
+            }
+        val isProfileOwner =
+            when (uploadedFile.ownerType) {
+                UploadedFileOwnerType.MEMBER_PROFILE -> true
+                UploadedFileOwnerType.POST,
+                null,
+                -> false
+            }
+        return isProfilePurpose ||
+            isProfileOwner ||
             memberAttrRepository?.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_DRAFT, uploadedFile.objectKey) == true ||
             memberAttrRepository?.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_PUBLISHED, uploadedFile.objectKey) == true
+    }
 
     private fun hasActiveOwnerPostReference(
         uploadedFile: UploadedFile,
         currentPostId: Long,
     ): Boolean {
         val existingOwnerId = uploadedFile.ownerId ?: return false
-        return uploadedFile.ownerType == UploadedFileOwnerType.POST &&
-            existingOwnerId != currentPostId &&
-            postRepository?.existsImageReference(existingOwnerId, uploadedFile.objectKey) == true
+        return when (uploadedFile.ownerType) {
+            UploadedFileOwnerType.POST ->
+                existingOwnerId != currentPostId &&
+                    postRepository?.existsImageReference(existingOwnerId, uploadedFile.objectKey) == true
+            UploadedFileOwnerType.MEMBER_PROFILE,
+            null,
+            -> false
+        }
     }
 
     private fun newPostImageRecord(objectKey: String): UploadedFile =

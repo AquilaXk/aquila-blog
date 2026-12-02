@@ -2,26 +2,26 @@ package com.back.global.storage.config
 
 import org.springframework.boot.context.properties.ConfigurationProperties
 
-/** 직접 업로드 기본 상한 = Cloudflare edge 실효 payload(≈95 MiB). */
+// 근거·제약 고정 값: 직접 업로드 기본 상한은 Cloudflare edge 실효 payload 상한(≈95 MiB)에 묶인다.
 const val DEFAULT_CLOUD_DOCUMENT_MAX_SIZE_BYTES: Long = CloudTransferLimits.EFFECTIVE_PAYLOAD_MAX_BYTES
+
+// 임의·조정 가능 값: 사진·대용량 동영상 업로드 상한, 파트 크기, 슬라이딩 만료 창(24h)은
+// 벤치마크 근거 없이 운영 디스크·네트워크 여유로 고른 기본값이다(파트 크기는 edge 실효 상한 이하 유지).
 const val DEFAULT_CLOUD_PHOTO_MAX_SIZE_BYTES: Long = 50L * 1024 * 1024
 const val DEFAULT_CLOUD_VIDEO_RESUMABLE_MAX_SIZE_BYTES: Long = 5L * 1024 * 1024 * 1024
 const val DEFAULT_CLOUD_VIDEO_RESUMABLE_PART_SIZE_BYTES: Long = 64L * 1024 * 1024
 const val DEFAULT_CLOUD_VIDEO_RESUMABLE_EXPIRES_SECONDS: Long = 24L * 60 * 60
 
-/** Part 활동 sliding 연장의 절대 상한. MinIO `MINIO_API_STALE_UPLOADS_EXPIRY`(8d)보다 짧게(7d) 유지한다. */
+// 근거·제약 고정 값: MinIO 운영 `MINIO_API_STALE_UPLOADS_EXPIRY`(8d)보다 최소 margin(1d) 짧게 유지해야 하는 절대 상한(7d)이다.
+// MinIO stale multipart 만료 설정과 함께 검토하지 않고 이 값들을 바꾸지 않는다.
 const val DEFAULT_CLOUD_VIDEO_RESUMABLE_ABSOLUTE_MAX_SECONDS: Long = 7L * 24 * 60 * 60
-
-/** 운영 MinIO stale multipart 만료(초). 앱 절대 상한은 이 값보다 margin 이상 짧아야 한다. */
 const val MINIO_STALE_UPLOADS_EXPIRY_SECONDS: Long = 8L * 24 * 60 * 60
-
 const val CLOUD_VIDEO_RESUMABLE_ABSOLUTE_MAX_MINIO_MARGIN_SECONDS: Long = 24L * 60 * 60
+
+// 임의·조정 가능 값: 중단된 업로드 세션 회수 유예와 스토리지 대조(reconcile) 안전 임계값이다.
+// 벤치마크 근거가 없으므로 업로드 지연·오브젝트 규모에 따라 조정할 수 있다.
 const val DEFAULT_CLOUD_VIDEO_RESUMABLE_STALE_INITIATING_GRACE_SECONDS: Long = 15L * 60
 const val DEFAULT_CLOUD_VIDEO_RESUMABLE_STALE_COMPLETING_GRACE_SECONDS: Long = 30L * 60
-
-/**
- * UPLOADING_PART stale grace. Short 30-minute recovery cutoff for crashed/abandoned chunk claims.
- */
 const val DEFAULT_CLOUD_VIDEO_RESUMABLE_STALE_UPLOADING_PART_GRACE_SECONDS: Long = 30L * 60
 const val DEFAULT_CLOUD_RECONCILE_OBJECT_GRACE_SECONDS: Long = 24L * 60 * 60
 const val DEFAULT_CLOUD_RECONCILE_INVENTORY_LIMIT: Int = 1_000

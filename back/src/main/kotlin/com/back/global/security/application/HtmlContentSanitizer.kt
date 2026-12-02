@@ -30,6 +30,9 @@ data class ContentHtmlTrustResult(
  */
 object HtmlContentSanitizer {
     const val CURRENT_POLICY_VERSION = "content-html-v1"
+
+    // 임의·조정 가능 값: Jsoup DOM 파싱 시 메모리·CPU 폭주를 막는 입력 HTML 상한(512 KiB)이다.
+    // 벤치마크 근거가 없으므로 최대 게시글 본문 정책과 힙 여유에 맞춰 조정할 수 있다.
     const val MAX_RAW_HTML_LENGTH = 524_288
 
     private const val SANITIZER_BASE_URI = "https://aquilaxk.local/"

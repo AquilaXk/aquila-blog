@@ -14,6 +14,7 @@ import com.back.global.util.Utf8ChunkDigest.Digest128
  * 오프셋 범위를 직접 순회하여 태그·카테고리를 추출한다.
  */
 object PostMetaExtractor {
+    // 임의·조정 가능 값: 메타데이터 파싱 LRU 캐시 엔트리 상한으로 벤치마크 근거 없이 힙 점유 균형으로 정했다.
     internal const val MAX_CACHE_ENTRIES = 512
 
     data class PostMeta(

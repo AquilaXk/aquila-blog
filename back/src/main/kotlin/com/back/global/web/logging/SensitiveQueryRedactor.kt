@@ -3,6 +3,8 @@ package com.back.global.web.logging
 import com.back.global.security.config.RequestPathNormalizer
 
 object SensitiveQueryRedactor {
+    // 임의·조정 가능 값: 로그 마스킹 출력 절단 상한(512자)과 중첩 인코딩 디코드 상한(3회)이다.
+    // 벤치마크 근거가 없으므로 로그 가독성과 CPU 비용 균형에 맞춰 조정할 수 있다.
     const val DEFAULT_MAX_LENGTH = 512
     private const val REDACTED = "[REDACTED]"
     private const val MAX_DECODE_PASSES = 3

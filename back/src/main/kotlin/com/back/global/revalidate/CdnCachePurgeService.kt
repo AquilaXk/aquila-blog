@@ -48,9 +48,7 @@ class CdnCachePurgeService(
             Thread(runnable, "cdn-cache-purge-coalescer").apply { isDaemon = true }
         }
     private val coalesceLock = Any()
-    private val pendingTags = linkedSetOf<String>()
-    private val pendingReasons = linkedSetOf<String>()
-    private var isFlushScheduled = false
+    private var coalesceState: CoalesceState = CoalesceState.Idle
 
     fun isEnabled(): Boolean = purgeEnabled && purgeUrl.isNotBlank() && purgeToken.isNotBlank()
 
@@ -98,18 +96,33 @@ class CdnCachePurgeService(
     ) {
         var shouldScheduleFlush = false
         var flushNow: Pair<List<String>, String>? = null
+        val maxTags = coalesceMaxTags.coerceAtLeast(64)
 
         synchronized(coalesceLock) {
-            pendingTags.addAll(normalizedTags)
-            if (reason.isNotBlank()) {
-                pendingReasons.add(reason.take(MAX_REASON_LENGTH))
-            }
-
-            if (pendingTags.size >= coalesceMaxTags.coerceAtLeast(64)) {
-                flushNow = snapshotAndClearPendingLocked()
-            } else if (!isFlushScheduled) {
-                isFlushScheduled = true
-                shouldScheduleFlush = true
+            when (val current = coalesceState) {
+                CoalesceState.Idle -> {
+                    val tags = LinkedHashSet<String>(normalizedTags.size).apply { addAll(normalizedTags) }
+                    val reasons =
+                        LinkedHashSet<String>().apply {
+                            if (reason.isNotBlank()) add(reason.take(MAX_REASON_LENGTH))
+                        }
+                    if (tags.size >= maxTags) {
+                        flushNow = snapshotPending(tags, reasons)
+                    } else {
+                        coalesceState = CoalesceState.Pending(tags, reasons)
+                        shouldScheduleFlush = true
+                    }
+                }
+                is CoalesceState.Pending -> {
+                    current.tags.addAll(normalizedTags)
+                    if (reason.isNotBlank()) {
+                        current.reasons.add(reason.take(MAX_REASON_LENGTH))
+                    }
+                    if (current.tags.size >= maxTags) {
+                        coalesceState = CoalesceState.Idle
+                        flushNow = snapshotPending(current.tags, current.reasons)
+                    }
+                }
             }
         }
 
@@ -128,9 +141,15 @@ class CdnCachePurgeService(
             {
                 val pending =
                     synchronized(coalesceLock) {
-                        snapshotAndClearPendingLocked()
+                        when (val current = coalesceState) {
+                            CoalesceState.Idle -> null
+                            is CoalesceState.Pending -> {
+                                coalesceState = CoalesceState.Idle
+                                snapshotPending(current.tags, current.reasons)
+                            }
+                        }
                     }
-                if (pending.first.isNotEmpty()) {
+                if (pending != null && pending.first.isNotEmpty()) {
                     purgeByTagsNow(pending.first, pending.second)
                 }
             },
@@ -139,22 +158,27 @@ class CdnCachePurgeService(
         )
     }
 
-    private fun snapshotAndClearPendingLocked(): Pair<List<String>, String> {
-        val tagsSnapshot = pendingTags.toList()
-        val reasonSnapshot = buildCoalescedReasonLocked()
-        pendingTags.clear()
-        pendingReasons.clear()
-        isFlushScheduled = false
-        return tagsSnapshot to reasonSnapshot
-    }
+    private fun snapshotPending(
+        tags: LinkedHashSet<String>,
+        reasons: LinkedHashSet<String>,
+    ): Pair<List<String>, String> = tags.toList() to buildCoalescedReason(reasons)
 
-    private fun buildCoalescedReasonLocked(): String {
-        if (pendingReasons.isEmpty()) return "coalesced:unspecified"
-        val samples = pendingReasons.take(MAX_REASON_SAMPLES)
-        val extraCount = (pendingReasons.size - samples.size).coerceAtLeast(0)
+    private fun buildCoalescedReason(reasons: LinkedHashSet<String>): String {
+        if (reasons.isEmpty()) return "coalesced:unspecified"
+        val samples = reasons.take(MAX_REASON_SAMPLES)
+        val extraCount = (reasons.size - samples.size).coerceAtLeast(0)
         val prefix = samples.joinToString("|")
         if (extraCount == 0) return "coalesced:$prefix"
         return "coalesced:$prefix+$extraCount"
+    }
+
+    private sealed interface CoalesceState {
+        data object Idle : CoalesceState
+
+        class Pending(
+            val tags: LinkedHashSet<String>,
+            val reasons: LinkedHashSet<String>,
+        ) : CoalesceState
     }
 
     private fun purgeByTagsNow(
@@ -276,6 +300,9 @@ class CdnCachePurgeService(
 
     companion object {
         private val SHARED_HTTP_CLIENTS = ConcurrentHashMap<Long, HttpClient>()
+
+        // 임의·조정 가능 값: CDN cache-tag 길이와 purge 로그 reason 표본을 제한하는 운영 균형값이다.
+        // 벤치마크 근거가 없으므로 CDN 태그 정책과 로그 가독성에 맞춰 조정할 수 있다.
         private const val MAX_TAG_LENGTH = 64
         private const val MAX_REASON_LENGTH = 48
         private const val MAX_REASON_SAMPLES = 3

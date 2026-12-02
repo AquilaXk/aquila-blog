@@ -3,6 +3,7 @@ package com.back.boundedContexts.post.application.service
 import java.util.Locale
 
 internal object PostWikilinkScanner {
+    // 임의·조정 가능 값: 백링크 추출 시 본문 스캔과 위키링크 본체 탐색 예산으로 실측 근거 없이 지연 방지용으로 정했다.
     private const val MAX_SCAN_CHARS = 128 * 1024
     private const val MAX_WIKILINK_BODY_CHARS = 256
     private const val MAX_HOST_LOOKBACK_CHARS = 260

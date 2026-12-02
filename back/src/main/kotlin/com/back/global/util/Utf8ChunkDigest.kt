@@ -10,7 +10,11 @@ import java.util.HexFormat
  * full-document `toByteArray(UTF_8)`, multi-KB ETag string copies, and repeated provider lookups.
  */
 object Utf8ChunkDigest {
+    // 임의·조정 가능 값: UTF-8 청크 해시 인코딩용 스택 친화 스크래치 버퍼(512B)로 실측 근거 없이 할당과 호출 횟수 균형으로 정했다.
     private const val SCRATCH_BUFFER_SIZE = 512
+
+    // 근거·제약 고정 값: 부호 있는 64비트 Long의 최대 십진 자릿수(`-9223372036854775808`, 부호 포함 20바이트)다.
+    // 이 값을 줄이면 숫자 직렬화 버퍼가 넘친다.
     private const val MAX_DECIMAL_DIGITS = 20
     private val HEX_FORMAT = HexFormat.of()
     private val SHA256_PROTOTYPE = MessageDigest.getInstance("SHA-256")

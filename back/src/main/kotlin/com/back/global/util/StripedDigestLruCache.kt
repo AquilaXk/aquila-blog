@@ -66,6 +66,8 @@ class StripedDigestLruCache<V : Any>(
         }
 
     companion object {
+        // 근거·제약 고정 값: 비트마스크 인덱싱(`highBits and STRIPE_MASK`)을 위해 2의 거듭제곱이어야 하며,
+        // 16 샤드 자체는 락 경합과 메모리 오버헤드의 임의·조정 가능 균형값이다(2^n 제약 유지).
         private const val STRIPE_COUNT = 16
         private const val STRIPE_MASK = STRIPE_COUNT - 1
     }

@@ -17,6 +17,8 @@ import javax.imageio.ImageIO
  * a bounded concurrency semaphore so high-res cloud photos do not spike heap usage.
  */
 object CloudThumbnailRenderer {
+    // 임의·조정 가능 값: 썸네일 해상도·원본 픽셀·버퍼 상한과 동시 렌더 세마포어 대기는
+    // 벤치마크 근거 없이 힙 보호와 응답 시간 균형으로 정한 값이며 메모리 예산에 맞춰 조정할 수 있다.
     private const val MAX_THUMB_EDGE = 480
     private const val MAX_SOURCE_DIMENSION = 16_384
     private const val MAX_SOURCE_PIXELS = 100_000_000L
@@ -46,8 +48,14 @@ object CloudThumbnailRenderer {
                 .substringBefore(';')
                 .trim()
                 .lowercase(Locale.ROOT)
-        if (file.mediaKind != CloudFileMediaKind.PHOTO || normalizedType !in DECODABLE_THUMB_TYPES) {
-            return original
+        when (file.mediaKind) {
+            CloudFileMediaKind.PHOTO ->
+                if (normalizedType !in DECODABLE_THUMB_TYPES) {
+                    return original
+                }
+            CloudFileMediaKind.DOCUMENT,
+            CloudFileMediaKind.VIDEO,
+            -> return original
         }
         val contentLen = original.storedObject.contentLength ?: file.byteSize
         if (contentLen <= 0L || contentLen > MAX_BUFFERED_DECODE_BYTES) {

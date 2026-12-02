@@ -13,6 +13,7 @@ import com.back.global.util.Utf8ChunkDigest.Digest128
  * 정적 128-엔트리 ASCII 비트마스크 문자 분류 테이블을 통한 단일 패스 줄 경계 탐색으로 임시 문자열 할당을 최소화한다.
  */
 object PostPreviewExtractor {
+    // 임의·조정 가능 값: 썸네일 추출 LRU 캐시 상한과 본문/토큰 스캔 예산으로 실측 근거 없이 지연·메모리 균형으로 정했다.
     internal const val MAX_CACHE_ENTRIES = 256
     internal const val MAX_SCAN_CHARS = 65_536
     private const val MAX_IMAGE_TOKEN_SCAN_CHARS = 512

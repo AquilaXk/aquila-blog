@@ -5,10 +5,11 @@ package com.back.global.storage.config
  * edge가 실효 상한이며, multipart 폼 오버헤드 여유를 빼 실효 payload 상한을 둔다.
  */
 object CloudTransferLimits {
-    /** Cloudflare free plan 요청 본문 상한(100 MiB). */
+    // 근거·제약 고정 값: Cloudflare free plan HTTP 요청 본문 상한(100 MiB)이다.
+    // edge 플랜 제한을 확인하지 않고 이 값을 늘리지 않는다.
     const val EDGE_MAX_REQUEST_BYTES: Long = 100L * 1024 * 1024
 
-    /** multipart boundary/header 등 오버헤드 여유. */
+    // 임의·조정 가능 값: multipart boundary와 헤더 오버헤드 여유(5 MiB)로 실측 근거 없이 보수적으로 잡았다.
     const val MULTIPART_OVERHEAD_MARGIN_BYTES: Long = 5L * 1024 * 1024
 
     /** 직접 업로드·part size 실효 상한(edge − overhead ≈ 95 MiB). */

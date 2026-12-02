@@ -151,11 +151,17 @@ class TaskPayloadEnvelopeCodec(
         sensitivity: TaskPayloadSensitivity,
     ) {
         val payloadExpiry = (payload as? ExpiringTaskPayload)?.expiresAt?.toEpochMilli()
-        if (sensitivity != TaskPayloadSensitivity.EXPIRING_SECRET) {
-            if (payloadExpiry != null || envelope.expiresAtEpochMs != null) {
-                throw quarantineException(TaskQuarantineReason.SENSITIVITY_MISMATCH)
+        when (sensitivity) {
+            TaskPayloadSensitivity.PUBLIC,
+            TaskPayloadSensitivity.INTERNAL,
+            TaskPayloadSensitivity.PERSONAL,
+            -> {
+                if (payloadExpiry != null || envelope.expiresAtEpochMs != null) {
+                    throw quarantineException(TaskQuarantineReason.SENSITIVITY_MISMATCH)
+                }
+                return
             }
-            return
+            TaskPayloadSensitivity.EXPIRING_SECRET -> Unit
         }
 
         val exactPayloadExpiry =
@@ -176,9 +182,15 @@ class TaskPayloadEnvelopeCodec(
         now: Instant,
     ): Long? {
         val expiringPayload = payload as? ExpiringTaskPayload
-        if (sensitivity != TaskPayloadSensitivity.EXPIRING_SECRET) {
-            require(expiringPayload == null) { "Only EXPIRING_SECRET task payloads may declare expiresAt" }
-            return null
+        when (sensitivity) {
+            TaskPayloadSensitivity.PUBLIC,
+            TaskPayloadSensitivity.INTERNAL,
+            TaskPayloadSensitivity.PERSONAL,
+            -> {
+                require(expiringPayload == null) { "Only EXPIRING_SECRET task payloads may declare expiresAt" }
+                return null
+            }
+            TaskPayloadSensitivity.EXPIRING_SECRET -> Unit
         }
 
         val expiresAt = requireNotNull(expiringPayload) { "EXPIRING_SECRET task payload must declare expiresAt" }.expiresAt
@@ -189,6 +201,7 @@ class TaskPayloadEnvelopeCodec(
     private fun quarantineException(reason: TaskQuarantineReason): TaskPayloadQuarantineException = TaskPayloadQuarantineException(reason)
 
     private companion object {
+        // 임의·조정 가능 값: 인큐 노드의 시계 오차를 허용하는 5초 한계로 실측 근거 없이 NTP 오차 여유로 정했다.
         const val MAX_ACCEPTED_CLOCK_SKEW_MS = 5_000L
     }
 }

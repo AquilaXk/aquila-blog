@@ -21,6 +21,18 @@ enum class TaskStatus {
     QUARANTINED,
 }
 
+val TaskStatus.isTerminal: Boolean
+    get() =
+        when (this) {
+            TaskStatus.COMPLETED,
+            TaskStatus.FAILED,
+            TaskStatus.QUARANTINED,
+            -> true
+            TaskStatus.PENDING,
+            TaskStatus.PROCESSING,
+            -> false
+        }
+
 /**
  * Task는 글로벌 모듈 도메인 상태와 규칙을 표현하는 모델입니다.
  * 불변조건을 유지하며 상태 전이를 메서드 단위로 캡슐화합니다.
@@ -154,7 +166,15 @@ class Task(
         return leaseToken
     }
 
-    fun isCurrentExecution(leaseToken: UUID): Boolean = status == TaskStatus.PROCESSING && executionLeaseToken == leaseToken
+    fun isCurrentExecution(leaseToken: UUID): Boolean =
+        when (status) {
+            TaskStatus.PROCESSING -> executionLeaseToken == leaseToken
+            TaskStatus.PENDING,
+            TaskStatus.COMPLETED,
+            TaskStatus.FAILED,
+            TaskStatus.QUARANTINED,
+            -> false
+        }
 
     fun clearProcessingLease() {
         executionLeaseToken = null
@@ -183,7 +203,14 @@ class Task(
         now: Instant,
         resetRetryCount: Boolean,
     ) {
-        check(status == TaskStatus.FAILED) { "Only FAILED tasks may be replayed" }
+        when (status) {
+            TaskStatus.FAILED -> Unit
+            TaskStatus.PENDING,
+            TaskStatus.PROCESSING,
+            TaskStatus.COMPLETED,
+            TaskStatus.QUARANTINED,
+            -> error("Only FAILED tasks may be replayed")
+        }
         check(payloadRedactedAt == null) { "Redacted FAILED task payload cannot be replayed" }
         status = TaskStatus.PENDING
         nextRetryAt = now
@@ -194,8 +221,15 @@ class Task(
     }
 
     fun redactExpiredFailedPayload(now: Instant): Boolean {
+        when (status) {
+            TaskStatus.FAILED -> Unit
+            TaskStatus.PENDING,
+            TaskStatus.PROCESSING,
+            TaskStatus.COMPLETED,
+            TaskStatus.QUARANTINED,
+            -> return false
+        }
         if (
-            status != TaskStatus.FAILED ||
             executionLeaseToken != null ||
             payloadRedactedAt != null ||
             payloadPurgeAfter == null ||
@@ -208,7 +242,7 @@ class Task(
     }
 
     fun isTerminalRowPurgeEligible(now: Instant): Boolean =
-        status in TERMINAL_STATUSES &&
+        status.isTerminal &&
             executionLeaseToken == null &&
             rowPurgeAfter?.let { deadline -> !deadline.isAfter(now) } == true
 
@@ -225,10 +259,11 @@ class Task(
 
     companion object {
         const val REDACTED_PAYLOAD = "{\"redacted\":true}"
+
+        // 임의·조정 가능 값: 완료·실패·격리 작업 행 및 페이로드 보관 기간으로 실측 근거 없이 장애 조사 기간과 테이블 크기 균형으로 정했다.
         const val COMPLETED_ROW_RETENTION_SECONDS = 7 * 86_400L
         const val FAILED_PAYLOAD_RETENTION_SECONDS = 7 * 86_400L
         const val FAILED_ROW_RETENTION_SECONDS = 30 * 86_400L
         const val QUARANTINED_ROW_RETENTION_SECONDS = 30 * 86_400L
-        private val TERMINAL_STATUSES = setOf(TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.QUARANTINED)
     }
 }

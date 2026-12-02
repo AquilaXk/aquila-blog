@@ -25,46 +25,55 @@ class InternalAdminEmailReadinessController(
     private val lock = Any()
 
     @Volatile
-    private var lastVerifiedAt: Instant? = null
-
-    @Volatile
-    private var lastFailure: CachedFailure? = null
+    private var cacheState: ReadinessCacheState = ReadinessCacheState.Empty
 
     @GetMapping("/internal/health/admin-email-auth")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun verifyReadiness(response: HttpServletResponse? = null) {
         response?.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store, max-age=0")
-        val now = clock.instant()
-        if (isFreshSuccess(now)) return
-        lastFailure?.takeIf { now.isBefore(it.expiresAt) }?.let { throw it.error }
+        if (handleCachedState(clock.instant())) return
 
         synchronized(lock) {
             val lockedNow = clock.instant()
-            if (isFreshSuccess(lockedNow)) return
-            lastFailure?.takeIf { lockedNow.isBefore(it.expiresAt) }?.let { throw it.error }
+            if (handleCachedState(lockedNow)) return
             try {
                 adminEmailAuthenticationUseCase.verifyReadiness()
-                lastVerifiedAt = lockedNow
-                lastFailure = null
+                cacheState = ReadinessCacheState.Verified(lockedNow.plus(SUCCESS_CACHE_TTL))
             } catch (failure: RuntimeException) {
-                lastVerifiedAt = null
-                lastFailure = CachedFailure(failure, lockedNow.plus(FAILURE_CACHE_TTL))
+                cacheState = ReadinessCacheState.Failed(failure, lockedNow.plus(FAILURE_CACHE_TTL))
                 throw failure
             }
         }
     }
 
-    private fun isFreshSuccess(now: Instant): Boolean {
-        val verifiedAt = lastVerifiedAt ?: return false
-        return now.isBefore(verifiedAt.plus(SUCCESS_CACHE_TTL))
+    private fun handleCachedState(now: Instant): Boolean =
+        when (val state = cacheState) {
+            ReadinessCacheState.Empty -> false
+            is ReadinessCacheState.Verified -> now.isBefore(state.expiresAt)
+            is ReadinessCacheState.Failed -> {
+                if (now.isBefore(state.expiresAt)) {
+                    throw state.error
+                }
+                false
+            }
+        }
+
+    private sealed interface ReadinessCacheState {
+        data object Empty : ReadinessCacheState
+
+        data class Verified(
+            val expiresAt: Instant,
+        ) : ReadinessCacheState
+
+        data class Failed(
+            val error: RuntimeException,
+            val expiresAt: Instant,
+        ) : ReadinessCacheState
     }
 
-    private data class CachedFailure(
-        val error: RuntimeException,
-        val expiresAt: Instant,
-    )
-
     companion object {
+        // 임의·조정 가능 값: 내부 헬스 프로브가 SMTP/Redis 의존성을 과도하게 두드리지 않도록 둔 짧은 캐시 TTL이다.
+        // 실측 근거가 없으므로 프로브 주기와 장애 감지 지연 허용치에 맞춰 조정할 수 있다.
         private val SUCCESS_CACHE_TTL: Duration = Duration.ofSeconds(15)
         private val FAILURE_CACHE_TTL: Duration = Duration.ofSeconds(5)
     }

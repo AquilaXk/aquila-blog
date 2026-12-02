@@ -36,19 +36,25 @@ class AdminOperationExecutionService(
             } catch (error: DataAccessException) {
                 throw AppException(ErrorCode.SERVICE_UNAVAILABLE, cause = error)
             }
-        if (receipt.status == AdminOperationStatus.ACCEPTED) {
-            try {
-                when (receipt.action) {
-                    AdminOperationAction.TASK_DLQ_REPLAY -> executeDlqReplay(receipt, taskIds)
-                    AdminOperationAction.SEARCH_PIPELINE_FORCE_CONTROL ->
-                        executeSearchControl(receipt, AdminOperationResultCode.SEARCH_PIPELINE_FORCE_CONTROL_UPDATED)
-                    AdminOperationAction.SEARCH_ENGINE_MIRROR_FORCE_DISABLE ->
-                        executeSearchControl(receipt, AdminOperationResultCode.SEARCH_ENGINE_MIRROR_FORCE_DISABLE_UPDATED)
+        when (receipt.status) {
+            AdminOperationStatus.ACCEPTED -> {
+                try {
+                    when (receipt.action) {
+                        AdminOperationAction.TASK_DLQ_REPLAY -> executeDlqReplay(receipt, taskIds)
+                        AdminOperationAction.SEARCH_PIPELINE_FORCE_CONTROL ->
+                            executeSearchControl(receipt, AdminOperationResultCode.SEARCH_PIPELINE_FORCE_CONTROL_UPDATED)
+                        AdminOperationAction.SEARCH_ENGINE_MIRROR_FORCE_DISABLE ->
+                            executeSearchControl(receipt, AdminOperationResultCode.SEARCH_ENGINE_MIRROR_FORCE_DISABLE_UPDATED)
+                    }
+                    receiptRepository.synchronizeTerminal(receipt)
+                } catch (error: DataAccessException) {
+                    throw AppException(ErrorCode.SERVICE_UNAVAILABLE, cause = error)
                 }
-                receiptRepository.synchronizeTerminal(receipt)
-            } catch (error: DataAccessException) {
-                throw AppException(ErrorCode.SERVICE_UNAVAILABLE, cause = error)
             }
+            AdminOperationStatus.SUCCEEDED,
+            AdminOperationStatus.PARTIAL,
+            AdminOperationStatus.FAILED,
+            -> Unit
         }
         return receipt.toResult()
     }

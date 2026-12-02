@@ -31,6 +31,8 @@ class PostSearchCachePolicyResolver {
     }
 
     private companion object {
+        // 임의·조정 가능 값: 검색어 길이·토큰 수·문자 엔트로피 기반 캐시 우회 임계값이다.
+        // 실측 근거가 없으므로 CDN 캐시 적중률과 캐시 오염 패턴을 보고 조정할 수 있다.
         private const val SEARCH_SHORT_TTL_KEYWORD_LENGTH = 16
         private const val SEARCH_NO_STORE_KEYWORD_LENGTH = 28
         private const val SEARCH_NO_STORE_TOKEN_COUNT = 4

@@ -197,6 +197,9 @@ class ApiRateLimitBackstopFilter(
 
     companion object {
         private const val RESOLVED_BUCKET_ATTRIBUTE = "com.back.security.rateLimit.resolvedBucket"
+
+        // 근거·제약 고정 값: 버킷 설정 프로퍼티(`*PerMinute`) 단위와 일치해야 하는 1분 고정 윈도우다.
+        // 프로퍼티 단위 정의를 바꾸지 않고 이 값을 변경하지 않는다.
         private val WINDOW = Duration.ofMinutes(1)
         private val SAFE_METHODS = setOf("GET", "HEAD")
         private val API_PATH_REGEX = Regex("^/[^/]+/api/.*")

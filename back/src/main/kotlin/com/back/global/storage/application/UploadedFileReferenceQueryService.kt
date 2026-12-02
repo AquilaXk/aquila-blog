@@ -55,7 +55,7 @@ class UploadedFileReferenceQueryService(
                 ) ||
                     postRepository.existsImageReferenceByObjectKey(uploadedFile.objectKey)
             }
-            else -> false
+            null -> false
         }
 
     private fun isReferencedByFallbackLookup(uploadedFile: UploadedFile): Boolean {

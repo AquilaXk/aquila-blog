@@ -44,7 +44,7 @@ class PostReadCacheInvalidator(
         val targetSorts =
             sorts
                 .asSequence()
-                .filter { it == PostSearchSortType1.HIT_COUNT || it == PostSearchSortType1.LIKES_COUNT }
+                .filter(PostSearchSortType1::isRankedSort)
                 .distinct()
                 .toList()
         if (targetSorts.isEmpty()) {

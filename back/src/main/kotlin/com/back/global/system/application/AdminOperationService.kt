@@ -125,7 +125,13 @@ class AdminOperationService(
                 ),
             )
         ensureSameCommand(receipt, command.actorId, fingerprint)
-        return if (receipt.status == AdminOperationStatus.ACCEPTED) executeAccepted(command.operationId) else receipt.toResult()
+        return when (receipt.status) {
+            AdminOperationStatus.ACCEPTED -> executeAccepted(command.operationId)
+            AdminOperationStatus.SUCCEEDED,
+            AdminOperationStatus.PARTIAL,
+            AdminOperationStatus.FAILED,
+            -> receipt.toResult()
+        }
     }
 
     fun submitSearchEngineMirrorForceDisable(command: SearchEngineMirrorForceDisableCommand): OperationResult {
@@ -152,7 +158,13 @@ class AdminOperationService(
                 ),
             )
         ensureSameCommand(receipt, command.actorId, fingerprint)
-        return if (receipt.status == AdminOperationStatus.ACCEPTED) executeAccepted(command.operationId) else receipt.toResult()
+        return when (receipt.status) {
+            AdminOperationStatus.ACCEPTED -> executeAccepted(command.operationId)
+            AdminOperationStatus.SUCCEEDED,
+            AdminOperationStatus.PARTIAL,
+            AdminOperationStatus.FAILED,
+            -> receipt.toResult()
+        }
     }
 
     @Transactional(readOnly = true)

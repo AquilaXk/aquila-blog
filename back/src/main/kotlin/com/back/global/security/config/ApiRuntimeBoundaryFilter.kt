@@ -28,7 +28,14 @@ class ApiRuntimeBoundaryFilter(
     private val apiPathRegex = Regex("^/[^/]+/api/.*")
 
     override fun shouldNotFilter(request: HttpServletRequest): Boolean {
-        if (mode == RuntimeApiMode.ALL) return true
+        when (mode) {
+            RuntimeApiMode.ALL -> return true
+            RuntimeApiMode.READ,
+            RuntimeApiMode.ADMIN,
+            RuntimeApiMode.WORKER,
+            RuntimeApiMode.NONE,
+            -> Unit
+        }
         val path = requestPath(request)
         if (path.startsWith("/actuator/")) return true
         return !apiPathRegex.matches(path)

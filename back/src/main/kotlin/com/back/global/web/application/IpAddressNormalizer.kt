@@ -13,6 +13,8 @@ import java.net.InetAddress
  */
 object IpAddressNormalizer {
     private const val UNKNOWN_RATE_LIMIT_KEY = "unknown"
+
+    // 근거·제약 고정 값: IPv6 표준 가입자 할당 단위 `/64` 프리픽스(16비트 hextet 4개 = 64비트)로 rate-limit 버킷을 묶는다.
     private const val IPV6_PREFIX_HEXTET_COUNT = 4
     private val HEX_DIGITS = charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f')
 

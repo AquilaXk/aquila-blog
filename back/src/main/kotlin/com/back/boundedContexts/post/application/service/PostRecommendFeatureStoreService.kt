@@ -296,8 +296,13 @@ class PostRecommendFeatureStoreService(
     companion object {
         private const val FEATURE_STORE_ATTR_NAME = "recommendFeatureStoreV1"
         internal const val SNAPSHOT_VERSION = 4
+
+        // 임의·조정 가능 값: 추천 피처 해시 프리픽스 길이와 로컬 캐시 최대 엔트리 수로 벤치마크 근거 없이 메모리 균형으로 정했다.
         internal const val SUMMARY_HASH_PREFIX_LIMIT = 4_096
         private const val MAX_LOCAL_CACHE_ENTRIES = 2_048
+
+        // 근거·제약 고정 값: 64비트 FNV-1a 표준 알고리즘 상수(offset basis 0xcbf29ce484222325, prime 0x100000001b3)다.
+        // 기존 저장된 스냅샷 해시와 호환을 유지해야 하므로 바꾸지 않는다.
         private const val FNV_OFFSET_BASIS = -3750763034362895579L
         private const val FNV_PRIME = 1099511628211L
     }

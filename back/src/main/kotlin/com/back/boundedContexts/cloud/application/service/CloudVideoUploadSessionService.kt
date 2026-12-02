@@ -27,7 +27,13 @@ import java.time.Clock
 import java.util.HexFormat
 
 private val HEX_FORMAT: HexFormat = HexFormat.of()
+
+// 임의·조정 가능 값: 스트림 복사 호출 횟수와 버퍼 힙 점유 사이의 대략적 균형으로 고른 64 KiB다.
+// 벤치마크 근거가 없으므로 전송 부하 특성에 따라 조정할 수 있다.
 private const val STREAM_COPY_BUFFER_SIZE = 65_536
+
+// 근거·제약 고정 값: S3/MinIO Multipart Upload 규격이 허용하는 최대 파트 수(10,000)다.
+// 오브젝트 스토리지 규격 변경 없이 이 상한을 늘리지 않는다.
 private const val CLOUD_VIDEO_UPLOAD_MAX_MULTIPART_PARTS = 10_000L
 private const val INVALID_PART_SIZE_MESSAGE = "업로드 조각 크기가 올바르지 않습니다."
 private const val PART_CONTENT_CONFLICT_MESSAGE = "이미 다른 내용의 업로드 조각이 저장되어 있습니다."
@@ -347,9 +353,19 @@ class CloudVideoUploadSessionService(
                 nextStatus = CloudVideoUploadSessionStatus.IN_PROGRESS,
             )
         if (!unlocked) {
-            val currentStatus = sessionRepository.findByIdAndOwner(session.id, session.ownerMemberId)?.status
-            if (currentStatus == CloudVideoUploadSessionStatus.ABORTING || currentStatus == CloudVideoUploadSessionStatus.CANCELLED) {
-                runCatching { partRepository.delete(savedPart) }
+            when (sessionRepository.findByIdAndOwner(session.id, session.ownerMemberId)?.status) {
+                CloudVideoUploadSessionStatus.ABORTING,
+                CloudVideoUploadSessionStatus.CANCELLED,
+                -> runCatching { partRepository.delete(savedPart) }
+                CloudVideoUploadSessionStatus.INITIATING,
+                CloudVideoUploadSessionStatus.IN_PROGRESS,
+                CloudVideoUploadSessionStatus.UPLOADING_PART,
+                CloudVideoUploadSessionStatus.COMPLETING,
+                CloudVideoUploadSessionStatus.COMPLETED,
+                CloudVideoUploadSessionStatus.EXPIRED,
+                CloudVideoUploadSessionStatus.FAILED,
+                null,
+                -> Unit
             }
             throw AppException(ErrorCode.CLOUD_UPLOAD_CONFLICT, "대용량 업로드 상태가 변경되었습니다.")
         }
@@ -372,10 +388,8 @@ class CloudVideoUploadSessionService(
         sessionId: Long,
     ): CloudFileDto {
         val session = findOwnedSession(ownerMemberId, sessionId)
-        if (session.status == CloudVideoUploadSessionStatus.COMPLETED) {
-            return completedFileDto(session)
-        }
-        when (session.status) {
+        return when (session.status) {
+            CloudVideoUploadSessionStatus.COMPLETED -> completedFileDto(session)
             CloudVideoUploadSessionStatus.IN_PROGRESS -> {
                 if (expireSessionIfNeeded(session)) {
                     throw AppException(ErrorCode.GONE, "대용량 업로드 기한이 만료되었습니다.")
@@ -388,14 +402,20 @@ class CloudVideoUploadSessionService(
                     conflictMessage = "다른 업로드 작업이 진행 중입니다.",
                 )
                 ensureStorageCommitted(session, parts)
-                return finishCommittedSession(session).toDto(clock)
+                finishCommittedSession(session).toDto(clock)
             }
             CloudVideoUploadSessionStatus.COMPLETING -> {
                 val parts = requireCompleteParts(session)
                 ensureStorageCommitted(session, parts)
-                return finishCommittedSession(session).toDto(clock)
+                finishCommittedSession(session).toDto(clock)
             }
-            else -> throw AppException(ErrorCode.CLOUD_UPLOAD_CONFLICT, "이미 종료된 대용량 업로드입니다.")
+            CloudVideoUploadSessionStatus.INITIATING,
+            CloudVideoUploadSessionStatus.UPLOADING_PART,
+            CloudVideoUploadSessionStatus.ABORTING,
+            CloudVideoUploadSessionStatus.CANCELLED,
+            CloudVideoUploadSessionStatus.EXPIRED,
+            CloudVideoUploadSessionStatus.FAILED,
+            -> throw AppException(ErrorCode.CLOUD_UPLOAD_CONFLICT, "이미 종료된 대용량 업로드입니다.")
         }
     }
 
@@ -404,13 +424,20 @@ class CloudVideoUploadSessionService(
         sessionId: Long,
     ) {
         val session = findOwnedSession(ownerMemberId, sessionId)
-        if (isTerminalStatus(session.status)) return
         val expectedCancelStatus =
             when (session.status) {
+                CloudVideoUploadSessionStatus.COMPLETED,
+                CloudVideoUploadSessionStatus.CANCELLED,
+                CloudVideoUploadSessionStatus.EXPIRED,
+                CloudVideoUploadSessionStatus.FAILED,
+                -> return
                 CloudVideoUploadSessionStatus.IN_PROGRESS,
                 CloudVideoUploadSessionStatus.UPLOADING_PART,
                 -> session.status
-                else -> throw AppException(ErrorCode.CLOUD_UPLOAD_CONFLICT, "다른 업로드 작업이 진행 중입니다.")
+                CloudVideoUploadSessionStatus.INITIATING,
+                CloudVideoUploadSessionStatus.COMPLETING,
+                CloudVideoUploadSessionStatus.ABORTING,
+                -> throw AppException(ErrorCode.CLOUD_UPLOAD_CONFLICT, "다른 업로드 작업이 진행 중입니다.")
             }
 
         claimStatus(
@@ -442,8 +469,17 @@ class CloudVideoUploadSessionService(
         sessionId: Long,
     ): CloudVideoUploadSession {
         val session = findOwnedSession(ownerMemberId, sessionId)
-        if (session.status != CloudVideoUploadSessionStatus.IN_PROGRESS) {
-            throw AppException(ErrorCode.CLOUD_UPLOAD_CONFLICT, "이미 종료된 대용량 업로드입니다.")
+        when (session.status) {
+            CloudVideoUploadSessionStatus.IN_PROGRESS -> Unit
+            CloudVideoUploadSessionStatus.INITIATING,
+            CloudVideoUploadSessionStatus.UPLOADING_PART,
+            CloudVideoUploadSessionStatus.COMPLETING,
+            CloudVideoUploadSessionStatus.COMPLETED,
+            CloudVideoUploadSessionStatus.ABORTING,
+            CloudVideoUploadSessionStatus.CANCELLED,
+            CloudVideoUploadSessionStatus.EXPIRED,
+            CloudVideoUploadSessionStatus.FAILED,
+            -> throw AppException(ErrorCode.CLOUD_UPLOAD_CONFLICT, "이미 종료된 대용량 업로드입니다.")
         }
         if (expireSessionIfNeeded(session)) {
             throw AppException(ErrorCode.GONE, "대용량 업로드 기한이 만료되었습니다.")
@@ -453,7 +489,18 @@ class CloudVideoUploadSessionService(
     }
 
     private fun expireSessionIfNeeded(session: CloudVideoUploadSession): Boolean {
-        if (session.status != CloudVideoUploadSessionStatus.IN_PROGRESS) return false
+        when (session.status) {
+            CloudVideoUploadSessionStatus.IN_PROGRESS -> Unit
+            CloudVideoUploadSessionStatus.INITIATING,
+            CloudVideoUploadSessionStatus.UPLOADING_PART,
+            CloudVideoUploadSessionStatus.COMPLETING,
+            CloudVideoUploadSessionStatus.COMPLETED,
+            CloudVideoUploadSessionStatus.ABORTING,
+            CloudVideoUploadSessionStatus.CANCELLED,
+            CloudVideoUploadSessionStatus.EXPIRED,
+            CloudVideoUploadSessionStatus.FAILED,
+            -> return false
+        }
         if (session.expiresAt > clock.instant()) return false
         return expireSession(session)
     }
@@ -502,7 +549,12 @@ class CloudVideoUploadSessionService(
             CloudVideoUploadSessionStatus.ABORTING ->
                 abortStaleIntermediateSession(session, CloudVideoUploadSessionStatus.ABORTING)
             CloudVideoUploadSessionStatus.COMPLETING -> recoverStaleCompletingSession(session)
-            else -> false
+            CloudVideoUploadSessionStatus.IN_PROGRESS,
+            CloudVideoUploadSessionStatus.COMPLETED,
+            CloudVideoUploadSessionStatus.CANCELLED,
+            CloudVideoUploadSessionStatus.EXPIRED,
+            CloudVideoUploadSessionStatus.FAILED,
+            -> false
         }
 
     private fun recoverStaleCompletingSession(session: CloudVideoUploadSession): Boolean {
@@ -512,7 +564,18 @@ class CloudVideoUploadSessionService(
             return false
         }
         if (CloudMultipartCommitDetector.isCommitted(head, session.byteSize)) {
-            if (session.status != CloudVideoUploadSessionStatus.COMPLETING) return false
+            when (session.status) {
+                CloudVideoUploadSessionStatus.COMPLETING -> Unit
+                CloudVideoUploadSessionStatus.INITIATING,
+                CloudVideoUploadSessionStatus.IN_PROGRESS,
+                CloudVideoUploadSessionStatus.UPLOADING_PART,
+                CloudVideoUploadSessionStatus.COMPLETED,
+                CloudVideoUploadSessionStatus.ABORTING,
+                CloudVideoUploadSessionStatus.CANCELLED,
+                CloudVideoUploadSessionStatus.EXPIRED,
+                CloudVideoUploadSessionStatus.FAILED,
+                -> return false
+            }
             finishCommittedSession(session)
             return true
         }
@@ -564,9 +627,20 @@ class CloudVideoUploadSessionService(
         val checksumSha256 = verifyCommittedObjectIntegrity(session, parts)
         val file = resolveOrCreateCommittedFile(session, checksumSha256)
         // Boolean.and is non-short-circuiting so both sides stay coverage-visible.
-        val alreadyCompletedWithSameFile =
-            (session.status == CloudVideoUploadSessionStatus.COMPLETED) and
-                (session.completedFileId == file.id)
+        val isCompletedStatus =
+            when (session.status) {
+                CloudVideoUploadSessionStatus.COMPLETED -> true
+                CloudVideoUploadSessionStatus.INITIATING,
+                CloudVideoUploadSessionStatus.IN_PROGRESS,
+                CloudVideoUploadSessionStatus.UPLOADING_PART,
+                CloudVideoUploadSessionStatus.COMPLETING,
+                CloudVideoUploadSessionStatus.ABORTING,
+                CloudVideoUploadSessionStatus.CANCELLED,
+                CloudVideoUploadSessionStatus.EXPIRED,
+                CloudVideoUploadSessionStatus.FAILED,
+                -> false
+            }
+        val alreadyCompletedWithSameFile = isCompletedStatus and (session.completedFileId == file.id)
         if (!alreadyCompletedWithSameFile) {
             val fromStatus = session.status
             session.complete(file.id, clock.instant())
@@ -860,16 +934,6 @@ class CloudVideoUploadSessionService(
 
     private fun requireUploadId(session: CloudVideoUploadSession): String =
         session.uploadId ?: throw AppException(ErrorCode.CLOUD_UPLOAD_CONFLICT, "대용량 업로드 준비가 완료되지 않았습니다.")
-
-    private fun isTerminalStatus(status: CloudVideoUploadSessionStatus): Boolean =
-        when (status) {
-            CloudVideoUploadSessionStatus.COMPLETED,
-            CloudVideoUploadSessionStatus.CANCELLED,
-            CloudVideoUploadSessionStatus.EXPIRED,
-            CloudVideoUploadSessionStatus.FAILED,
-            -> true
-            else -> false
-        }
 
     private fun validateTotalSize(byteSize: Long) {
         if (byteSize <= 0) throw AppException(ErrorCode.BAD_REQUEST, "동영상 파일 크기가 올바르지 않습니다.")

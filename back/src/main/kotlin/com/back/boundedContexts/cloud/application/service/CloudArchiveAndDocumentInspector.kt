@@ -30,14 +30,20 @@ import java.util.zip.ZipInputStream
  *    lookup table for UTF-8 text/code validation, and hardened SVG active-XSS screening.
  */
 object CloudArchiveAndDocumentInspector {
+    // 임의·조정 가능 값: 압축 폭탄·SVG 방어 예산과 스트림 I/O 버퍼 크기다.
+    // 벤치마크 근거가 없으므로 메모리·CPU 허용치와 허용 파일 특성에 따라 조정할 수 있다.
     private const val STREAM_BUFFER_BYTES = 8_192
     private const val MAX_ARCHIVE_ENTRIES = 10_000
     private const val MAX_ARCHIVE_NESTING_DEPTH = 3
     private const val MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512L * 1024 * 1024
     private const val MAX_COMPRESSION_RATIO = 100L
     private const val RATIO_ENFORCEMENT_THRESHOLD_BYTES = 16L * 1024 * 1024
-    private const val ZIP_EOCD_MIN_BYTES = 22L
     private const val GZIP_RATIO_FLOOR_BYTES = 4L * 1024 * 1024
+    private const val MAX_SVG_BYTES = 5L * 1024 * 1024
+
+    // 근거·제약 고정 값: ZIP(EOCD), POSIX ustar TAR, 7z 컨테이너 바이너리 규격에 정의된 헤더·블록 오프셋과 길이다.
+    // 포맷 규격 변경 없이 이 값들을 수정하지 않는다.
+    private const val ZIP_EOCD_MIN_BYTES = 22L
     private const val TAR_BLOCK_BYTES = 512
     private const val TAR_NAME_OFFSET = 0
     private const val TAR_NAME_LENGTH = 100
@@ -45,7 +51,6 @@ object CloudArchiveAndDocumentInspector {
     private const val TAR_PREFIX_LENGTH = 155
     private const val TAR_USTAR_OFFSET = 257
     private const val SEVEN_ZIP_HEADER_BYTES = 32
-    private const val MAX_SVG_BYTES = 5L * 1024 * 1024
 
     private const val ZIP_LOCAL_HEADER_WORD = 0x504B_0304
     private const val ZIP_EOCD_WORD = 0x504B_0506

@@ -203,11 +203,17 @@ class AdminEmailAuthenticationService(
 
     companion object {
         private const val DEFAULT_CLIENT_IP_BUCKET = "global"
+
+        // 임의·조정 가능 값: 전역 인증 요청 배수(4배), 챌린지 토큰 엔트로피(24B = 192bit),
+        // Redis 준비 점검 캐시 TTL(10초)은 실측 근거 없이 보안·가용성 균형으로 정했다.
         private const val GLOBAL_REQUEST_MULTIPLIER = 4
         private const val CHALLENGE_BYTES = 24
+        private val READINESS_TTL = Duration.ofSeconds(10)
+
+        // 근거·제약 고정 값: 8자리 10진 인증 코드 규격(`CODE_UPPER_BOUND = 10^CODE_LENGTH`)으로
+        // 컨트롤러 입력 검증(`ADMIN_EMAIL_CODE_LENGTH`)과 일치해야 하므로 단독 변경하지 않는다.
         private const val CODE_LENGTH = 8
         private const val CODE_UPPER_BOUND = 100_000_000
-        private val READINESS_TTL = Duration.ofSeconds(10)
         private val secureRandom = SecureRandom()
     }
 }

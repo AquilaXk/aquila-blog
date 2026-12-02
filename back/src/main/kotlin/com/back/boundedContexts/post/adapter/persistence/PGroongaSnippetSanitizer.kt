@@ -22,7 +22,6 @@ internal object PGroongaSnippetSanitizer {
         val limit = minOf(rawSnippet.length, MAX_RAW_INPUT_CHARS)
         val out = StringBuilder(minOf(limit, MAX_VISIBLE_CHARS * 2 + 32))
         var inMark = false
-        var hasHighlight = false
         var hasNonWhitespaceText = false
         var visibleChars = 0
         var truncated = false
@@ -35,7 +34,6 @@ internal object PGroongaSnippetSanitizer {
                 if (!inMark) {
                     out.append("<mark>")
                     inMark = true
-                    hasHighlight = true
                 }
                 index += PGROONGA_SPAN_OPEN.length
                 continue
@@ -60,16 +58,10 @@ internal object PGroongaSnippetSanitizer {
             if (ch == '&') {
                 val decoded = matchKnownHtmlEntity(rawSnippet, index, limit)
                 if (decoded != null) {
-                    val logicalChar = decoded.first
-                    val entityLen = decoded.second
-                    if (!isControlWhitespaceCollapseOnly(logicalChar)) {
-                        appendEscapedChar(out, logicalChar)
-                        if (!logicalChar.isWhitespace()) {
-                            hasNonWhitespaceText = true
-                        }
-                        visibleChars++
-                    }
-                    index += entityLen
+                    appendEscapedChar(out, decoded.first)
+                    hasNonWhitespaceText = true
+                    visibleChars++
+                    index += decoded.second
                     continue
                 }
             }
@@ -115,14 +107,7 @@ internal object PGroongaSnippetSanitizer {
             return null
         }
         val rendered = out.toString().trim()
-        if (rendered.isEmpty()) return null
-        val normalized = if (truncated) "$rendered..." else rendered
-        return if (hasHighlight || normalized.isNotEmpty()) normalized else null
-    }
-
-    private fun isControlWhitespaceCollapseOnly(ch: Char): Boolean {
-        val code = ch.code
-        return (code < 0x20 || code == 0x7F) && ch != '\n' && ch != '\r' && ch != '\t'
+        return if (truncated) "$rendered..." else rendered
     }
 
     private fun matchKnownHtmlEntity(
@@ -151,7 +136,6 @@ internal object PGroongaSnippetSanitizer {
             '>' -> out.append("&gt;")
             '"' -> out.append("&quot;")
             '\'' -> out.append("&#39;")
-            '\n', '\r', '\t' -> out.append(' ')
             else -> out.append(ch)
         }
     }

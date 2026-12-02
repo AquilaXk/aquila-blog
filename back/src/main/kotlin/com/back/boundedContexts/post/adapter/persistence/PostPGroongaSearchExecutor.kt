@@ -115,7 +115,7 @@ internal class PostPGroongaSearchExecutor(
                 val query = entityManager.createNativeQuery(sql)
                 bindSearchParams(query, plan, pgQuery, safeTagToken, safeSeries, bindPhraseLike = usesFieldBoost)
                 query.setParameter("limit", pageable.pageSize + 1)
-                query.setParameter("offset", pageable.offset.toInt())
+                query.setParameter("offset", pageable.offset)
                 @Suppress("UNCHECKED_CAST")
                 query.resultList as List<Any?>
             }
@@ -400,11 +400,9 @@ internal class PostPGroongaSearchExecutor(
             return block()
         }
         entityManager.createNativeQuery("SET LOCAL enable_seqscan = off").executeUpdate()
-        return try {
-            block()
-        } finally {
-            entityManager.createNativeQuery("SET LOCAL enable_seqscan = on").executeUpdate()
-        }
+        val result = block()
+        entityManager.createNativeQuery("SET LOCAL enable_seqscan = on").executeUpdate()
+        return result
     }
 
     private companion object {

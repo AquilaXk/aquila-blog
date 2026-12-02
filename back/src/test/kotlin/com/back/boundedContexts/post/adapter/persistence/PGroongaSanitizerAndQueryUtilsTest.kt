@@ -1,8 +1,16 @@
 package com.back.boundedContexts.post.adapter.persistence
 
+import com.back.standard.dto.post.type1.PostSearchSortType1
+import jakarta.persistence.EntityManager
+import jakarta.persistence.Query
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.BDDMockito.given
+import org.mockito.Mockito.mock
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
 
 @DisplayName("PGroonga 쿼리 정규화 및 스니펫 HTML 정제 Fail-Closed 단위 테스트")
 class PGroongaSanitizerAndQueryUtilsTest {
@@ -83,5 +91,36 @@ class PGroongaSanitizerAndQueryUtilsTest {
 
         assertThat(PGroongaSnippetSanitizer.sanitize(null)).isNull()
         assertThat(PGroongaSnippetSanitizer.sanitize("   \n\t  ")).isNull()
+        assertThat(PGroongaSnippetSanitizer.sanitize("<span class=\"keyword\">  \u0001  </span>")).isNull()
+
+        val entitiesAndSurrogate =
+            PGroongaSnippetSanitizer.sanitize(
+                "🚀\n\r\t &lt;&gt;&amp;&quot;&#39;&#x27;&apos; &#X27; &unknown; \u0007text",
+            )
+        assertThat(entitiesAndSurrogate).isEqualTo("🚀    &lt;&gt;&amp;&quot;&#39;&#39;&#39; &#39; &amp;unknown; text")
+
+        val likeEscaped = PGroongaQueryUtils.escapeSqlLikePattern("a%b_c\\d")
+        assertThat(likeEscaped).isEqualTo("a\\%b\\_c\\\\d")
+
+        val unicodePlan =
+            PGroongaQueryUtils.buildPlan(
+                "go🚀\u3000one\u3000two\u3000three\u3000four\u3000five\u3000six\u3000seven",
+            )
+        assertThat(unicodePlan.tokens).containsExactly("go🚀", "one", "two", "three", "four", "five")
+
+        val mockEm = mock(EntityManager::class.java)
+        val mockQuery = mock(Query::class.java)
+        given(mockEm.createNativeQuery(anyString())).willReturn(mockQuery)
+        given(mockQuery.resultList).willReturn(listOf(101L))
+        val nonTxExecutor = PostPGroongaSearchExecutor(mockEm)
+        val nonTxResult =
+            nonTxExecutor.findPublicSearchIds(
+                plan = PGroongaQueryUtils.buildPlan("kotlin"),
+                safeTagToken = null,
+                safeSeries = "",
+                pageable = PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, PostSearchSortType1.CREATED_AT.property)),
+            )
+        assertThat(nonTxResult.ids).containsExactly(101L)
+        assertThat(nonTxResult.hasMore).isFalse()
     }
 }

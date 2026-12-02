@@ -890,7 +890,7 @@ test("CF-Connecting-IP는 전달된 값이 있을 때 보존되고 헤더가 없
   assert.match(capture, /vars trusted_client_ip \{http\.request\.header\.CF-Connecting-IP\}/)
   assert.match(capture, /vars @internalEntry trusted_client_ip \{remote_host\}/)
   assert.match(capture, /vars internal_edge_rate_limit_token ""/)
-  assert.match(capture, /vars @internalEntry internal_edge_rate_limit_token \{\$INTERNAL_EDGE_RATE_LIMIT_TOKEN:\}/)
+  assert.match(capture, /vars @internalEntry internal_edge_rate_limit_token "\{\$INTERNAL_EDGE_RATE_LIMIT_TOKEN:\}"/)
   assert.match(capture, /request_header -X-Internal-Edge-Rate-Limit-Token/)
 
   const trustedEdgeSnippet = extractCaddySiteBlock(caddyfile, "(trusted_edge_client_ip)")
@@ -1003,7 +1003,7 @@ test("Caddy access logs skip the active public search route before proxying", ()
   const adminHandleIndex = gates.indexOf("handle @adminApi {")
   const publicReadHandleIndex = gates.indexOf("handle @publicReadFallback {")
   const matcherName = "@publicSearchSensitive"
-  const pathMatcher = "path /post/api/v1/posts/search"
+  const pathMatcher = "path /post/api/v1/posts/search /post/api/v1/posts/search/facets"
 
   assert.notEqual(gates, "", "shared backend gate snippet must be configured")
   assert.notEqual(adminHandleIndex, -1, "admin API handle must be configured")
@@ -5322,6 +5322,28 @@ test("materialize_service_env.sh는 키를 서비스별 env 파일로 실제 분
       assert(caddyInternalTokenMatch, "caddy env must receive derived 64-hex INTERNAL_EDGE_RATE_LIMIT_TOKEN")
       assert(backInternalTokenMatch, "back env must receive derived 64-hex INTERNAL_EDGE_TOKEN")
       assert.equal(caddyInternalTokenMatch[1], backInternalTokenMatch[1])
+
+      const mismatchedEdgeTokenEnv = path.join(workDir, "mismatched-edge-token.env")
+      writeFileSync(
+        mismatchedEdgeTokenEnv,
+        [
+          `WEB_METRICS_TOKEN=${webMetricsTokenFixture}`,
+          "INTERNAL_EDGE_RATE_LIMIT_TOKEN=caddy-explicit-token-value-111111111111",
+          "CUSTOM__SECURITY__API_RATE_LIMIT__INTERNAL_EDGE_TOKEN=back-explicit-token-value-222222222222",
+          "",
+        ].join("\n"),
+      )
+      assert.throws(
+        () => execFileSync("bash", [script, mismatchedEdgeTokenEnv], { stdio: "pipe" }),
+        (err) => {
+          const stderr = String(err.stderr ?? "")
+          assert.match(
+            stderr,
+            /INTERNAL_EDGE_RATE_LIMIT_TOKEN and CUSTOM__SECURITY__API_RATE_LIMIT__INTERNAL_EDGE_TOKEN must match when both are set/,
+          )
+          return true
+        },
+      )
       assert.equal(frontMetricsEnv, `WEB_METRICS_TOKEN=${webMetricsTokenFixture}\n`)
       assert.equal(prometheusCredential, `${webMetricsTokenFixture}\n`)
       assert.equal(statSync(outputs.frontMetrics).mode & 0o777, 0o600)

@@ -196,5 +196,28 @@ class PostImageRangeAndSecurityHeaderTest {
         assertThat(partialResponse.headers.getFirst("Content-Security-Policy")).isEqualTo("default-src 'none'; sandbox")
         assertThat(partialResponse.headers.getFirst(HttpHeaders.CONTENT_RANGE)).isEqualTo("bytes 2-5/10")
         assertThat(partialResponse.body!!.inputStream.readAllBytes()).isEqualTo("2345".toByteArray())
+
+        val ownerlessKey = "posts/2026/06/ownerless.png"
+        val ownerlessFile =
+            UploadedFile(
+                objectKey = ownerlessKey,
+                bucket = "blog-bucket",
+                contentType = "image/png",
+                fileSize = 10L,
+                purpose = UploadedFilePurpose.POST_IMAGE,
+                ownerType = null,
+                ownerId = null,
+                status = UploadedFileStatus.ACTIVE,
+            )
+        `when`(uploadedFileRepository.findByObjectKey(ownerlessKey)).thenReturn(ownerlessFile)
+        val readAccessService =
+            PostImageReadAccessService(
+                uploadedFileRepository = uploadedFileRepository,
+                postRepository = postRepository,
+                profileImageReadUseCase = mock(ProfileImageReadUseCase::class.java),
+            )
+        assertThatThrownBy {
+            readAccessService.resolveReadPlan(ownerlessKey, viewerId = null, isAdmin = false)
+        }.isInstanceOf(AppException::class.java)
     }
 }

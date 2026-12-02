@@ -3,7 +3,9 @@ package com.back.boundedContexts.post.dto
 import com.back.boundedContexts.member.domain.shared.Member
 import com.back.boundedContexts.member.domain.shared.memberMixin.MemberProfileWorkspaceContent
 import com.back.boundedContexts.post.adapter.web.PostPublicReadEtagSeedBuilder
+import com.back.boundedContexts.post.adapter.web.PostWriteResultDto
 import com.back.boundedContexts.post.domain.Post
+import com.back.boundedContexts.post.model.PostSummarySource
 import com.back.global.app.AppConfig
 import com.back.standard.util.Ut
 import org.assertj.core.api.Assertions.assertThat
@@ -126,6 +128,17 @@ class PostContentMetricsExtractorTest {
     }
 
     @Test
+    @DisplayName("메타데이터만 있는 content로 HTML 폴백 시 캐시 키가 contentHtml 변경을 구분한다")
+    fun separatesCacheKeysWhenMetadataOnlyContentFallsBackToHtml() {
+        val metadataOnly = "tags: kotlin\n"
+        val first = PostContentMetricsExtractor.extract(metadataOnly, "<p>alpha beta</p>")
+        val second = PostContentMetricsExtractor.extract(metadataOnly, "<p>alpha beta gamma delta epsilon</p>")
+
+        assertThat(first.wordCount).isEqualTo(2)
+        assertThat(second.wordCount).isEqualTo(5)
+    }
+
+    @Test
     @DisplayName("PostWithContentDto·캐시 DTO·ETag 시드에 tags·category·wordCount·readingMinutes가 일관되게 반영된다")
     fun enrichesPostWithContentDtoCacheDtosAndWeakEtag() {
         val now = Instant.parse("2026-12-01T00:00:00Z")
@@ -180,5 +193,69 @@ class PostContentMetricsExtractorTest {
         assertThat(etagBuilder.buildPostDetailWeakEtag(dto.copy(readingMinutes = 9))).isNotEqualTo(baseEtag)
         assertThat(etagBuilder.buildPostDetailWeakEtag(dto.copy(tags = listOf("Other")))).isNotEqualTo(baseEtag)
         assertThat(etagBuilder.buildPostDetailWeakEtag(dto.copy(category = listOf("Infra")))).isNotEqualTo(baseEtag)
+    }
+
+    @Test
+    @DisplayName("스캔 상한 초과 본문·유니코드 공백·HTML 태그 전용·DTO 기본 생성자를 정확히 처리한다")
+    fun handlesOversizedUnicodeWhitespaceHtmlOnlyAndDtoDefaults() {
+        val oversizedBase = "a".repeat(PostContentMetricsExtractor.MAX_SCAN_CHARS + 16)
+        val oversizedOther = "a".repeat(PostContentMetricsExtractor.MAX_SCAN_CHARS + 32)
+        val firstOversized = PostContentMetricsExtractor.extract(oversizedBase)
+        val secondOversized = PostContentMetricsExtractor.extract(oversizedOther)
+        assertThat(firstOversized.wordCount).isEqualTo(1)
+        assertThat(secondOversized.wordCount).isEqualTo(1)
+
+        val unicodeSpaced = PostContentMetricsExtractor.extract("안녕\u3000세계")
+        assertThat(unicodeSpaced.wordCount).isEqualTo(2)
+
+        val unicodeHtmlFallback = PostContentMetricsExtractor.extract("", "<p>안녕 🚀\u3000세계</p>")
+        assertThat(unicodeHtmlFallback.wordCount).isEqualTo(3)
+        assertThat(unicodeHtmlFallback.readingMinutes).isEqualTo(1)
+
+        val tagsOnlyHtml = PostContentMetricsExtractor.extract("   ", "<div>  <span>\u3000</span> </div>")
+        assertThat(tagsOnlyHtml).isEqualTo(PostContentMetricsExtractor.ContentMetrics(0, 0))
+
+        val now = Instant.parse("2026-12-01T00:00:00Z")
+        val emptySeriesCache = CachedPublicPostSeries()
+        val archiveItem =
+            PublicSeriesArchiveItemDto(
+                id = 1L,
+                title = "제목",
+                seriesOrder = null,
+                createdAt = now,
+                modifiedAt = now,
+            )
+        val archiveGroup =
+            PublicSeriesArchiveGroupDto(
+                seriesName = "Series",
+                postCount = 1,
+                latestUpdatedAt = now,
+            )
+        val emptyArchiveList = PublicSeriesArchiveListResBody()
+        val partialFacets = PublicSearchFacetsResBody(totalPosts = 2L)
+        val writeResult =
+            PostWriteResultDto(
+                id = 1L,
+                title = "제목",
+                version = 0L,
+                published = true,
+                listed = true,
+                summary = "요약",
+                summarySource = PostSummarySource.EXTRACTED,
+                scheduledAt = null,
+                seriesName = null,
+                seriesOrder = null,
+                canonicalUrl = null,
+            )
+
+        assertThat(emptySeriesCache.items).isEmpty()
+        assertThat(archiveItem.publishedAt).isNull()
+        assertThat(archiveItem.summary).isEmpty()
+        assertThat(archiveGroup.tags).isEmpty()
+        assertThat(archiveGroup.items).isEmpty()
+        assertThat(emptyArchiveList.totalPostCount).isZero()
+        assertThat(partialFacets.tags).isEmpty()
+        assertThat(partialFacets.totalPosts).isEqualTo(2L)
+        assertThat(writeResult.publishedAt).isNull()
     }
 }

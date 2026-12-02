@@ -34,7 +34,7 @@
 	vars trusted_client_ip {http.request.header.CF-Connecting-IP}
 	vars @internalEntry trusted_client_ip {remote_host}
 	vars internal_edge_rate_limit_token ""
-	vars @internalEntry internal_edge_rate_limit_token {$INTERNAL_EDGE_RATE_LIMIT_TOKEN:}
+	vars @internalEntry internal_edge_rate_limit_token "{$INTERNAL_EDGE_RATE_LIMIT_TOKEN:}"
 
 	request_header -X-Forwarded-For
 	request_header -CF-Connecting-IP
@@ -75,7 +75,7 @@
 	@cloudPlaybackSensitive path /system/api/v1/public/cloud/files/*/playback /system/api/v1/public/cloud/files/*/share
 	log_skip @cloudPlaybackSensitive
 
-	@publicSearchSensitive path /post/api/v1/posts/search
+	@publicSearchSensitive path /post/api/v1/posts/search /post/api/v1/posts/search/facets
 	log_skip @publicSearchSensitive
 
 	# This readiness probe is reachable only from the application network during deployment.

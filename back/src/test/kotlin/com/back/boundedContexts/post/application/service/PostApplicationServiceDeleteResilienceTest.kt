@@ -97,8 +97,6 @@ class PostApplicationServiceDeleteResilienceTest {
     private val postRecommendRankingService: PostRecommendRankingService = mock(PostRecommendRankingService::class.java)
     private val postRecommendFeatureStoreService: PostRecommendFeatureStoreService =
         mock(PostRecommendFeatureStoreService::class.java)
-    private val postKeywordSearchPipelineService: PostKeywordSearchPipelineService =
-        mock(PostKeywordSearchPipelineService::class.java)
     private val objectMapper = jacksonObjectMapper().also { Ut.JSON.objectMapper = it }
     private val postReadCacheInvalidator = PostReadCacheInvalidator(cacheManager)
     private val postHydrationService = PostHydrationService(postAttrRepository, memberAttrRepository)
@@ -141,7 +139,6 @@ class PostApplicationServiceDeleteResilienceTest {
             secureTipPort = secureTipPort,
             uploadedFileRetentionService = uploadedFileRetentionService,
             postRecommendRankingService = postRecommendRankingService,
-            postKeywordSearchPipelineService = postKeywordSearchPipelineService,
             taskFacade = taskFacade,
             objectMapper = objectMapper,
             postHydrationService = postHydrationService,
@@ -629,7 +626,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
                 postRecommendRankingService = postRecommendRankingService,
-                postKeywordSearchPipelineService = postKeywordSearchPipelineService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,
@@ -775,7 +771,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
                 postRecommendRankingService = postRecommendRankingService,
-                postKeywordSearchPipelineService = postKeywordSearchPipelineService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,
@@ -826,7 +821,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
                 postRecommendRankingService = postRecommendRankingService,
-                postKeywordSearchPipelineService = postKeywordSearchPipelineService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,
@@ -893,7 +887,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
                 postRecommendRankingService = postRecommendRankingService,
-                postKeywordSearchPipelineService = postKeywordSearchPipelineService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,
@@ -964,7 +957,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
                 postRecommendRankingService = postRecommendRankingService,
-                postKeywordSearchPipelineService = postKeywordSearchPipelineService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,
@@ -1017,7 +1009,6 @@ class PostApplicationServiceDeleteResilienceTest {
                 secureTipPort = secureTipPort,
                 uploadedFileRetentionService = uploadedFileRetentionService,
                 postRecommendRankingService = postRecommendRankingService,
-                postKeywordSearchPipelineService = postKeywordSearchPipelineService,
                 taskFacade = taskFacade,
                 objectMapper = objectMapper,
                 postHydrationService = postHydrationService,

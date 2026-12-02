@@ -528,7 +528,10 @@ class PostRepositoryImpl(
         if (safeSeries.isNotEmpty()) {
             builder.and(
                 post.seriesName.isNotNull.and(
-                    Expressions.booleanTemplate("LOWER(BTRIM({0})) = {1}", post.seriesName, safeSeries.lowercase()),
+                    post.seriesName
+                        .trim()
+                        .lower()
+                        .eq(safeSeries.lowercase()),
                 ),
             )
         }

@@ -258,6 +258,10 @@ append_internal_edge_rate_limit_keys() {
   local explicit_caddy explicit_back revalidate_token effective_token
   explicit_caddy="$(awk -F= '$1 == "INTERNAL_EDGE_RATE_LIMIT_TOKEN" { print substr($0, index($0, "=") + 1); exit }' "${SOURCE_ENV}")"
   explicit_back="$(awk -F= '$1 == "CUSTOM__SECURITY__API_RATE_LIMIT__INTERNAL_EDGE_TOKEN" { print substr($0, index($0, "=") + 1); exit }' "${SOURCE_ENV}")"
+  if [[ -n "${explicit_caddy}" && -n "${explicit_back}" && "${explicit_caddy}" != "${explicit_back}" ]]; then
+    echo "materialize_service_env: INTERNAL_EDGE_RATE_LIMIT_TOKEN and CUSTOM__SECURITY__API_RATE_LIMIT__INTERNAL_EDGE_TOKEN must match when both are set" >&2
+    exit 1
+  fi
   revalidate_token="$(awk -F= '$1 == "CUSTOM__REVALIDATE__TOKEN" { print substr($0, index($0, "=") + 1); exit }' "${SOURCE_ENV}")"
 
   effective_token="${explicit_caddy:-${explicit_back}}"

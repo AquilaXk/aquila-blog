@@ -5,6 +5,8 @@ import com.back.boundedContexts.post.dto.CursorFeedPageDto
 import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.PublicPostSeriesResBody
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesFacetCountDto
 import com.back.boundedContexts.post.dto.PublicSeriesPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
@@ -950,6 +952,80 @@ class PostPublicReadResponseFactoryTest {
         } finally {
             SecurityContextHolder.clearContext()
         }
+    }
+
+    @Test
+    @DisplayName("검색 시리즈·패싯 ETag 빌더와 Authorization/Set-Cookie 응답의 캐시 헤더 다운그레이드를 검증한다")
+    fun buildSearchPageAndFacetsWeakEtagsAndDowngradePrivateCacheHeaders() {
+        val highlightedPost =
+            feedPost(id = 3L, modifiedAt = Instant.parse("2026-01-03T00:00:00Z")).copy(
+                highlightSnippet = "<mark>Kotlin</mark>",
+            )
+        val defaultSearchPage = pageOf(highlightedPost)
+        val defaultSeriesEtag =
+            responseFactory.buildSearchPageWeakEtag(
+                source = "search",
+                page = 1,
+                pageSize = 10,
+                sort = PostSearchSortType1.CREATED_AT,
+                data = defaultSearchPage,
+            )
+        val seriesEtag =
+            responseFactory.buildSearchPageWeakEtag(
+                source = "search-series",
+                page = 1,
+                pageSize = 10,
+                sort = PostSearchSortType1.RELEVANCE,
+                kw = "kotlin",
+                tag = "backend",
+                series = "Compiler Deep Dive",
+                data = defaultSearchPage,
+            )
+        assertThat(seriesEtag).isNotEqualTo(defaultSeriesEtag)
+        val directSeedBuilderDefaultEtag =
+            PostPublicReadEtagSeedBuilder().buildSearchPageWeakEtag(
+                source = "search",
+                page = 1,
+                pageSize = 10,
+                sort = PostSearchSortType1.CREATED_AT,
+                data = defaultSearchPage,
+            )
+        assertThat(directSeedBuilderDefaultEtag).isEqualTo(defaultSeriesEtag)
+
+        val facetsBody =
+            PublicSearchFacetsResBody(
+                tags = listOf(TagCountDto(tag = "kotlin", count = 4)),
+                series = listOf(PublicSeriesFacetCountDto(seriesName = "Compiler Deep Dive", count = 2L)),
+                totalPosts = 4L,
+            )
+        val facetsEtag =
+            responseFactory.buildSearchFacetsWeakEtag(
+                kw = "kotlin",
+                tag = "",
+                series = "Compiler Deep Dive",
+                data = facetsBody,
+            )
+        val changedFacetsEtag =
+            responseFactory.buildSearchFacetsWeakEtag(
+                kw = "kotlin",
+                tag = "other",
+                series = "Compiler Deep Dive",
+                data = facetsBody.copy(totalPosts = 5L),
+            )
+        assertThat(facetsEtag).isNotEqualTo(changedFacetsEtag)
+
+        val headerWriter = PostPublicReadCacheHeaderWriter()
+        val cookieResponse =
+            MockHttpServletResponse().apply {
+                addHeader(HttpHeaders.SET_COOKIE, "accessToken=abc; Path=/; HttpOnly")
+            }
+        headerWriter.applyPublicReadCacheHeaders(
+            response = cookieResponse,
+            policy = PostPublicReadCachePolicies.FEED,
+            surrogateKeys = setOf("feed"),
+        )
+        assertThat(cookieResponse.getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("private, no-store, max-age=0")
+        assertThat(cookieResponse.getHeader(HttpHeaders.VARY)).contains("Authorization", "Cookie")
     }
 
     private fun feedPost(

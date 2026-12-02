@@ -2,9 +2,13 @@ package com.back.boundedContexts.post.application.service
 
 import com.back.boundedContexts.post.application.port.input.PostUseCase
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
 import com.back.boundedContexts.post.dto.PublicSeriesArchiveRowProjection
+import com.back.boundedContexts.post.dto.PublicSeriesFacetCountDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostItemDto
+import com.back.boundedContexts.post.dto.TagCountDto
 import com.back.global.exception.application.AppException
+import com.back.standard.dto.post.type1.PostSearchSortType1
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -201,6 +205,53 @@ class PostPublicReadTrackC2UnitTest {
         verify(postUseCase, times(1))
             .findPublicBacklinkCandidatesPage(targetId, "Target Post", null, null, 200, 1_048_576)
         assertThat(service).isNotNull
+    }
+
+    @Test
+    @DisplayName("getPublicSearchFacets는 빈 질의 기본 패싯도 SEARCH_FACETS 캐시에 적재하고 긴 질의만 우회한다")
+    fun cachesDefaultEmptySearchFacetsAndBypassesOversizedFilters() {
+        assertThat(PostPublicReadQueryService.shouldBypassSearchFacetsCache("", "", "")).isFalse()
+        assertThat(PostPublicReadQueryService.shouldBypassSearchFacetsCache("a".repeat(25), "", "")).isTrue()
+
+        val expected =
+            PublicSearchFacetsResBody(
+                tags = listOf(TagCountDto(tag = "kotlin", count = 3)),
+                series = listOf(PublicSeriesFacetCountDto(seriesName = "Compiler Deep Dive", count = 2L)),
+                totalPosts = 3L,
+            )
+        given(postUseCase.findPublicSearchFacets("", "", "")).willReturn(expected)
+
+        val cacheManager = ConcurrentMapCacheManager(PostQueryCacheNames.SEARCH_FACETS)
+        val service = createService(cacheManager)
+
+        val first = service.getPublicSearchFacets("", "", "")
+        val second = service.getPublicSearchFacets("", "", "")
+
+        assertThat(first).isEqualTo(expected)
+        assertThat(second).isEqualTo(expected)
+        verify(postUseCase, times(1)).findPublicSearchFacets("", "", "")
+
+        assertThat(PostPublicReadQueryService.shouldBypassSearchCache(1, "kw")).isFalse()
+        assertThat(PostPublicReadQueryService.shouldBypassSearchFacetsCache("kw")).isFalse()
+        assertThat(
+            PostPublicReadQueryService.buildSearchCacheKeyStatic(1, 10, PostSearchSortType1.CREATED_AT, "kw"),
+        ).isEqualTo("page=1:size=10:sort=CREATED_AT:kw=kw")
+
+        val codec =
+            PostPublicCursorCodec(
+                cursorSigningSecret = "test-cursor-signing-secret-abcdefghijklmnopqrstuvwxyz0123456789",
+                cursorSigningKeyVersion = "1",
+                cursorPreviousSigningSecret = "",
+                cursorPreviousSigningKeyVersion = "",
+                cursorPreviousExpiresAtEpochSeconds = "",
+                clock = clock,
+            )
+        assertThatThrownBy { codec.encodeSitemapCursor(0L) }
+            .isInstanceOf(AppException::class.java)
+        assertThatThrownBy { codec.parseSitemapCursor("sm:1:bad:10:sig") }
+            .isInstanceOf(AppException::class.java)
+        assertThatThrownBy { codec.parseSitemapCursor("sm:1:100:bad:sig") }
+            .isInstanceOf(AppException::class.java)
     }
 
     private fun createService(cacheManager: CacheManager) =

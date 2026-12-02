@@ -882,6 +882,47 @@ class UploadedFileRetentionServiceTest : BaseUploadedFileRetentionServiceIntegra
         assertThat(uploadedFileRepository.findByObjectKey("posts/2026/03/save-all-2.png")).isNotNull
     }
 
+    @Test
+    fun `restorePostAttachmentKeys skips DELETED files and attaches unowned temp file with ownerId`() {
+        val deletedKey = "posts/2026/03/already-deleted.png"
+        val ownerIdOnlyKey = "posts/2026/03/owner-id-no-type.png"
+        uploadedFileRepository.save(
+            UploadedFile(
+                objectKey = deletedKey,
+                bucket = TEST_BUCKET,
+                contentType = "image/png",
+                fileSize = 64L,
+                purpose = UploadedFilePurpose.POST_IMAGE,
+                status = UploadedFileStatus.DELETED,
+            ),
+        )
+        uploadedFileRepository.save(
+            UploadedFile(
+                objectKey = ownerIdOnlyKey,
+                bucket = TEST_BUCKET,
+                contentType = "image/png",
+                fileSize = 64L,
+                purpose = UploadedFilePurpose.POST_IMAGE,
+                ownerType = null,
+                ownerId = 55L,
+                status = UploadedFileStatus.TEMP,
+            ),
+        )
+
+        uploadedFileRetentionService.restoreDeletedPostAttachments(
+            postId = 44L,
+            content =
+                "![](${UploadedFileUrlCodec.buildImageUrl(deletedKey)})\n" +
+                    "![](${UploadedFileUrlCodec.buildImageUrl(ownerIdOnlyKey)})",
+        )
+
+        assertThat(uploadedFileRepository.findByObjectKey(deletedKey)!!.status).isEqualTo(UploadedFileStatus.DELETED)
+        val restored = uploadedFileRepository.findByObjectKey(ownerIdOnlyKey)!!
+        assertThat(restored.status).isEqualTo(UploadedFileStatus.ACTIVE)
+        assertThat(restored.ownerType).isEqualTo(UploadedFileOwnerType.POST)
+        assertThat(restored.ownerId).isEqualTo(44L)
+    }
+
     private fun expireUpload(objectKey: String) {
         val uploadedFile = uploadedFileRepository.findByObjectKey(objectKey)!!
         uploadedFile.purgeAfter = Instant.now(clock).minusSeconds(60)

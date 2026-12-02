@@ -15,7 +15,10 @@ import com.back.global.app.AppConfig
 import com.back.global.exception.application.AppException
 import com.back.global.storage.application.UploadedFileUrlCodec
 import com.back.global.storage.domain.UploadedFile
+import com.back.global.storage.domain.UploadedFileOwnerType
+import com.back.global.storage.domain.UploadedFilePurpose
 import com.back.global.storage.domain.UploadedFileRetentionReason
+import com.back.global.storage.domain.UploadedFileStatus
 import com.back.standard.util.Ut
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -81,6 +84,34 @@ class ProfileImageReadPolicyTest {
 
             val deleted = profileImage("profiles/7/deleted.png").apply { markDeleted() }
             assertThatThrownBy { policy.resolve("profiles/7/deleted.png", deleted, owner.id) }
+                .isInstanceOf(AppException::class.java)
+
+            val deletedWithStaleOwner =
+                UploadedFile(
+                    objectKey = "profiles/7/deleted-owner.png",
+                    bucket = "blog-images",
+                    contentType = "image/png",
+                    fileSize = 3,
+                    purpose = UploadedFilePurpose.PROFILE_IMAGE,
+                    ownerType = UploadedFileOwnerType.MEMBER_PROFILE,
+                    ownerId = owner.id,
+                    status = UploadedFileStatus.DELETED,
+                )
+            assertThatThrownBy { policy.resolve("profiles/7/deleted-owner.png", deletedWithStaleOwner, owner.id) }
+                .isInstanceOf(AppException::class.java)
+
+            val postPurposedFile =
+                UploadedFile(
+                    objectKey = "posts/7/not-profile.png",
+                    bucket = "blog-images",
+                    contentType = "image/png",
+                    fileSize = 3,
+                    purpose = UploadedFilePurpose.POST_IMAGE,
+                    ownerType = UploadedFileOwnerType.MEMBER_PROFILE,
+                    ownerId = owner.id,
+                    status = UploadedFileStatus.ACTIVE,
+                )
+            assertThatThrownBy { policy.resolve("posts/7/not-profile.png", postPurposedFile, owner.id) }
                 .isInstanceOf(AppException::class.java)
         }
     }

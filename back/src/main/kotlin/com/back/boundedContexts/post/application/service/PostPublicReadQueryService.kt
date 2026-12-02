@@ -289,7 +289,7 @@ class PostPublicReadQueryService(
             "kw=${kw.trim().take(40)} tag=${tag.trim().take(24)} series=${series.trim().take(24)}",
         ) {
             postReadBulkheadService.withSearchPermit {
-                val bypass = shouldBypassSearchCache(page = 1, kw = kw, tag = tag, series = series)
+                val bypass = shouldBypassSearchFacetsCache(kw = kw, tag = tag, series = series)
                 val cacheKey = if (!bypass) buildSearchFacetsCacheKey(kw, tag, series) else null
                 if (cacheKey != null) {
                     readCachedSearchFacets(cacheKey)?.let { cached ->
@@ -1686,6 +1686,22 @@ class PostPublicReadQueryService(
             if (normalizedKw.isBlank() && normalizedTag.isBlank() && normalizedSeries.isBlank()) return true
             return page > MAX_CACHEABLE_PAGE ||
                 normalizedKw.length > MAX_CACHEABLE_KW_LENGTH ||
+                normalizedTag.length > MAX_CACHEABLE_TAG_LENGTH ||
+                normalizedSeries.length > MAX_CACHEABLE_TAG_LENGTH ||
+                normalizedKw.length + normalizedTag.length + normalizedSeries.length > MAX_CACHEABLE_TOTAL_LENGTH
+        }
+
+        @JvmStatic
+        @JvmOverloads
+        fun shouldBypassSearchFacetsCache(
+            kw: String,
+            tag: String = "",
+            series: String = "",
+        ): Boolean {
+            val normalizedKw = normalizeCacheToken(kw)
+            val normalizedTag = normalizeCacheToken(tag)
+            val normalizedSeries = normalizeCacheToken(series)
+            return normalizedKw.length > MAX_CACHEABLE_KW_LENGTH ||
                 normalizedTag.length > MAX_CACHEABLE_TAG_LENGTH ||
                 normalizedSeries.length > MAX_CACHEABLE_TAG_LENGTH ||
                 normalizedKw.length + normalizedTag.length + normalizedSeries.length > MAX_CACHEABLE_TOTAL_LENGTH

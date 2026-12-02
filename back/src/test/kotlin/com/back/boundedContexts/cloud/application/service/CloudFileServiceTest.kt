@@ -25,6 +25,10 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.TransactionStatus
+import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.io.ByteArrayInputStream
@@ -1996,5 +2000,134 @@ class CloudFileServiceTest {
         } finally {
             TransactionSynchronizationManager.clearSynchronization()
         }
+    }
+
+    @Test
+    @DisplayName("트랜잭션 동기화가 없는 delete/bulkDelete에서 삭제 실패 시 재시도 큐 적재 및 큐 실패 방어를 수행한다")
+    fun `delete and bulkDelete without synchronization handle storage failures and retry enqueue`() {
+        val insertedTasks = mutableListOf<QueueTask>()
+        val defaultPort =
+            object : TaskQueueInsertPort {
+                override fun insertIfAbsent(task: QueueTask): TaskQueueInsertResult {
+                    insertedTasks.add(task)
+                    return TaskQueueInsertResult.INSERTED
+                }
+            }
+        val handler = CloudFileObjectDeleteTaskHandler(storage)
+        val registry =
+            TaskHandlerRegistry().apply {
+                val method = handler::class.java.getDeclaredMethod("handle", CloudFileObjectDeletePayload::class.java)
+                val annotation = CloudFileObjectDeletePayload::class.java.getAnnotation(TaskAnnotation::class.java)
+                register(
+                    annotation.type,
+                    TaskHandlerEntry.withCurrentDecoder(
+                        taskType = annotation.type,
+                        payloadClass = CloudFileObjectDeletePayload::class.java,
+                        handlerMethod = TaskHandlerMethod(handler, method),
+                        retryPolicy =
+                            TaskRetryPolicy(
+                                label = annotation.label,
+                                maxRetries = annotation.maxRetries,
+                                baseDelaySeconds = annotation.baseDelaySeconds,
+                                backoffMultiplier = annotation.backoffMultiplier,
+                                maxDelaySeconds = annotation.maxDelaySeconds,
+                            ),
+                        sensitivity = annotation.sensitivity,
+                        schemaVersion = annotation.schemaVersion,
+                    ),
+                )
+            }
+        val fixedClock = Clock.fixed(Instant.parse("2026-06-12T00:00:00Z"), ZoneOffset.UTC)
+        val workingFacade =
+            TaskFacade(
+                taskInsertPort = defaultPort,
+                taskHandlerRegistry = registry,
+                taskPayloadEnvelopeCodec = TaskPayloadEnvelopeCodec(jacksonObjectMapper(), fixedClock),
+            )
+        val noopTxManager =
+            object : PlatformTransactionManager {
+                override fun getTransaction(definition: TransactionDefinition?): TransactionStatus = SimpleTransactionStatus()
+
+                override fun commit(status: TransactionStatus) {}
+
+                override fun rollback(status: TransactionStatus) {}
+            }
+        val alwaysFailingStorage =
+            object : CloudStoragePort by storage {
+                override fun delete(objectKey: String): Unit = throw IllegalStateException("storage offline: $objectKey")
+            }
+
+        val serviceWithTxManager =
+            CloudFileService(
+                cloudFileRepository = repository,
+                cloudStoragePort = alwaysFailingStorage,
+                clock = fixedClock,
+                taskFacade = workingFacade,
+                transactionManager = noopTxManager,
+            )
+        val singleFile =
+            repository.save(
+                cloudFile(
+                    ownerMemberId = 7L,
+                    objectKey = "cloud/7/docs/nosync-single.pdf",
+                    originalFilename = "nosync-single.pdf",
+                    mediaKind = CloudFileMediaKind.DOCUMENT,
+                    folderPath = "docs",
+                ),
+            )
+        val bulkOne =
+            repository.save(
+                cloudFile(
+                    ownerMemberId = 7L,
+                    objectKey = "cloud/7/docs/nosync-bulk-1.pdf",
+                    originalFilename = "nosync-bulk-1.pdf",
+                    mediaKind = CloudFileMediaKind.DOCUMENT,
+                    folderPath = "docs",
+                ),
+            )
+        val bulkTwo =
+            repository.save(
+                cloudFile(
+                    ownerMemberId = 7L,
+                    objectKey = "cloud/7/docs/nosync-bulk-2.pdf",
+                    originalFilename = "nosync-bulk-2.pdf",
+                    mediaKind = CloudFileMediaKind.DOCUMENT,
+                    folderPath = "docs",
+                ),
+            )
+
+        assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse()
+        serviceWithTxManager.delete(ownerMemberId = 7L, fileId = singleFile.id)
+        serviceWithTxManager.bulkDelete(ownerMemberId = 7L, fileIds = listOf(bulkOne.id, bulkTwo.id))
+        assertThat(insertedTasks.map { it.aggregateId }).containsExactly(singleFile.id, bulkOne.id, bulkTwo.id)
+
+        val brokenInsertPort =
+            object : TaskQueueInsertPort {
+                override fun insertIfAbsent(task: QueueTask): TaskQueueInsertResult = throw IllegalStateException("db down")
+            }
+        val brokenFacade =
+            TaskFacade(
+                taskInsertPort = brokenInsertPort,
+                taskHandlerRegistry = registry,
+                taskPayloadEnvelopeCodec = TaskPayloadEnvelopeCodec(jacksonObjectMapper(), fixedClock),
+            )
+        val serviceWithBrokenQueue =
+            CloudFileService(
+                cloudFileRepository = repository,
+                cloudStoragePort = alwaysFailingStorage,
+                clock = fixedClock,
+                taskFacade = brokenFacade,
+            )
+        val enqueueFailFile =
+            repository.save(
+                cloudFile(
+                    ownerMemberId = 7L,
+                    objectKey = "cloud/7/docs/queue-down.pdf",
+                    originalFilename = "queue-down.pdf",
+                    mediaKind = CloudFileMediaKind.DOCUMENT,
+                    folderPath = "docs",
+                ),
+            )
+        serviceWithBrokenQueue.delete(ownerMemberId = 7L, fileId = enqueueFailFile.id)
     }
 }

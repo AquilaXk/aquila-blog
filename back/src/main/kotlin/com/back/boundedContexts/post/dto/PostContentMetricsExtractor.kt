@@ -68,7 +68,7 @@ object PostContentMetricsExtractor {
         val contentScanLen = minOf(content.length, MAX_SCAN_CHARS)
         val contentDigest = Utf8ChunkDigest.sha256Digest128Range(content, 0, contentScanLen)
         val html = contentHtml
-        if (html.isNullOrEmpty() || content.isNotBlank()) {
+        if (html.isNullOrBlank() || hasMarkdownBody(content, contentScanLen)) {
             val totalLength = content.length.toLong()
             return if (content.length <= MAX_SCAN_CHARS) {
                 contentDigest
@@ -85,6 +85,15 @@ object PostContentMetricsExtractor {
             contentDigest.highBits xor htmlDigest.highBits xor EMPTY_KEY,
             contentDigest.lowBits xor htmlDigest.lowBits xor html.length.toLong(),
         )
+    }
+
+    private fun hasMarkdownBody(
+        content: String,
+        limit: Int,
+    ): Boolean {
+        if (limit == 0) return false
+        val bodyStart = skipLeadingMetadata(content, limit)
+        return skipWhitespace(content, bodyStart, limit) < limit
     }
 
     private fun computeMetrics(

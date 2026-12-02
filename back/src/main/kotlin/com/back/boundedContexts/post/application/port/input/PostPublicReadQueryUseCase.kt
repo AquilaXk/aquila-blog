@@ -58,13 +58,13 @@ interface PostPublicReadQueryUseCase {
         tag: String,
         series: String,
         sort: PostSearchSortType1,
-    ): PageDto<FeedPostDto> = getPublicSearch(page, pageSize, kw, sort)
+    ): PageDto<FeedPostDto>
 
     fun getPublicSearchFacets(
         kw: String,
         tag: String,
         series: String,
-    ): PublicSearchFacetsResBody = PublicSearchFacetsResBody()
+    ): PublicSearchFacetsResBody
 
     fun getPublicItems(
         page: Int,
@@ -94,7 +94,7 @@ interface PostPublicReadQueryUseCase {
     fun getPublicSitemap(
         limit: Int,
         cursor: String?,
-    ): PublicSitemapPostsResBody = getPublicSitemap(limit)
+    ): PublicSitemapPostsResBody
 
     fun getAdjacentPosts(id: Long): AdjacentPostsDto
 
@@ -104,5 +104,5 @@ interface PostPublicReadQueryUseCase {
 
     fun getPostSeries(id: Long): PublicPostSeriesResBody
 
-    fun getPublicSeriesArchive(): PublicSeriesArchiveListResBody = PublicSeriesArchiveListResBody()
+    fun getPublicSeriesArchive(): PublicSeriesArchiveListResBody
 }

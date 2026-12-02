@@ -9,6 +9,8 @@ import tools.jackson.databind.ObjectMapper
 import java.net.InetSocketAddress
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class RevalidateServiceTest {
     private var server: HttpServer? = null
@@ -190,6 +192,40 @@ class RevalidateServiceTest {
                     ),
                 )
             }.isInstanceOf(IllegalStateException::class.java)
+    }
+
+    @Test
+    fun `CdnCachePurgeService coalesced purge batches pending tags and flushes asynchronously`() {
+        val latch = CountDownLatch(1)
+        val bodies = CopyOnWriteArrayList<String>()
+        server =
+            HttpServer.create(InetSocketAddress(0), 0).apply {
+                createContext("/api/purge") { exchange ->
+                    bodies += exchange.requestBody.bufferedReader().use { it.readText() }
+                    exchange.respond(200)
+                    latch.countDown()
+                }
+                start()
+            }
+
+        val baseUrl = "http://127.0.0.1:${server?.address?.port}"
+        val cdnService =
+            CdnCachePurgeService(
+                purgeEnabled = true,
+                purgeUrl = "$baseUrl/api/purge",
+                purgeToken = "secret-token",
+                connectTimeoutMs = 500,
+                requestTimeoutMs = 1_000,
+                coalesceWindowMs = 200,
+                coalesceMaxTags = 64,
+                objectMapper = ObjectMapper(),
+            )
+
+        cdnService.purgeByTags(listOf("feed", "search"), "first")
+        cdnService.purgeByTags(listOf("tag:kotlin"), "second")
+
+        assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue()
+        assertThat(bodies.single()).contains("feed", "search", "tag:kotlin")
     }
 
     private fun HttpExchange.respond(status: Int) {

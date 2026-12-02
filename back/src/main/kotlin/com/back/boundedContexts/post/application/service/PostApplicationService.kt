@@ -68,7 +68,6 @@ class PostApplicationService(
     private val secureTipPort: SecureTipPort,
     private val uploadedFileRetentionService: UploadedFileRetentionService,
     private val postRecommendRankingService: PostRecommendRankingService,
-    private val postKeywordSearchPipelineService: PostKeywordSearchPipelineService,
     private val taskFacade: TaskFacade,
     private val objectMapper: ObjectMapper,
     private val postHydrationService: PostHydrationService,

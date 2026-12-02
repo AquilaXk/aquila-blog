@@ -9,6 +9,8 @@ import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostSeriesResBody
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveListResBody
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogResBody
 import com.back.boundedContexts.post.dto.TagCountDto
@@ -113,6 +115,21 @@ class PostReadPrewarmServiceTest {
             sort: PostSearchSortType1,
         ): PageDto<FeedPostDto> = PageDto()
 
+        override fun getPublicSearch(
+            page: Int,
+            pageSize: Int,
+            kw: String,
+            tag: String,
+            series: String,
+            sort: PostSearchSortType1,
+        ): PageDto<FeedPostDto> = PageDto()
+
+        override fun getPublicSearchFacets(
+            kw: String,
+            tag: String,
+            series: String,
+        ): PublicSearchFacetsResBody = PublicSearchFacetsResBody()
+
         override fun getPublicPostDetail(id: Long): PostWithContentDto {
             if (failDetail) throw IllegalStateException("detail fail")
             return PostWithContentDto(
@@ -160,6 +177,11 @@ class PostReadPrewarmServiceTest {
 
         override fun getPublicSitemap(limit: Int): PublicSitemapPostsResBody = PublicSitemapPostsResBody(emptyList())
 
+        override fun getPublicSitemap(
+            limit: Int,
+            cursor: String?,
+        ): PublicSitemapPostsResBody = PublicSitemapPostsResBody(emptyList())
+
         override fun getAdjacentPosts(id: Long): AdjacentPostsDto = AdjacentPostsDto()
 
         override fun getPublicItems(
@@ -174,5 +196,7 @@ class PostReadPrewarmServiceTest {
         override fun getPublicBacklinks(id: Long): PublicPostBacklinksResBody = PublicPostBacklinksResBody()
 
         override fun getPostSeries(id: Long): PublicPostSeriesResBody = PublicPostSeriesResBody(null, emptyList())
+
+        override fun getPublicSeriesArchive(): PublicSeriesArchiveListResBody = PublicSeriesArchiveListResBody()
     }
 }

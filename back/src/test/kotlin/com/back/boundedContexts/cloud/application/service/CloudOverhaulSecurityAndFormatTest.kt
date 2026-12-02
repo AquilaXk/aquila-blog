@@ -604,6 +604,11 @@ class CloudOverhaulSecurityAndFormatTest {
         }
         assertThat(openCalls).isEqualTo(2)
 
+        val videoDto = tinyDto.copy(mediaKind = CloudFileMediaKind.VIDEO, contentType = "video/mp4", originalFilename = "clip.mp4")
+        val videoStream = CloudStoragePort.StoredObject(ByteArrayInputStream(byteArrayOf(7)), "video/mp4", 1L, "clip.mp4")
+        val returnedVideo = CloudThumbnailRenderer.openThumbnailOrFallback(videoDto) { CloudFileContent(videoDto, videoStream) }
+        assertThat(returnedVideo.storedObject).isSameAs(videoStream)
+
         // Chunk-split UTF-8 (8,191 ASCII bytes + 3-byte Hangul spanning 8192 boundary) & SVG out-of-range entity
         val boundaryUtf8 = ByteArray(8191) { 'a'.code.toByte() } + "가".toByteArray(StandardCharsets.UTF_8)
         assertThat(

@@ -8,6 +8,7 @@ import com.back.boundedContexts.cloud.model.CloudFileMediaKind
 import com.back.boundedContexts.cloud.model.CloudVideoUploadPart
 import com.back.boundedContexts.cloud.model.CloudVideoUploadSession
 import com.back.boundedContexts.cloud.model.CloudVideoUploadSessionStatus
+import com.back.boundedContexts.cloud.model.isTerminal
 import com.back.global.exception.application.AppException
 import com.back.global.storage.application.port.output.CloudStoragePort
 import com.back.global.storage.config.CloudStorageProperties
@@ -1976,6 +1977,61 @@ class CloudVideoUploadSessionServiceTest {
         assertThat(first).isEqualTo(second)
         assertThat(first.hashCode()).isEqualTo(second.hashCode())
         assertThat(first).isNotEqualTo(different)
+    }
+
+    @Test
+    @DisplayName("isTerminal 전 상태 분기와 비활성 상태 만료/완료 복구 단락을 검증한다")
+    fun `isTerminal covers every status and expire or complete guards short circuit non-eligible states`() {
+        val terminalStatuses =
+            setOf(
+                CloudVideoUploadSessionStatus.COMPLETED,
+                CloudVideoUploadSessionStatus.CANCELLED,
+                CloudVideoUploadSessionStatus.EXPIRED,
+                CloudVideoUploadSessionStatus.FAILED,
+            )
+        CloudVideoUploadSessionStatus.entries.forEach { status ->
+            assertThat(status.isTerminal).isEqualTo(status in terminalStatuses)
+        }
+
+        val session =
+            sessionRepository.save(
+                CloudVideoUploadSession(
+                    ownerMemberId = 7L,
+                    objectKey = "cloud/7/2026/06/17/expired-guard.mp4",
+                    uploadId = "upload-guard",
+                    originalFilename = "guard.mp4",
+                    contentType = "video/mp4",
+                    byteSize = TEST_PART_SIZE_BYTES,
+                    folderPath = "",
+                    partSizeBytes = TEST_PART_SIZE_BYTES,
+                    totalParts = 1,
+                    expiresAt = Instant.parse("2026-06-16T00:00:00Z"),
+                    status = CloudVideoUploadSessionStatus.EXPIRED,
+                ),
+            )
+        storage.objectHeads[session.objectKey] =
+            CloudStoragePort.ObjectHead(
+                objectKey = session.objectKey,
+                contentLength = TEST_PART_SIZE_BYTES,
+                contentType = "video/mp4",
+                eTag = "etag-guard",
+            )
+
+        val expireMethod =
+            CloudVideoUploadSessionService::class.java.getDeclaredMethod(
+                "expireSessionIfNeeded",
+                CloudVideoUploadSession::class.java,
+            )
+        expireMethod.isAccessible = true
+        assertThat(expireMethod.invoke(service, session) as Boolean).isFalse()
+
+        val recoverCompletingMethod =
+            CloudVideoUploadSessionService::class.java.getDeclaredMethod(
+                "recoverStaleCompletingSession",
+                CloudVideoUploadSession::class.java,
+            )
+        recoverCompletingMethod.isAccessible = true
+        assertThat(recoverCompletingMethod.invoke(service, session) as Boolean).isFalse()
     }
 
     private class FakeVideoUploadSessionRepository : CloudVideoUploadSessionRepositoryPort {

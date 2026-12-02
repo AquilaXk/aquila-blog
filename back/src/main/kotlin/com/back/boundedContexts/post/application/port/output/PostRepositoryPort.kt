@@ -114,7 +114,7 @@ interface PostRepositoryPort {
 
     fun findDeletedSnapshotById(id: Long): AdmDeletedPostSnapshotDto?
 
-    fun findDeletedSnapshotsByIds(ids: Collection<Long>): Map<Long, AdmDeletedPostSnapshotDto> = emptyMap()
+    fun findDeletedSnapshotsByIds(ids: Collection<Long>): Map<Long, AdmDeletedPostSnapshotDto>
 
     fun softDeleteById(id: Long): Boolean
 
@@ -129,40 +129,18 @@ interface PostRepositoryPort {
 
     fun findQPagedByKwAndTag(query: TaggedPagedQuery): PagedResult<Post>
 
-    fun findQPagedByKwAndFacets(query: FacetedPagedQuery): PagedResult<Post> =
-        if (query.tag.isNotBlank()) {
-            findQPagedByKwAndTag(
-                TaggedPagedQuery(
-                    kw = query.kw,
-                    tag = query.tag,
-                    zeroBasedPage = query.zeroBasedPage,
-                    pageSize = query.pageSize,
-                    sortProperty = query.sortProperty,
-                    sortAscending = query.sortAscending,
-                ),
-            )
-        } else {
-            findQPagedByKw(
-                PagedQuery(
-                    kw = query.kw,
-                    zeroBasedPage = query.zeroBasedPage,
-                    pageSize = query.pageSize,
-                    sortProperty = query.sortProperty,
-                    sortAscending = query.sortAscending,
-                ),
-            )
-        }
+    fun findQPagedByKwAndFacets(query: FacetedPagedQuery): PagedResult<Post>
 
     fun findSearchHighlightSnippets(
         kw: String,
         postIds: List<Long>,
-    ): Map<Long, String> = emptyMap()
+    ): Map<Long, String>
 
     fun findPublicSearchFacets(
         kw: String,
         tag: String,
         series: String,
-    ): PublicSearchFacetsResBody = PublicSearchFacetsResBody()
+    ): PublicSearchFacetsResBody
 
     fun findPublicByCursor(query: CursorQuery): List<Post>
 
@@ -193,7 +171,7 @@ interface PostRepositoryPort {
     fun findPublicSitemapItemsAfter(
         limit: Int,
         cursorAfterId: Long?,
-    ): List<PublicSitemapPostItemDto> = findPublicSitemapItems(limit)
+    ): List<PublicSitemapPostItemDto>
 
     fun findPublicWikilinkCatalogItems(limit: Int): List<PublicWikilinkCatalogItemDto>
 
@@ -209,7 +187,7 @@ interface PostRepositoryPort {
         cursorId: Long?,
         limit: Int,
         maxScanChars: Int,
-    ): List<PublicBacklinkCandidateProjection> = emptyList()
+    ): List<PublicBacklinkCandidateProjection>
 
     fun findInteractionReadStateById(id: Long): PostInteractionReadStateDto?
 
@@ -270,9 +248,9 @@ interface PostRepositoryPort {
         limit: Int,
     ): List<PublicSeriesPostItemDto>
 
-    fun findPublicSeriesArchiveRows(): List<PublicSeriesArchiveRowProjection> = emptyList()
+    fun findPublicSeriesArchiveRows(): List<PublicSeriesArchiveRowProjection>
 
-    fun findPublicSeriesPostTags(): Map<Long, List<String>> = emptyMap()
+    fun findPublicSeriesPostTags(): Map<Long, List<String>>
 
     fun findDistinctSeriesNamesByAuthor(
         authorId: Long,

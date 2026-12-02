@@ -1,6 +1,7 @@
 package com.back.boundedContexts.post.adapter.web
 
 import com.back.boundedContexts.member.application.service.ActorApplicationService
+import com.back.boundedContexts.post.adapter.persistence.PostDeletedQueryRepository
 import com.back.boundedContexts.post.adapter.persistence.PostRepository
 import com.back.boundedContexts.post.application.service.PostApplicationService
 import com.back.boundedContexts.post.application.service.PostQueryCacheNames
@@ -31,6 +32,9 @@ class TrackC2SearchSeriesSitemapBacklinkIntegrationTest : BaseControllerIntegrat
 
     @Autowired
     private lateinit var postRepository: PostRepository
+
+    @Autowired
+    private lateinit var postDeletedQueryRepository: PostDeletedQueryRepository
 
     @Autowired
     private lateinit var entityManager: EntityManager
@@ -469,5 +473,70 @@ class TrackC2SearchSeriesSitemapBacklinkIntegrationTest : BaseControllerIntegrat
                     jsonPath("$.content.length()") { value(0) }
                 }
         }
+
+        // 5) 빈 kw 시리즈 검색·기본/필터/0건 패싯 ETag 및 304 조건부 요청·LIKES_COUNT 정렬·빈 삭제 스냅샷 조회 검증
+        val seriesOnlyRes =
+            mvc
+                .get("/post/api/v1/posts/search") {
+                    param("series", seriesKey)
+                }.andExpect {
+                    status { isOk() }
+                    jsonPath("$.content.length()") { value(1) }
+                    jsonPath("$.content[0].id") { value(bothAndDense.id) }
+                }.andReturn()
+        val seriesEtag = seriesOnlyRes.response.getHeader(HttpHeaders.ETAG)!!
+        assertThat(seriesEtag).isNotBlank()
+        mvc
+            .get("/post/api/v1/posts/search") {
+                param("series", seriesKey)
+                header(HttpHeaders.IF_NONE_MATCH, seriesEtag)
+            }.andExpect {
+                status { isNotModified() }
+            }
+
+        val defaultFacetsRes =
+            mvc
+                .get("/post/api/v1/posts/search/facets")
+                .andExpect {
+                    status { isOk() }
+                }.andReturn()
+        val facetsEtag = defaultFacetsRes.response.getHeader(HttpHeaders.ETAG)!!
+        assertThat(facetsEtag).isNotBlank()
+        mvc
+            .get("/post/api/v1/posts/search/facets") {
+                header(HttpHeaders.IF_NONE_MATCH, facetsEtag)
+            }.andExpect {
+                status { isNotModified() }
+            }
+
+        mvc
+            .get("/post/api/v1/posts/search/facets") {
+                param("tag", tagKey)
+                param("series", seriesKey)
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.totalPosts") { value(1) }
+            }
+
+        mvc
+            .get("/post/api/v1/posts/search/facets") {
+                param("tag", "nonexistent_tag_xyz_$suffix")
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.totalPosts") { value(0) }
+                jsonPath("$.tags.length()") { value(0) }
+                jsonPath("$.series.length()") { value(0) }
+            }
+
+        mvc
+            .get("/post/api/v1/posts/search") {
+                param("kw", tokA)
+                param("sort", "LIKES_COUNT")
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.content.length()") { value(3) }
+            }
+
+        assertThat(postDeletedQueryRepository.findDeletedSnapshotsByIds(emptyList())).isEmpty()
     }
 }

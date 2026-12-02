@@ -26,6 +26,7 @@ data class FeedPostDto(
     val listed: Boolean,
     val likesCount: Int,
     val hitCount: Int,
+    val highlightSnippet: String? = null,
 ) {
     companion object {
         fun from(

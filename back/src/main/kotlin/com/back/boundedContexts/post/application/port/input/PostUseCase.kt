@@ -9,6 +9,8 @@ import com.back.boundedContexts.post.dto.PostRevisionSnapshotDto
 import com.back.boundedContexts.post.dto.PostRevisionSummaryDto
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveRowProjection
 import com.back.boundedContexts.post.dto.PublicSeriesPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostItemDto
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogItemDto
@@ -132,6 +134,26 @@ interface PostUseCase {
         pageSize: Int,
     ): PagedResult<Post>
 
+    fun findPagedByKw(
+        kw: String,
+        tag: String,
+        series: String,
+        sort: PostSearchSortType1,
+        page: Int,
+        pageSize: Int,
+    ): PagedResult<Post> = findPagedByKw(kw, sort, page, pageSize)
+
+    fun findSearchHighlightSnippets(
+        kw: String,
+        postIds: List<Long>,
+    ): Map<Long, String> = emptyMap()
+
+    fun findPublicSearchFacets(
+        kw: String,
+        tag: String,
+        series: String,
+    ): PublicSearchFacetsResBody = PublicSearchFacetsResBody()
+
     fun findRecommendedExplorePage(
         page: Int,
         pageSize: Int,
@@ -227,11 +249,25 @@ interface PostUseCase {
 
     fun getPublicSitemapItems(limit: Int): List<PublicSitemapPostItemDto>
 
+    fun getPublicSitemapItemsAfter(
+        limit: Int,
+        cursorAfterId: Long?,
+    ): List<PublicSitemapPostItemDto> = getPublicSitemapItems(limit)
+
     fun getPublicWikilinkCatalogItems(limit: Int): List<PublicWikilinkCatalogItemDto> = emptyList()
 
     fun findPublicBacklinkCandidates(
         targetPostId: Long,
         limit: Int,
+    ): List<PublicBacklinkCandidateProjection> = emptyList()
+
+    fun findPublicBacklinkCandidatesPage(
+        targetPostId: Long,
+        targetTitle: String,
+        cursorCreatedAt: Instant?,
+        cursorId: Long?,
+        limit: Int,
+        maxScanChars: Int,
     ): List<PublicBacklinkCandidateProjection> = emptyList()
 
     fun getPostRevisionsForAdmin(postId: Long): List<PostRevisionSummaryDto>
@@ -266,4 +302,8 @@ interface PostUseCase {
     fun listSeriesNames(author: Member): List<String> = emptyList()
 
     fun findPublishedSeriesPosts(seriesName: String): List<PublicSeriesPostItemDto> = emptyList()
+
+    fun findPublicSeriesArchiveRows(): List<PublicSeriesArchiveRowProjection> = emptyList()
+
+    fun findPublicSeriesPostTags(): Map<Long, List<String>> = emptyMap()
 }

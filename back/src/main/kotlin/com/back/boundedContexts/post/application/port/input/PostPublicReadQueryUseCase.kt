@@ -8,6 +8,8 @@ import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostSeriesResBody
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveListResBody
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogResBody
 import com.back.boundedContexts.post.dto.TagCountDto
@@ -49,6 +51,21 @@ interface PostPublicReadQueryUseCase {
         sort: PostSearchSortType1,
     ): PageDto<FeedPostDto>
 
+    fun getPublicSearch(
+        page: Int,
+        pageSize: Int,
+        kw: String,
+        tag: String,
+        series: String,
+        sort: PostSearchSortType1,
+    ): PageDto<FeedPostDto> = getPublicSearch(page, pageSize, kw, sort)
+
+    fun getPublicSearchFacets(
+        kw: String,
+        tag: String,
+        series: String,
+    ): PublicSearchFacetsResBody = PublicSearchFacetsResBody()
+
     fun getPublicItems(
         page: Int,
         pageSize: Int,
@@ -74,6 +91,11 @@ interface PostPublicReadQueryUseCase {
 
     fun getPublicSitemap(limit: Int): PublicSitemapPostsResBody
 
+    fun getPublicSitemap(
+        limit: Int,
+        cursor: String?,
+    ): PublicSitemapPostsResBody = getPublicSitemap(limit)
+
     fun getAdjacentPosts(id: Long): AdjacentPostsDto
 
     fun getPublicWikilinkCatalog(): PublicWikilinkCatalogResBody
@@ -81,4 +103,6 @@ interface PostPublicReadQueryUseCase {
     fun getPublicBacklinks(id: Long): PublicPostBacklinksResBody
 
     fun getPostSeries(id: Long): PublicPostSeriesResBody
+
+    fun getPublicSeriesArchive(): PublicSeriesArchiveListResBody = PublicSeriesArchiveListResBody()
 }

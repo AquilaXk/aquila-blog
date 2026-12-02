@@ -3,8 +3,11 @@ package com.back.boundedContexts.post.application.service
 import java.util.Locale
 
 internal object PostWikilinkScanner {
-    // 임의·조정 가능 값: 백링크 추출 시 본문 스캔과 위키링크 본체 탐색 예산으로 실측 근거 없이 지연 방지용으로 정했다.
-    private const val MAX_SCAN_CHARS = 128 * 1024
+    // 임의·조정 가능 값: 3-인자 기본 백링크 스캔 창(기존 계약 테스트 호환)
+    internal const val MAX_SCAN_CHARS = 128 * 1024
+
+    // 근거·제약 고정 값: 장문 게시글 백링크 탐색 시 허용되는 절대 상한(1 Mi chars, OOM·ReDoS 방지 Fail-Closed)
+    internal const val HARD_MAX_SCAN_CHARS = 1_048_576
     private const val MAX_WIKILINK_BODY_CHARS = 256
     private const val MAX_HOST_LOOKBACK_CHARS = 260
 
@@ -37,9 +40,17 @@ internal object PostWikilinkScanner {
         markdown: String,
         targetPostId: Long,
         normalizedTargetTitle: String,
+    ): Boolean = referencesTargetPost(markdown, targetPostId, normalizedTargetTitle, MAX_SCAN_CHARS)
+
+    fun referencesTargetPost(
+        markdown: String,
+        targetPostId: Long,
+        normalizedTargetTitle: String,
+        maxScanChars: Int,
     ): Boolean {
-        if (markdown.isEmpty() || targetPostId <= 0L) return false
-        val limit = minOf(markdown.length, MAX_SCAN_CHARS)
+        if (markdown.isEmpty() || targetPostId <= 0L || maxScanChars <= 0) return false
+        val effectiveMaxScan = minOf(maxScanChars, HARD_MAX_SCAN_CHARS)
+        val limit = minOf(markdown.length, effectiveMaxScan)
         val targetIdText = targetPostId.toString()
         val hasTitle = normalizedTargetTitle.isNotEmpty()
 

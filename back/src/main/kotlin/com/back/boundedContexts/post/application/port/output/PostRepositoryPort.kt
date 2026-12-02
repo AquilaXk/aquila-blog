@@ -9,6 +9,8 @@ import com.back.boundedContexts.post.dto.AdmPostFacetCounts
 import com.back.boundedContexts.post.dto.PostInteractionReadStateDto
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveRowProjection
 import com.back.boundedContexts.post.dto.PublicSeriesPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostItemDto
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogItemDto
@@ -29,6 +31,16 @@ interface PostRepositoryPort {
     data class TaggedPagedQuery(
         val kw: String,
         val tag: String,
+        val zeroBasedPage: Int,
+        val pageSize: Int,
+        val sortProperty: String,
+        val sortAscending: Boolean,
+    )
+
+    data class FacetedPagedQuery(
+        val kw: String,
+        val tag: String,
+        val series: String,
         val zeroBasedPage: Int,
         val pageSize: Int,
         val sortProperty: String,
@@ -117,6 +129,41 @@ interface PostRepositoryPort {
 
     fun findQPagedByKwAndTag(query: TaggedPagedQuery): PagedResult<Post>
 
+    fun findQPagedByKwAndFacets(query: FacetedPagedQuery): PagedResult<Post> =
+        if (query.tag.isNotBlank()) {
+            findQPagedByKwAndTag(
+                TaggedPagedQuery(
+                    kw = query.kw,
+                    tag = query.tag,
+                    zeroBasedPage = query.zeroBasedPage,
+                    pageSize = query.pageSize,
+                    sortProperty = query.sortProperty,
+                    sortAscending = query.sortAscending,
+                ),
+            )
+        } else {
+            findQPagedByKw(
+                PagedQuery(
+                    kw = query.kw,
+                    zeroBasedPage = query.zeroBasedPage,
+                    pageSize = query.pageSize,
+                    sortProperty = query.sortProperty,
+                    sortAscending = query.sortAscending,
+                ),
+            )
+        }
+
+    fun findSearchHighlightSnippets(
+        kw: String,
+        postIds: List<Long>,
+    ): Map<Long, String> = emptyMap()
+
+    fun findPublicSearchFacets(
+        kw: String,
+        tag: String,
+        series: String,
+    ): PublicSearchFacetsResBody = PublicSearchFacetsResBody()
+
     fun findPublicByCursor(query: CursorQuery): List<Post>
 
     fun findPublicByTagCursor(query: TaggedCursorQuery): List<Post>
@@ -143,12 +190,26 @@ interface PostRepositoryPort {
 
     fun findPublicSitemapItems(limit: Int): List<PublicSitemapPostItemDto>
 
+    fun findPublicSitemapItemsAfter(
+        limit: Int,
+        cursorAfterId: Long?,
+    ): List<PublicSitemapPostItemDto> = findPublicSitemapItems(limit)
+
     fun findPublicWikilinkCatalogItems(limit: Int): List<PublicWikilinkCatalogItemDto>
 
     fun findPublicBacklinkCandidates(
         targetPostId: Long,
         limit: Int,
     ): List<PublicBacklinkCandidateProjection>
+
+    fun findPublicBacklinkCandidatesPage(
+        targetPostId: Long,
+        targetTitle: String,
+        cursorCreatedAt: Instant?,
+        cursorId: Long?,
+        limit: Int,
+        maxScanChars: Int,
+    ): List<PublicBacklinkCandidateProjection> = emptyList()
 
     fun findInteractionReadStateById(id: Long): PostInteractionReadStateDto?
 
@@ -208,6 +269,10 @@ interface PostRepositoryPort {
         seriesName: String,
         limit: Int,
     ): List<PublicSeriesPostItemDto>
+
+    fun findPublicSeriesArchiveRows(): List<PublicSeriesArchiveRowProjection> = emptyList()
+
+    fun findPublicSeriesPostTags(): Map<Long, List<String>> = emptyMap()
 
     fun findDistinctSeriesNamesByAuthor(
         authorId: Long,

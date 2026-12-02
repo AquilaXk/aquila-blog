@@ -10,6 +10,8 @@ import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostSeriesResBody
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveListResBody
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogResBody
 import com.back.boundedContexts.post.dto.TagCountDto
@@ -195,25 +197,36 @@ class ApiV1PostPublicReadController(
         @RequestParam(defaultValue = "1") page: Int,
         @RequestParam(defaultValue = "30") pageSize: Int,
         @RequestParam(defaultValue = "") kw: String,
+        @RequestParam(defaultValue = "") tag: String,
+        @RequestParam(defaultValue = "") series: String,
         @RequestParam(defaultValue = "CREATED_AT") sort: PostSearchSortType1,
     ): ResponseEntity<PageDto<FeedPostDto>> {
         val startedAtNanos = System.nanoTime()
         val validPage = normalizePublicPage(page)
         val validPageSize = pageSize.coerceIn(1, 30)
-        val searchIntent = postSearchIntentResolver.resolve(kw, "")
+        val searchIntent = postSearchIntentResolver.resolve(kw, tag)
         val normalizedKw = searchIntent.keyword
         val normalizedTag = searchIntent.tag
+        val normalizedSeries = series.trim()
         val data =
-            if (normalizedTag.isBlank()) {
+            if (normalizedTag.isBlank() && normalizedSeries.isBlank()) {
                 postPublicReadQueryUseCase.getPublicSearch(validPage, validPageSize, normalizedKw, sort)
             } else {
-                postPublicReadQueryUseCase.getPublicExplore(validPage, validPageSize, normalizedKw, normalizedTag, sort)
+                postPublicReadQueryUseCase.getPublicSearch(
+                    validPage,
+                    validPageSize,
+                    normalizedKw,
+                    normalizedTag,
+                    normalizedSeries,
+                    sort,
+                )
             }
         val searchPolicy = postPublicReadResponseFactory.resolveSearchReadCachePolicy(normalizedKw)
         val surrogateKeys =
             buildSet {
                 add(PostCacheTags.SEARCH)
                 if (normalizedTag.isNotBlank()) add(PostCacheTags.byTag(normalizedTag))
+                if (normalizedSeries.isNotBlank()) add(PostCacheTags.SERIES)
             }
         if (searchPolicy.noStore) {
             return postPublicReadResponseFactory.respondNoStore(
@@ -225,21 +238,110 @@ class ApiV1PostPublicReadController(
                 body = data,
             )
         }
+        val sourceLabel =
+            when {
+                normalizedTag.isNotBlank() && normalizedSeries.isNotBlank() -> "search-faceted"
+                normalizedTag.isNotBlank() -> "search-tag-intent"
+                normalizedSeries.isNotBlank() -> "search-series"
+                else -> "search"
+            }
         val weakEtag =
-            postPublicReadResponseFactory.buildFeedPageWeakEtag(
-                if (normalizedTag.isBlank()) "search" else "search-tag-intent",
-                validPage,
-                validPageSize,
-                sort,
-                normalizedKw,
-                normalizedTag,
-                data,
+            if (normalizedSeries.isBlank()) {
+                postPublicReadResponseFactory.buildFeedPageWeakEtag(
+                    sourceLabel,
+                    validPage,
+                    validPageSize,
+                    sort,
+                    normalizedKw,
+                    normalizedTag,
+                    data,
+                )
+            } else {
+                postPublicReadResponseFactory.buildSearchPageWeakEtag(
+                    sourceLabel,
+                    validPage,
+                    validPageSize,
+                    sort,
+                    normalizedKw,
+                    normalizedTag,
+                    normalizedSeries,
+                    data,
+                )
+            }
+        return postPublicReadResponseFactory.respondWithWeakEtag(
+            request = request,
+            response = response,
+            cachePolicy = searchPolicy,
+            surrogateKeys = surrogateKeys,
+            weakEtag = weakEtag,
+            startedAtNanos = startedAtNanos,
+            body = data,
+        )
+    }
+
+    @GetMapping("/search/facets")
+    fun searchFacets(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        @RequestParam(defaultValue = "") kw: String,
+        @RequestParam(defaultValue = "") tag: String,
+        @RequestParam(defaultValue = "") series: String,
+    ): ResponseEntity<PublicSearchFacetsResBody> {
+        val startedAtNanos = System.nanoTime()
+        val searchIntent = postSearchIntentResolver.resolve(kw, tag)
+        val normalizedKw = searchIntent.keyword
+        val normalizedTag = searchIntent.tag
+        val normalizedSeries = series.trim()
+        val data = postPublicReadQueryUseCase.getPublicSearchFacets(normalizedKw, normalizedTag, normalizedSeries)
+        val searchPolicy = postPublicReadResponseFactory.resolveSearchReadCachePolicy(normalizedKw)
+        val surrogateKeys =
+            buildSet {
+                add(PostCacheTags.SEARCH)
+                add(PostCacheTags.TAGS)
+                if (normalizedTag.isNotBlank()) add(PostCacheTags.byTag(normalizedTag))
+                if (normalizedSeries.isNotBlank()) add(PostCacheTags.SERIES)
+            }
+        if (searchPolicy.noStore) {
+            return postPublicReadResponseFactory.respondNoStore(
+                response = response,
+                cachePolicy = searchPolicy,
+                surrogateKeys = surrogateKeys,
+                startedAtNanos = startedAtNanos,
+                originDescription = "search-facets-no-store",
+                body = data,
+            )
+        }
+        val weakEtag =
+            postPublicReadResponseFactory.buildSearchFacetsWeakEtag(
+                kw = normalizedKw,
+                tag = normalizedTag,
+                series = normalizedSeries,
+                data = data,
             )
         return postPublicReadResponseFactory.respondWithWeakEtag(
             request = request,
             response = response,
             cachePolicy = searchPolicy,
             surrogateKeys = surrogateKeys,
+            weakEtag = weakEtag,
+            startedAtNanos = startedAtNanos,
+            body = data,
+        )
+    }
+
+    @GetMapping("/series")
+    fun getSeriesArchive(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+    ): ResponseEntity<PublicSeriesArchiveListResBody> {
+        val startedAtNanos = System.nanoTime()
+        val data = postPublicReadQueryUseCase.getPublicSeriesArchive()
+        val weakEtag = postPublicReadResponseFactory.buildSeriesArchiveWeakEtag(data)
+        return postPublicReadResponseFactory.respondWithWeakEtag(
+            request = request,
+            response = response,
+            cachePolicy = PostPublicReadCachePolicies.SERIES,
+            surrogateKeys = setOf(PostCacheTags.LIST, PostCacheTags.SERIES),
             weakEtag = weakEtag,
             startedAtNanos = startedAtNanos,
             body = data,
@@ -273,11 +375,22 @@ class ApiV1PostPublicReadController(
         request: HttpServletRequest,
         response: HttpServletResponse,
         @RequestParam(defaultValue = "$MAX_SITEMAP_LIMIT") limit: Int,
+        @RequestParam(required = false) cursor: String? = null,
     ): ResponseEntity<PublicSitemapPostsResBody> {
         val startedAtNanos = System.nanoTime()
         val validLimit = limit.coerceIn(1, MAX_SITEMAP_LIMIT)
-        val data = postPublicReadQueryUseCase.getPublicSitemap(validLimit)
-        val weakEtag = postPublicReadResponseFactory.buildSitemapWeakEtag(validLimit, data)
+        val data =
+            if (cursor.isNullOrBlank()) {
+                postPublicReadQueryUseCase.getPublicSitemap(validLimit)
+            } else {
+                postPublicReadQueryUseCase.getPublicSitemap(validLimit, cursor)
+            }
+        val weakEtag =
+            if (cursor.isNullOrBlank()) {
+                postPublicReadResponseFactory.buildSitemapWeakEtag(validLimit, data)
+            } else {
+                postPublicReadResponseFactory.buildSitemapWeakEtag(validLimit, cursor, data)
+            }
         return postPublicReadResponseFactory.respondWithWeakEtag(
             request = request,
             response = response,

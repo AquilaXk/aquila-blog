@@ -11,6 +11,8 @@ import com.back.boundedContexts.post.dto.AdmPostFacetCounts
 import com.back.boundedContexts.post.dto.PostInteractionReadStateDto
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveRowProjection
 import com.back.boundedContexts.post.dto.PublicSeriesPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostItemDto
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogItemDto
@@ -18,6 +20,7 @@ import org.hibernate.Hibernate
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.util.Optional
 
@@ -66,6 +69,7 @@ class PostRepositoryAdapter(
         title: String,
     ): Boolean = postRepository.existsByAuthorAndTitle(author, title)
 
+    @Transactional(readOnly = true)
     override fun findQPagedByKw(query: PostRepositoryPort.PagedQuery): PostRepositoryPort.PagedResult<Post> {
         val pageable = query.toPageRequest()
         val page = postRepository.findQPagedByKw(query.kw, pageable)
@@ -104,11 +108,32 @@ class PostRepositoryAdapter(
         return PostRepositoryPort.PagedResult(content = page.content, totalElements = page.totalElements)
     }
 
+    @Transactional(readOnly = true)
     override fun findQPagedByKwAndTag(query: PostRepositoryPort.TaggedPagedQuery): PostRepositoryPort.PagedResult<Post> {
         val pageable = query.toPageRequest()
         val page = postRepository.findQPagedByKwAndTag(query.kw, query.tag, pageable)
         return PostRepositoryPort.PagedResult(content = page.content, totalElements = page.totalElements)
     }
+
+    @Transactional(readOnly = true)
+    override fun findQPagedByKwAndFacets(query: PostRepositoryPort.FacetedPagedQuery): PostRepositoryPort.PagedResult<Post> {
+        val pageable = query.toPageRequest()
+        val page = postRepository.findQPagedByKw(query.kw, query.tag, query.series, pageable)
+        return PostRepositoryPort.PagedResult(content = page.content, totalElements = page.totalElements)
+    }
+
+    @Transactional(readOnly = true)
+    override fun findSearchHighlightSnippets(
+        kw: String,
+        postIds: List<Long>,
+    ): Map<Long, String> = postRepository.findSearchHighlightSnippets(kw, postIds)
+
+    @Transactional(readOnly = true)
+    override fun findPublicSearchFacets(
+        kw: String,
+        tag: String,
+        series: String,
+    ): PublicSearchFacetsResBody = postRepository.findPublicSearchFacets(kw, tag, series)
 
     override fun findPublicByCursor(query: PostRepositoryPort.CursorQuery): List<Post> =
         postRepository.findPublicByCursor(
@@ -154,6 +179,11 @@ class PostRepositoryAdapter(
 
     override fun findPublicSitemapItems(limit: Int): List<PublicSitemapPostItemDto> = postRepository.findPublicSitemapItems(limit)
 
+    override fun findPublicSitemapItemsAfter(
+        limit: Int,
+        cursorAfterId: Long?,
+    ): List<PublicSitemapPostItemDto> = postRepository.findPublicSitemapItemsAfter(limit, cursorAfterId)
+
     override fun findPublicWikilinkCatalogItems(limit: Int): List<PublicWikilinkCatalogItemDto> =
         postRepository.findPublicWikilinkCatalogItems(limit)
 
@@ -161,6 +191,23 @@ class PostRepositoryAdapter(
         targetPostId: Long,
         limit: Int,
     ): List<PublicBacklinkCandidateProjection> = postRepository.findPublicBacklinkCandidates(targetPostId, limit)
+
+    override fun findPublicBacklinkCandidatesPage(
+        targetPostId: Long,
+        targetTitle: String,
+        cursorCreatedAt: Instant?,
+        cursorId: Long?,
+        limit: Int,
+        maxScanChars: Int,
+    ): List<PublicBacklinkCandidateProjection> =
+        postRepository.findPublicBacklinkCandidatesPage(
+            targetPostId = targetPostId,
+            targetTitle = targetTitle,
+            cursorCreatedAt = cursorCreatedAt,
+            cursorId = cursorId,
+            limit = limit,
+            maxScanChars = maxScanChars,
+        )
 
     override fun findInteractionReadStateById(id: Long): PostInteractionReadStateDto? = postRepository.findInteractionReadStateById(id)
 
@@ -222,6 +269,10 @@ class PostRepositoryAdapter(
         limit: Int,
     ): List<PublicSeriesPostItemDto> = postRepository.findPublishedSeriesPosts(seriesName, limit)
 
+    override fun findPublicSeriesArchiveRows(): List<PublicSeriesArchiveRowProjection> = postRepository.findPublicSeriesArchiveRows()
+
+    override fun findPublicSeriesPostTags(): Map<Long, List<String>> = postRepository.findPublicSeriesPostTags()
+
     override fun findDistinctSeriesNamesByAuthor(
         authorId: Long,
         limit: Int,
@@ -235,6 +286,13 @@ class PostRepositoryAdapter(
         )
 
     private fun PostRepositoryPort.TaggedPagedQuery.toPageRequest(): PageRequest =
+        PageRequest.of(
+            zeroBasedPage,
+            pageSize,
+            Sort.by(if (sortAscending) Sort.Direction.ASC else Sort.Direction.DESC, sortProperty),
+        )
+
+    private fun PostRepositoryPort.FacetedPagedQuery.toPageRequest(): PageRequest =
         PageRequest.of(
             zeroBasedPage,
             pageSize,

@@ -40,8 +40,17 @@ data class PostWithContentDto(
     val seriesName: String? = null,
     val seriesOrder: Int? = null,
     val canonicalUrl: String? = null,
+    val tags: List<String> = emptyList(),
+    val category: List<String> = emptyList(),
+    val wordCount: Int = 0,
+    val readingMinutes: Int = 0,
 ) {
-    private constructor(post: Post, contentHtmlTrust: ContentHtmlTrustResult) : this(
+    private constructor(
+        post: Post,
+        contentHtmlTrust: ContentHtmlTrustResult,
+        meta: PostMetaExtractor.PostMeta,
+        metrics: PostContentMetricsExtractor.ContentMetrics,
+    ) : this(
         post.id,
         post.createdAt,
         post.modifiedAt,
@@ -70,6 +79,10 @@ data class PostWithContentDto(
         seriesName = post.seriesName,
         seriesOrder = post.seriesOrder,
         canonicalUrl = post.canonicalUrl,
+        tags = meta.tags,
+        category = meta.categories,
+        wordCount = metrics.wordCount,
+        readingMinutes = metrics.readingMinutes,
     )
 
     constructor(post: Post) : this(
@@ -80,5 +93,7 @@ data class PostWithContentDto(
             post.contentHtmlSanitizerPolicyVersion,
             post.contentHtmlTrustState,
         ),
+        PostMetaExtractor.extract(post.content),
+        PostContentMetricsExtractor.extract(post.content, post.contentHtml),
     )
 }

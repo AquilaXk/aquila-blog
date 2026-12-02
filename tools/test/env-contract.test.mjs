@@ -889,6 +889,15 @@ test("CF-Connecting-IP는 전달된 값이 있을 때 보존되고 헤더가 없
   )
   assert.match(capture, /vars trusted_client_ip \{http\.request\.header\.CF-Connecting-IP\}/)
   assert.match(capture, /vars @internalEntry trusted_client_ip \{remote_host\}/)
+  assert.match(capture, /vars internal_edge_rate_limit_token ""/)
+  assert.match(capture, /vars @internalEntry internal_edge_rate_limit_token \{\$INTERNAL_EDGE_RATE_LIMIT_TOKEN:\}/)
+  assert.match(capture, /request_header -X-Internal-Edge-Rate-Limit-Token/)
+
+  const trustedEdgeSnippet = extractCaddySiteBlock(caddyfile, "(trusted_edge_client_ip)")
+  assert.match(
+    trustedEdgeSnippet,
+    /header_up X-Internal-Edge-Rate-Limit-Token \{vars\.internal_edge_rate_limit_token\}/,
+  )
 
   assert.match(webBlock, /@denyFrontBackendProxy\s+path\s+\/api\/backend\s+\/api\/backend\/\*/)
   assert.match(
@@ -5304,6 +5313,15 @@ test("materialize_service_env.sh는 키를 서비스별 env 파일로 실제 분
       assert.doesNotMatch(frontEnv, /^WEB_METRICS_TOKEN=/m)
       assert.doesNotMatch(backEnv, /^WEB_METRICS_TOKEN=/m)
       assert.doesNotMatch(caddyEnv, /^WEB_METRICS_TOKEN=/m)
+      assert.doesNotMatch(frontEnv, /^INTERNAL_EDGE_RATE_LIMIT_TOKEN=/m)
+      assert.doesNotMatch(frontEnv, /^CUSTOM__SECURITY__API_RATE_LIMIT__INTERNAL_EDGE_TOKEN=/m)
+      const caddyInternalTokenMatch = caddyEnv.match(/^INTERNAL_EDGE_RATE_LIMIT_TOKEN=([0-9a-f]{64})$/m)
+      const backInternalTokenMatch = backEnv.match(
+        /^CUSTOM__SECURITY__API_RATE_LIMIT__INTERNAL_EDGE_TOKEN=([0-9a-f]{64})$/m,
+      )
+      assert(caddyInternalTokenMatch, "caddy env must receive derived 64-hex INTERNAL_EDGE_RATE_LIMIT_TOKEN")
+      assert(backInternalTokenMatch, "back env must receive derived 64-hex INTERNAL_EDGE_TOKEN")
+      assert.equal(caddyInternalTokenMatch[1], backInternalTokenMatch[1])
       assert.equal(frontMetricsEnv, `WEB_METRICS_TOKEN=${webMetricsTokenFixture}\n`)
       assert.equal(prometheusCredential, `${webMetricsTokenFixture}\n`)
       assert.equal(statSync(outputs.frontMetrics).mode & 0o777, 0o600)

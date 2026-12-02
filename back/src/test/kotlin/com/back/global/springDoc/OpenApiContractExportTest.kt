@@ -310,6 +310,8 @@ class OpenApiContractExportTest : BaseControllerIntegrationTest() {
             "MIRROR_FORCE_DISABLE",
         )
         assertThat(openApiNode.path("paths").has("/post/api/v1/posts/sitemap")).isTrue()
+        assertThat(openApiNode.path("paths").has("/post/api/v1/posts/series")).isTrue()
+        assertThat(openApiNode.path("paths").has("/post/api/v1/posts/search/facets")).isTrue()
         assertThat(openApiNode.path("paths").has("/post/api/v1/posts/wikilink-catalog")).isTrue()
         assertThat(openApiNode.path("paths").has("/post/api/v1/posts/{id}/backlinks")).isTrue()
         assertThat(openApiNode.path("paths").has("/post/api/v1/posts/{id}/series")).isTrue()
@@ -318,6 +320,18 @@ class OpenApiContractExportTest : BaseControllerIntegrationTest() {
         assertThat(openApiNode.path("paths").has("/post/api/v1/adm/posts/temp")).isTrue()
         assertThat(openApiNode.path("paths").has("/post/api/v1/adm/posts/temp/{id}")).isTrue()
         assertThat(openApiNode.path("paths").has("/post/api/v1/adm/posts/series")).isTrue()
+        val detailProps = schemas.path("PostWithContentDto").path("properties")
+        listOf("tags", "category", "wordCount", "readingMinutes").forEach { propName ->
+            assertThat(detailProps.has(propName)).describedAs("PostWithContentDto.%s", propName).isTrue()
+        }
+        assertThat(schemas.path("FeedPostDto").path("properties").has("highlightSnippet")).isTrue()
+        val sitemapProps = schemas.path("PublicSitemapPostsResBody").path("properties")
+        listOf("items", "hasNext", "nextCursor").forEach { propName ->
+            assertThat(sitemapProps.has(propName)).describedAs("PublicSitemapPostsResBody.%s", propName).isTrue()
+        }
+        assertThat(schemas.path("PublicSeriesArchiveListResBody").path("properties").has("series")).isTrue()
+        assertThat(schemas.path("PublicSearchFacetsResBody").path("properties").has("tags")).isTrue()
+        assertThat(schemas.path("PublicSearchFacetsResBody").path("properties").has("series")).isTrue()
         listOf(
             "PostWriteRequest",
             "PostModifyRequest",

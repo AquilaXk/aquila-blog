@@ -138,6 +138,7 @@ class PostReadCacheInvalidator(
             PostQueryCacheNames.EXPLORE_CURSOR_FIRST,
             PostQueryCacheNames.BOOTSTRAP,
             PostQueryCacheNames.SEARCH,
+            PostQueryCacheNames.SEARCH_FACETS,
             PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT,
             PostQueryCacheNames.DETAIL_PUBLIC_META,
             PostQueryCacheNames.DETAIL_PUBLIC_CONTENT,
@@ -145,6 +146,7 @@ class PostReadCacheInvalidator(
             PostQueryCacheNames.WIKILINK_CATALOG,
             PostQueryCacheNames.BACKLINKS,
             PostQueryCacheNames.SERIES,
+            PostQueryCacheNames.SERIES_LIST,
         ).forEach { cacheName ->
             cacheManager.getCache(cacheName)?.let { cache ->
                 try {
@@ -234,6 +236,8 @@ class PostReadCacheInvalidator(
             recordCacheEvict(PostQueryCacheNames.SEARCH, "all", evictReason)
             cacheManager.getCache(PostQueryCacheNames.SEARCH_NEGATIVE)?.clear()
             recordCacheEvict(PostQueryCacheNames.SEARCH_NEGATIVE, "all", evictReason)
+            cacheManager.getCache(PostQueryCacheNames.SEARCH_FACETS)?.clear()
+            recordCacheEvict(PostQueryCacheNames.SEARCH_FACETS, "all", evictReason)
         }
     }
 
@@ -287,6 +291,15 @@ class PostReadCacheInvalidator(
                     request.evicts(PostReadCacheInvalidationTarget.HOT_READ_PAGES) ||
                         request.evicts(PostReadCacheInvalidationTarget.DETAIL)
                 )
+        val shouldClearSeriesArchiveList =
+            shouldClearSeries ||
+                normalizedSeriesNames.isNotEmpty() ||
+                request.evicts(PostReadCacheInvalidationTarget.HOT_READ_PAGES) ||
+                request.evicts(PostReadCacheInvalidationTarget.PUBLIC_TAGS)
+        if (shouldClearSeriesArchiveList) {
+            cacheManager.getCache(PostQueryCacheNames.SERIES_LIST)?.clear()
+            recordCacheEvict(PostQueryCacheNames.SERIES_LIST, "clear", request.evictReason)
+        }
         if (normalizedSeriesNames.isEmpty() && !shouldClearSeries) {
             return
         }

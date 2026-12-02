@@ -77,18 +77,20 @@ custom:
       post-feed-cursor-first-v2: ${CUSTOM__CACHE__POST_FEED_CURSOR_FIRST_TTL_SECONDS:60}
       post-explore-v5: ${CUSTOM__CACHE__POST_EXPLORE_TTL_SECONDS:120}
       post-explore-cursor-first-v2: ${CUSTOM__CACHE__POST_EXPLORE_CURSOR_FIRST_TTL_SECONDS:120}
-      post-search-v2: ${CUSTOM__CACHE__POST_SEARCH_TTL_SECONDS:90}
+      post-search-v3: ${CUSTOM__CACHE__POST_SEARCH_TTL_SECONDS:90}
       post-search-negative-v1: ${CUSTOM__CACHE__POST_SEARCH_NEGATIVE_TTL_SECONDS:20}
+      post-search-facets-v1: ${CUSTOM__CACHE__POST_SEARCH_FACETS_TTL_SECONDS:90}
       post-tags-v4: ${CUSTOM__CACHE__POST_TAGS_TTL_SECONDS:300}
-      post-sitemap-v1: ${CUSTOM__CACHE__POST_SITEMAP_TTL_SECONDS:300}
+      post-sitemap-v2: ${CUSTOM__CACHE__POST_SITEMAP_TTL_SECONDS:300}
       post-wikilink-catalog-v1: ${CUSTOM__CACHE__POST_WIKILINK_CATALOG_TTL_SECONDS:300}
       post-backlinks-v1: ${CUSTOM__CACHE__POST_BACKLINKS_TTL_SECONDS:90}
-      post-detail-public-snapshot-v2: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_SNAPSHOT_TTL_SECONDS:90}
-      post-detail-public-meta-v2: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_META_TTL_SECONDS:90}
+      post-detail-public-snapshot-v3: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_SNAPSHOT_TTL_SECONDS:90}
+      post-detail-public-meta-v3: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_META_TTL_SECONDS:90}
       post-detail-public-content-v2: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_CONTENT_TTL_SECONDS:45}
       post-detail-public-negative-v1: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_NEGATIVE_TTL_SECONDS:20}
       post-adjacent-posts-v1: ${CUSTOM__CACHE__POST_ADJACENT_POSTS_TTL_SECONDS:90}
       post-series-v1: ${CUSTOM__CACHE__POST_SERIES_TTL_SECONDS:90}
+      post-series-list-v1: ${CUSTOM__CACHE__POST_SERIES_LIST_TTL_SECONDS:90}
   db:
     sequence-guard-on-startup: ${CUSTOM__DB__SEQUENCE_GUARD_ON_STARTUP:true}
   observability:

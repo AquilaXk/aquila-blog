@@ -7,6 +7,8 @@ import com.back.boundedContexts.post.dto.PostDto
 import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveListResBody
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogResBody
 import com.back.boundedContexts.post.dto.TagCountDto
@@ -235,6 +237,34 @@ class PostPublicReadResponseFactory(
             data = data,
         )
 
+    fun buildSearchPageWeakEtag(
+        source: String,
+        page: Int,
+        pageSize: Int,
+        sort: PostSearchSortType1,
+        kw: String = "",
+        tag: String = "",
+        series: String = "",
+        data: PageDto<FeedPostDto>,
+    ): String =
+        etagSeedBuilder.buildSearchPageWeakEtag(
+            source = source,
+            page = page,
+            pageSize = pageSize,
+            sort = sort,
+            kw = kw,
+            tag = tag,
+            series = series,
+            data = data,
+        )
+
+    fun buildSearchFacetsWeakEtag(
+        kw: String,
+        tag: String,
+        series: String,
+        data: PublicSearchFacetsResBody,
+    ): String = etagSeedBuilder.buildSearchFacetsWeakEtag(kw = kw, tag = tag, series = series, data = data)
+
     fun buildPostDtoPageWeakEtag(
         source: String,
         page: Int,
@@ -311,6 +341,14 @@ class PostPublicReadResponseFactory(
         limit: Int,
         data: PublicSitemapPostsResBody,
     ): String = etagSeedBuilder.buildSitemapWeakEtag(limit, data)
+
+    fun buildSitemapWeakEtag(
+        limit: Int,
+        cursor: String?,
+        data: PublicSitemapPostsResBody,
+    ): String = etagSeedBuilder.buildSitemapWeakEtag(limit = limit, cursor = cursor, data = data)
+
+    fun buildSeriesArchiveWeakEtag(data: PublicSeriesArchiveListResBody): String = etagSeedBuilder.buildSeriesArchiveWeakEtag(data)
 
     fun buildWikilinkCatalogWeakEtag(data: PublicWikilinkCatalogResBody): String = etagSeedBuilder.buildWikilinkCatalogWeakEtag(data)
 

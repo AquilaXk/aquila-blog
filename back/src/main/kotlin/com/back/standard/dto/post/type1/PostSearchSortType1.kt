@@ -11,6 +11,7 @@ enum class PostSearchSortType1(
     MODIFIED_AT_ASC(Sort.by(Sort.Direction.ASC, "modifiedAt")),
     HIT_COUNT(Sort.by(Sort.Direction.DESC, "hitCount")),
     LIKES_COUNT(Sort.by(Sort.Direction.DESC, "likesCount")),
+    RELEVANCE(Sort.by(Sort.Direction.DESC, "relevance")),
     ;
 
     val property: String by lazy { sortBy.first().property }
@@ -27,6 +28,7 @@ enum class PostSearchSortType1(
                 -> true
                 MODIFIED_AT,
                 MODIFIED_AT_ASC,
+                RELEVANCE,
                 -> false
             }
 
@@ -40,6 +42,7 @@ enum class PostSearchSortType1(
                 CREATED_AT_ASC,
                 MODIFIED_AT,
                 MODIFIED_AT_ASC,
+                RELEVANCE,
                 -> false
             }
 
@@ -52,6 +55,7 @@ enum class PostSearchSortType1(
                 MODIFIED_AT_ASC,
                 HIT_COUNT,
                 LIKES_COUNT,
+                RELEVANCE,
                 -> false
             }
 
@@ -64,6 +68,7 @@ enum class PostSearchSortType1(
                 MODIFIED_AT_ASC,
                 HIT_COUNT,
                 LIKES_COUNT,
+                RELEVANCE,
                 -> false
             }
 

@@ -20,6 +20,8 @@ import com.back.boundedContexts.post.dto.PostRevisionSnapshotDto
 import com.back.boundedContexts.post.dto.PostRevisionSummaryDto
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveRowProjection
 import com.back.boundedContexts.post.dto.PublicSeriesPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostItemDto
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogItemDto
@@ -792,12 +794,23 @@ class PostApplicationService(
         sort: PostSearchSortType1,
         page: Int,
         pageSize: Int,
+    ): PagedResult<Post> = findPagedByKw(kw = kw, tag = "", series = "", sort = sort, page = page, pageSize = pageSize)
+
+    override fun findPagedByKw(
+        kw: String,
+        tag: String,
+        series: String,
+        sort: PostSearchSortType1,
+        page: Int,
+        pageSize: Int,
     ): PagedResult<Post> {
         val normalizedKw = kw.trim()
+        val normalizedTag = tag.trim()
+        val normalizedSeries = series.trim()
         val safePage = page.coerceAtLeast(1)
         val safePageSize = pageSize.coerceIn(1, 100)
 
-        if (!postKeywordSearchPipelineService.shouldApply(normalizedKw, sort, safePage, safePageSize)) {
+        if (normalizedTag.isBlank() && normalizedSeries.isBlank()) {
             return findAndHydratePagedPosts(safePage, safePageSize) {
                 postRepository.findQPagedByKw(
                     PostRepositoryPort.PagedQuery(
@@ -811,28 +824,33 @@ class PostApplicationService(
             }
         }
 
-        val candidatePoolSize = postKeywordSearchPipelineService.resolveCandidatePoolSize(safePageSize)
-        val candidateResult =
-            findAndHydratePagedPosts(page = 1, pageSize = candidatePoolSize) {
-                postRepository.findQPagedByKw(
-                    PostRepositoryPort.PagedQuery(
-                        kw = normalizedKw,
-                        zeroBasedPage = 0,
-                        pageSize = candidatePoolSize,
-                        sortProperty = sort.property,
-                        sortAscending = sort.isAsc,
-                    ),
-                )
-            }
-
-        return postKeywordSearchPipelineService.rerank(
-            keyword = normalizedKw,
-            candidates = candidateResult.content,
-            page = safePage,
-            pageSize = safePageSize,
-            candidateTotalElements = candidateResult.totalElements,
-        )
+        return findAndHydratePagedPosts(safePage, safePageSize) {
+            postRepository.findQPagedByKwAndFacets(
+                PostRepositoryPort.FacetedPagedQuery(
+                    kw = normalizedKw,
+                    tag = normalizedTag,
+                    series = normalizedSeries,
+                    zeroBasedPage = safePage - 1,
+                    pageSize = safePageSize,
+                    sortProperty = sort.property,
+                    sortAscending = sort.isAsc,
+                ),
+            )
+        }
     }
+
+    @Transactional(readOnly = true)
+    override fun findSearchHighlightSnippets(
+        kw: String,
+        postIds: List<Long>,
+    ): Map<Long, String> = postRepository.findSearchHighlightSnippets(kw, postIds)
+
+    @Transactional(readOnly = true)
+    override fun findPublicSearchFacets(
+        kw: String,
+        tag: String,
+        series: String,
+    ): PublicSearchFacetsResBody = postRepository.findPublicSearchFacets(kw, tag, series)
 
     override fun findRecommendedExplorePage(
         page: Int,
@@ -1390,6 +1408,12 @@ class PostApplicationService(
     override fun findPublishedSeriesPosts(seriesName: String): List<PublicSeriesPostItemDto> =
         postRepository.findPublishedSeriesPosts(seriesName, 100)
 
+    @Transactional(readOnly = true)
+    override fun findPublicSeriesArchiveRows(): List<PublicSeriesArchiveRowProjection> = postRepository.findPublicSeriesArchiveRows()
+
+    @Transactional(readOnly = true)
+    override fun findPublicSeriesPostTags(): Map<Long, List<String>> = postRepository.findPublicSeriesPostTags()
+
     /**
      * 참조 구현: apache/answer (Apache-2.0), TryGhost/Ghost (MIT)
      * 관리자 글 일괄 처리(벌크 액션). 중복 ID를 순서대로 distinct 처리하고 커밋 후 캐시 무효화 수행.
@@ -1877,6 +1901,12 @@ class PostApplicationService(
     override fun getPublicSitemapItems(limit: Int): List<PublicSitemapPostItemDto> = postRepository.findPublicSitemapItems(limit)
 
     @Transactional(readOnly = true)
+    override fun getPublicSitemapItemsAfter(
+        limit: Int,
+        cursorAfterId: Long?,
+    ): List<PublicSitemapPostItemDto> = postRepository.findPublicSitemapItemsAfter(limit, cursorAfterId)
+
+    @Transactional(readOnly = true)
     override fun getPublicWikilinkCatalogItems(limit: Int): List<PublicWikilinkCatalogItemDto> =
         postRepository.findPublicWikilinkCatalogItems(limit)
 
@@ -1885,6 +1915,24 @@ class PostApplicationService(
         targetPostId: Long,
         limit: Int,
     ): List<PublicBacklinkCandidateProjection> = postRepository.findPublicBacklinkCandidates(targetPostId, limit)
+
+    @Transactional(readOnly = true)
+    override fun findPublicBacklinkCandidatesPage(
+        targetPostId: Long,
+        targetTitle: String,
+        cursorCreatedAt: Instant?,
+        cursorId: Long?,
+        limit: Int,
+        maxScanChars: Int,
+    ): List<PublicBacklinkCandidateProjection> =
+        postRepository.findPublicBacklinkCandidatesPage(
+            targetPostId = targetPostId,
+            targetTitle = targetTitle,
+            cursorCreatedAt = cursorCreatedAt,
+            cursorId = cursorId,
+            limit = limit,
+            maxScanChars = maxScanChars,
+        )
 
     @Transactional(readOnly = true)
     override fun getPostRevisionsForAdmin(postId: Long): List<PostRevisionSummaryDto> {

@@ -48,7 +48,8 @@ is_caddy_key() {
     WEB_DOMAIN|COMPANY_DOMAIN|PRODUCT_DOMAIN|APEX_DOMAIN|\
     MONITOR_DOMAIN|GRAFANA_DOMAIN|PROMETHEUS_DOMAIN|CADDY_EMAIL|\
     PROMETHEUS_BASIC_AUTH_USER|PROMETHEUS_BASIC_AUTH_HASH|\
-    ADMIN_EMBED_ORIGINS|ADMIN_API_UPSTREAM|READ_API_UPSTREAM|WEB_UPSTREAM)
+    ADMIN_EMBED_ORIGINS|ADMIN_API_UPSTREAM|READ_API_UPSTREAM|WEB_UPSTREAM|\
+    INTERNAL_EDGE_RATE_LIMIT_TOKEN)
       return 0
       ;;
     *)
@@ -239,6 +240,43 @@ append_front_derived_key() {
 }
 
 append_front_derived_key "TOKEN_FOR_REVALIDATE" "CUSTOM__REVALIDATE__TOKEN"
+
+compute_sha256_hex() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf '%s' "$1" | sha256sum | awk '{ print $1 }'
+  elif command -v shasum >/dev/null 2>&1; then
+    printf '%s' "$1" | shasum -a 256 | awk '{ print $1 }'
+  elif command -v openssl >/dev/null 2>&1; then
+    printf '%s' "$1" | openssl dgst -sha256 -r | awk '{ print $1 }'
+  else
+    echo "materialize_service_env: sha256 tool unavailable" >&2
+    exit 1
+  fi
+}
+
+append_internal_edge_rate_limit_keys() {
+  local explicit_caddy explicit_back revalidate_token effective_token
+  explicit_caddy="$(awk -F= '$1 == "INTERNAL_EDGE_RATE_LIMIT_TOKEN" { print substr($0, index($0, "=") + 1); exit }' "${SOURCE_ENV}")"
+  explicit_back="$(awk -F= '$1 == "CUSTOM__SECURITY__API_RATE_LIMIT__INTERNAL_EDGE_TOKEN" { print substr($0, index($0, "=") + 1); exit }' "${SOURCE_ENV}")"
+  revalidate_token="$(awk -F= '$1 == "CUSTOM__REVALIDATE__TOKEN" { print substr($0, index($0, "=") + 1); exit }' "${SOURCE_ENV}")"
+
+  effective_token="${explicit_caddy:-${explicit_back}}"
+  if [[ -z "${effective_token}" && -n "${revalidate_token}" ]]; then
+    effective_token="$(compute_sha256_hex "aquila-internal-edge-rate-limit-v1:${revalidate_token}")"
+  fi
+  if [[ -z "${effective_token}" ]]; then
+    return 0
+  fi
+
+  if ! grep -q '^INTERNAL_EDGE_RATE_LIMIT_TOKEN=.' "${CADDY_OUT}"; then
+    printf 'INTERNAL_EDGE_RATE_LIMIT_TOKEN=%s\n' "${effective_token}" >> "${CADDY_OUT}"
+  fi
+  if ! grep -q '^CUSTOM__SECURITY__API_RATE_LIMIT__INTERNAL_EDGE_TOKEN=.' "${BACK_OUT}"; then
+    printf 'CUSTOM__SECURITY__API_RATE_LIMIT__INTERNAL_EDGE_TOKEN=%s\n' "${effective_token}" >> "${BACK_OUT}"
+  fi
+}
+
+append_internal_edge_rate_limit_keys
 
 # Status must stay on stderr: compose wrappers capture stdout from `compose exec`.
 echo "materialize_service_env: wrote $(basename "${CADDY_OUT}"), $(basename "${BACK_OUT}") and $(basename "${FRONT_OUT}")" >&2

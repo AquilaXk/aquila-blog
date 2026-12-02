@@ -1,0 +1,87 @@
+package com.back.boundedContexts.post.adapter.persistence
+
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+
+@DisplayName("PGroonga 쿼리 정규화 및 스니펫 HTML 정제 Fail-Closed 단위 테스트")
+class PGroongaSanitizerAndQueryUtilsTest {
+    @Test
+    @DisplayName("다중 토큰 쿼리는 AND-우선 OR 확장 PGroonga 표현식을 만들고 중복·길이 상한을 강제한다")
+    fun buildsAndFirstExpandedQueryWithCaps() {
+        val single = PGroongaQueryUtils.buildPlan("  Kotlin  ")
+        assertThat(single.tokens).containsExactly("Kotlin")
+        assertThat(single.pgroongaMatchQuery).isEqualTo("\"Kotlin\"")
+        assertThat(single.pgroongaSnippetQuery).isEqualTo("\"Kotlin\"")
+
+        val multi = PGroongaQueryUtils.buildPlan("Kotlin   spring   kotlin  boot")
+        assertThat(multi.tokens).containsExactly("Kotlin", "spring", "boot")
+        assertThat(multi.pgroongaMatchQuery)
+            .isEqualTo("(\"Kotlin\" \"spring\" \"boot\") OR \"Kotlin\" OR \"spring\" OR \"boot\"")
+        assertThat(multi.pgroongaSnippetQuery).isEqualTo("\"Kotlin\" OR \"spring\" OR \"boot\"")
+
+        val tooManyTokens = PGroongaQueryUtils.buildPlan((1..20).joinToString(" ") { "tok$it" })
+        assertThat(tooManyTokens.tokens).hasSize(PGroongaQueryUtils.MAX_SEARCH_TOKENS)
+
+        val oversized = PGroongaQueryUtils.buildPlan("a".repeat(600))
+        assertThat(oversized.tokens.single()).hasSize(PGroongaQueryUtils.MAX_TOKEN_LENGTH)
+    }
+
+    @Test
+    @DisplayName("악의적·문법 파괴 검색어 입력에도 PGroonga 구문 오류 없이 안전하게 정제 또는 빈 결과를 반환한다")
+    fun handlesMaliciousSearchInputsSafely() {
+        val emptyOrOperatorOnly = listOf("", "   ", "\"((\\", "\"\"\"\\\\", "***", "\u0000\u0007\u001F", "---")
+        emptyOrOperatorOnly.forEach { raw ->
+            val plan = PGroongaQueryUtils.buildPlan(raw)
+            assertThat(plan.tokens).isEmpty()
+            assertThat(plan.pgroongaMatchQuery).isNull()
+        }
+
+        val mixedSpecial = PGroongaQueryUtils.buildPlan("\"(spring_boot)\\ * OR '1=1' <script>alert(1)</script>")
+        assertThat(mixedSpecial.tokens).containsExactly("spring_boot", "OR", "1=1", "script", "alert", "1")
+        assertThat(mixedSpecial.pgroongaMatchQuery).doesNotContain("\\").contains("\"spring_boot\"").contains("\"OR\"")
+
+        assertThat(PGroongaQueryUtils.normalizeFacetFilter("a".repeat(121))).isEmpty()
+        assertThat(PGroongaQueryUtils.normalizeFacetFilter("bad\u0000tag")).isEmpty()
+        assertThat(PGroongaQueryUtils.normalizeFacetFilter("  Backend Core  ")).isEqualTo("Backend Core")
+    }
+
+    @Test
+    @DisplayName("PGroonga 스니펫 정제기는 하이라이트 <mark>만 허용하고 XSS·비인가 태그·미닫힘 태그를 Fail-Closed 이스케이프한다")
+    fun sanitizesSnippetsFailClosedAgainstXssAndMalformedHtml() {
+        val safeSnippet =
+            PGroongaSnippetSanitizer.sanitize(
+                "앞부분 <span class=\"keyword\">Kotlin</span> &amp; <span class=\"keyword\">Spring</span> 뒷부분",
+            )
+        assertThat(safeSnippet).isEqualTo("앞부분 <mark>Kotlin</mark> &amp; <mark>Spring</mark> 뒷부분")
+
+        // DB에서 반환된 기존 이스케이프된 script와 만약의 미이스케이프 script/속성 주입을 모두 무력화한다.
+        val escapedXss =
+            PGroongaSnippetSanitizer.sanitize(
+                "&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; <span class=\"keyword\">Kotlin</span>",
+            )
+        assertThat(escapedXss).isEqualTo("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; <mark>Kotlin</mark>")
+
+        val rawInjectedHtml =
+            PGroongaSnippetSanitizer.sanitize(
+                "<img src=x onerror=alert(1)><span class=\"keyword\" onclick=\"evil()\">bad</span>" +
+                    "<span class=\"keyword\">good</span><script>evil()</script>",
+            )
+        assertThat(rawInjectedHtml)
+            .doesNotContain("<img")
+            .doesNotContain("<script")
+            .doesNotContain("onclick=\"evil()")
+            .contains("&lt;img src=x onerror=alert(1)&gt;")
+            .contains("<mark>good</mark>")
+            .contains("&lt;script&gt;evil()&lt;/script&gt;")
+
+        // 절단 경계에서 <span class="keyword">가 열려 있어도 </mark>를 닫아 균형을 보장한다.
+        val unclosedLong =
+            "<span class=\"keyword\">" + "A".repeat(PGroongaSnippetSanitizer.MAX_VISIBLE_CHARS + 40) + "</span>"
+        val sanitizedLong = PGroongaSnippetSanitizer.sanitize(unclosedLong)!!
+        assertThat(sanitizedLong).startsWith("<mark>").endsWith("</mark>...")
+
+        assertThat(PGroongaSnippetSanitizer.sanitize(null)).isNull()
+        assertThat(PGroongaSnippetSanitizer.sanitize("   \n\t  ")).isNull()
+    }
+}

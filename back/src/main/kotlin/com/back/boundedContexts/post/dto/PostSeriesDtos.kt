@@ -18,3 +18,38 @@ data class PublicPostSeriesResBody(
 data class CachedPublicPostSeries(
     val items: List<PublicSeriesPostItemDto> = emptyList(),
 )
+
+data class PublicSeriesArchiveRowProjection(
+    val id: Long,
+    val seriesName: String,
+    val seriesOrder: Int?,
+    val title: String,
+    val summary: String,
+    val createdAt: Instant,
+    val modifiedAt: Instant,
+    val publishedAt: Instant?,
+)
+
+data class PublicSeriesArchiveItemDto(
+    val id: Long,
+    val title: String,
+    val summary: String = "",
+    val seriesOrder: Int?,
+    val createdAt: Instant,
+    val modifiedAt: Instant,
+    val publishedAt: Instant? = null,
+)
+
+data class PublicSeriesArchiveGroupDto(
+    val seriesName: String,
+    val postCount: Int,
+    val latestUpdatedAt: Instant,
+    val tags: List<String> = emptyList(),
+    val items: List<PublicSeriesArchiveItemDto> = emptyList(),
+)
+
+data class PublicSeriesArchiveListResBody(
+    val series: List<PublicSeriesArchiveGroupDto> = emptyList(),
+    val totalSeriesCount: Int = 0,
+    val totalPostCount: Int = 0,
+)

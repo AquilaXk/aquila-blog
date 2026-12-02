@@ -465,6 +465,165 @@ class ApiRateLimitBackstopFilterTest {
         }.isInstanceOf(IllegalStateException::class.java)
     }
 
+    @Test
+    @DisplayName("신뢰 프록시와 유효한 내부 엣지 토큰이 일치하면 public-read와 분리된 internal-public-read 버킷을 적용한다")
+    fun `valid internal edge token from trusted peer isolates internal-public-read bucket`() {
+        val redis = InMemoryRedisKeyValuePort()
+        val meterRegistry = SimpleMeterRegistry()
+        val filter =
+            createInternalTokenFilter(
+                redis = redis,
+                meterRegistry = meterRegistry,
+                publicReadLimitPerMinute = 2,
+                internalPublicReadLimitPerMinute = 4,
+                internalEdgeToken = "edge-secret-token-value",
+            )
+
+        // 내부 ISR/SSR 호출(동일 프록시 fallback IP 172.19.0.5)은 4회까지 internal-public-read 버킷에서 허용된다.
+        repeat(4) {
+            val req =
+                MockHttpServletRequest("GET", "/post/api/v1/posts/series").apply {
+                    remoteAddr = "172.19.0.5"
+                }
+            req.addHeader(
+                ApiRateLimitBackstopFilter.INTERNAL_EDGE_RATE_LIMIT_TOKEN_HEADER,
+                "edge-secret-token-value",
+            )
+            val res = MockHttpServletResponse()
+            filter.doFilter(req, res, MockFilterChain())
+            assertThat(res.status).isEqualTo(HttpServletResponse.SC_OK)
+        }
+
+        // 5번째 내부 호출은 internal-public-read 한도(4)로 차단된다.
+        val overLimitInternalReq =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/series").apply {
+                remoteAddr = "172.19.0.5"
+                addHeader(
+                    ApiRateLimitBackstopFilter.INTERNAL_EDGE_RATE_LIMIT_TOKEN_HEADER,
+                    "edge-secret-token-value",
+                )
+            }
+        val overLimitInternalRes = MockHttpServletResponse()
+        filter.doFilter(overLimitInternalReq, overLimitInternalRes, MockFilterChain())
+        assertThat(overLimitInternalRes.status).isEqualTo(429)
+
+        // 같은 IP(172.19.0.5)의 일반 public-read 버킷은 전혀 소비되지 않아 2회 정상 통과한다.
+        repeat(2) {
+            val publicReq =
+                MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                    remoteAddr = "172.19.0.5"
+                }
+            val publicRes = MockHttpServletResponse()
+            filter.doFilter(publicReq, publicRes, MockFilterChain())
+            assertThat(publicRes.status).isEqualTo(HttpServletResponse.SC_OK)
+        }
+        assertThat(meterRegistry.find("api_rate_limit_internal_token_rejected_total").counter()).isNull()
+    }
+
+    @Test
+    @DisplayName("위조된 내부 엣지 토큰이나 비신뢰 피어·서버 시크릿 미설정은 fail-closed로 public-read 버킷에 고정한다")
+    fun `forged or untrusted internal edge token fails closed to strict bucket`() {
+        val redis = InMemoryRedisKeyValuePort()
+        val meterRegistry = SimpleMeterRegistry()
+        val filter =
+            createInternalTokenFilter(
+                redis = redis,
+                meterRegistry = meterRegistry,
+                publicReadLimitPerMinute = 1,
+                internalPublicReadLimitPerMinute = 50,
+                internalEdgeToken = "edge-secret-token-value",
+            )
+
+        // 1) 잘못된 토큰: 거부 메트릭 증가 + 엄격한 public-read 한도(1) 적용
+        val wrongTokenFirst =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                remoteAddr = "172.19.0.2"
+                addHeader("CF-Connecting-IP", "203.0.113.50")
+                addHeader(ApiRateLimitBackstopFilter.INTERNAL_EDGE_RATE_LIMIT_TOKEN_HEADER, "wrong-token")
+            }
+        val wrongTokenFirstRes = MockHttpServletResponse()
+        filter.doFilter(wrongTokenFirst, wrongTokenFirstRes, MockFilterChain())
+        assertThat(wrongTokenFirstRes.status).isEqualTo(HttpServletResponse.SC_OK)
+
+        val wrongTokenSecond =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                remoteAddr = "172.19.0.2"
+                addHeader("CF-Connecting-IP", "203.0.113.50")
+                addHeader(ApiRateLimitBackstopFilter.INTERNAL_EDGE_RATE_LIMIT_TOKEN_HEADER, "wrong-token")
+            }
+        val wrongTokenSecondRes = MockHttpServletResponse()
+        filter.doFilter(wrongTokenSecond, wrongTokenSecondRes, MockFilterChain())
+        assertThat(wrongTokenSecondRes.status).isEqualTo(429)
+
+        // 2) 토큰 값이 맞더라도 remoteAddr가 신뢰 프록시가 아니면 fail-closed
+        val untrustedPeerReq =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                remoteAddr = "203.0.113.99"
+                addHeader(
+                    ApiRateLimitBackstopFilter.INTERNAL_EDGE_RATE_LIMIT_TOKEN_HEADER,
+                    "edge-secret-token-value",
+                )
+            }
+        assertThat(filter.resolveRequestBucket(untrustedPeerReq).name).isEqualTo("public-read")
+        assertThat(meterRegistry.get("api_rate_limit_internal_token_rejected_total").counter().count()).isEqualTo(3.0)
+
+        // 3) 서버 시크릿이 비어 있으면 어떤 토큰이 와도 fail-closed로 public-read
+        val unconfiguredFilter =
+            createInternalTokenFilter(
+                redis = InMemoryRedisKeyValuePort(),
+                meterRegistry = meterRegistry,
+                publicReadLimitPerMinute = 1,
+                internalPublicReadLimitPerMinute = 50,
+                internalEdgeToken = "  ",
+            )
+        val unconfiguredReq =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                remoteAddr = "172.19.0.2"
+                addHeader(ApiRateLimitBackstopFilter.INTERNAL_EDGE_RATE_LIMIT_TOKEN_HEADER, "any-token")
+            }
+        assertThat(unconfiguredFilter.resolveRequestBucket(unconfiguredReq).name).isEqualTo("public-read")
+        assertThat(meterRegistry.get("api_rate_limit_internal_token_rejected_total").counter().count()).isEqualTo(4.0)
+
+        // 4) 유효한 토큰이라도 auth/private-read/mutation 경로는 절대 internal-public-read로 승격하지 않는다
+        val authReq =
+            MockHttpServletRequest("POST", "/member/api/v1/auth/admin-email/request").apply {
+                remoteAddr = "172.19.0.2"
+                addHeader(
+                    ApiRateLimitBackstopFilter.INTERNAL_EDGE_RATE_LIMIT_TOKEN_HEADER,
+                    "edge-secret-token-value",
+                )
+            }
+        assertThat(filter.resolveRequestBucket(authReq).name).isEqualTo("auth")
+
+        val mutationReq =
+            MockHttpServletRequest("POST", "/post/api/v1/posts/1/hit").apply {
+                remoteAddr = "172.19.0.2"
+                addHeader(
+                    ApiRateLimitBackstopFilter.INTERNAL_EDGE_RATE_LIMIT_TOKEN_HEADER,
+                    "edge-secret-token-value",
+                )
+            }
+        assertThat(filter.resolveRequestBucket(mutationReq).name).isEqualTo("mutation")
+    }
+
+    private fun createInternalTokenFilter(
+        redis: RedisKeyValuePort?,
+        meterRegistry: SimpleMeterRegistry? = SimpleMeterRegistry(),
+        publicReadLimitPerMinute: Int = 120,
+        internalPublicReadLimitPerMinute: Int = 1200,
+        internalEdgeToken: String = "",
+    ) = ApiRateLimitBackstopFilter(
+        redisKeyValuePortProvider = objectProvider(redis, RedisKeyValuePort::class.java),
+        clientIpResolverProvider = objectProvider(ClientIpResolver(), ClientIpResolver::class.java),
+        meterRegistryProvider = objectProvider(meterRegistry, MeterRegistry::class.java),
+        errorResponseWriter = ErrorResponseWriterTestSupport.createWriter(),
+        environment = MockEnvironment().apply { setActiveProfiles("test") },
+        publicApiRequestMatcher = TestPublicApiRequestMatchers.defaultMatcher(),
+        publicReadLimitPerMinute = publicReadLimitPerMinute,
+        internalPublicReadLimitPerMinute = internalPublicReadLimitPerMinute,
+        internalEdgeToken = internalEdgeToken,
+    )
+
     private fun createFilter(
         redis: RedisKeyValuePort?,
         clientIpResolver: ClientIpResolver? = ClientIpResolver(),

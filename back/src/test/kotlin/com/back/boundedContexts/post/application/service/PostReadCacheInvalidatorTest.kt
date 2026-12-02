@@ -118,6 +118,8 @@ class PostReadCacheInvalidatorTest {
         put(PostQueryCacheNames.DETAIL_PUBLIC_CONTENT, 77L)
         put(PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE, 77L)
         put(PostQueryCacheNames.ADJACENT_POSTS, 77L)
+        put(PostQueryCacheNames.SERIES_LIST, "public")
+        put(PostQueryCacheNames.SEARCH_FACETS, "facets:kw=kotlin:tag=_:series=_")
 
         // when
         invalidator.invalidate(
@@ -196,6 +198,8 @@ class PostReadCacheInvalidatorTest {
         assertThat(get(PostQueryCacheNames.DETAIL_PUBLIC_CONTENT, 77L)).isNull()
         assertThat(get(PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE, 77L)).isNull()
         assertThat(get(PostQueryCacheNames.ADJACENT_POSTS, 77L)).isNull()
+        assertThat(get(PostQueryCacheNames.SERIES_LIST, "public")).isNull()
+        assertThat(get(PostQueryCacheNames.SEARCH_FACETS, "facets:kw=kotlin:tag=_:series=_")).isNull()
         assertThat(meterRegistry.find("post.read.cache.evict").counters()).isNotEmpty
     }
 
@@ -595,6 +599,7 @@ class PostReadCacheInvalidatorTest {
         val betaKey = PostPublicReadQueryService.buildSeriesCacheKey("Compiler Beta")
         put(PostQueryCacheNames.SERIES, alphaKey)
         put(PostQueryCacheNames.SERIES, betaKey)
+        put(PostQueryCacheNames.SERIES_LIST, "public")
 
         invalidator.invalidate(
             PostReadCacheInvalidationRequest(
@@ -608,6 +613,7 @@ class PostReadCacheInvalidatorTest {
 
         assertThat(get(PostQueryCacheNames.SERIES, alphaKey)).isNull()
         assertThat(get(PostQueryCacheNames.SERIES, betaKey)).isEqualTo("cached")
+        assertThat(get(PostQueryCacheNames.SERIES_LIST, "public")).isNull()
 
         invalidator.invalidateAuthorRepresentation("author-profile")
         assertThat(get(PostQueryCacheNames.SERIES, betaKey)).isNull()
@@ -680,6 +686,7 @@ class PostReadCacheInvalidatorTest {
             PostQueryCacheNames.BOOTSTRAP,
             PostQueryCacheNames.SEARCH,
             PostQueryCacheNames.SEARCH_NEGATIVE,
+            PostQueryCacheNames.SEARCH_FACETS,
             PostQueryCacheNames.TAGS,
             PostQueryCacheNames.SITEMAP,
             PostQueryCacheNames.WIKILINK_CATALOG,
@@ -690,5 +697,6 @@ class PostReadCacheInvalidatorTest {
             PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE,
             PostQueryCacheNames.ADJACENT_POSTS,
             PostQueryCacheNames.SERIES,
+            PostQueryCacheNames.SERIES_LIST,
         )
 }

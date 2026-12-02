@@ -6,6 +6,8 @@ import com.back.boundedContexts.post.domain.PostAttr
 import com.back.boundedContexts.post.dto.PostInteractionReadStateDto
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveRowProjection
 import com.back.boundedContexts.post.dto.PublicSeriesPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostItemDto
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogItemDto
@@ -69,6 +71,38 @@ class PostRepositoryImpl(
         tag: String,
         pageable: Pageable,
     ): Page<Post> = findPosts(null, kw, pageable, publicOnly = true, tag = tag)
+
+    override fun findQPagedByKw(
+        kw: String,
+        tag: String,
+        series: String,
+        pageable: Pageable,
+    ): Page<Post> = findPosts(null, kw, pageable, publicOnly = true, tag = tag, series = series)
+
+    override fun findSearchHighlightSnippets(
+        kw: String,
+        postIds: List<Long>,
+    ): Map<Long, String> {
+        val em = entityManager ?: return emptyMap()
+        if (postIds.isEmpty()) return emptyMap()
+        val plan = PGroongaQueryUtils.buildPlan(kw)
+        if (plan.isUnsatisfiableInput || plan.pgroongaSnippetQuery == null) return emptyMap()
+        return PostPGroongaSearchExecutor(em).findSearchHighlightSnippets(plan, postIds)
+    }
+
+    override fun findPublicSearchFacets(
+        kw: String,
+        tag: String,
+        series: String,
+    ): PublicSearchFacetsResBody {
+        val em = entityManager ?: return PublicSearchFacetsResBody()
+        val plan = PGroongaQueryUtils.buildPlan(kw)
+        val safeTagToken = buildSafeTagToken(tag)
+        if (tag.isNotBlank() && safeTagToken == null) return PublicSearchFacetsResBody()
+        val safeSeries = PGroongaQueryUtils.normalizeFacetFilter(series)
+        if (series.isNotBlank() && safeSeries.isEmpty()) return PublicSearchFacetsResBody()
+        return PostPGroongaSearchExecutor(em).findPublicSearchFacets(plan, safeTagToken, safeSeries)
+    }
 
     override fun findPublicByCursor(
         cursorSortValue: Long?,
@@ -187,21 +221,33 @@ class PostRepositoryImpl(
     /**
      * 참조 구현: TryGhost/Ghost (MIT) & payloadcms/payload (MIT) — Sitemap 경량 프로젝션 쿼리
      */
-    override fun findPublicSitemapItems(limit: Int): List<PublicSitemapPostItemDto> {
-        val safeLimit = limit.coerceIn(1, MAX_PUBLIC_SITEMAP_LIMIT)
-        return queryFactory
-            .select(
-                post.id,
-                post.createdAt,
-                post.modifiedAt,
-                post.publishedAt,
-            ).from(post)
-            .where(
-                post.deletedAt.isNull,
-                post.published.isTrue,
-                post.listed.isTrue,
-                post.isTempDraft.isFalse,
-            ).orderBy(post.id.desc())
+    override fun findPublicSitemapItems(limit: Int): List<PublicSitemapPostItemDto> =
+        findPublicSitemapItemsAfter(limit, cursorAfterId = null)
+
+    override fun findPublicSitemapItemsAfter(
+        limit: Int,
+        cursorAfterId: Long?,
+    ): List<PublicSitemapPostItemDto> {
+        val safeLimit = limit.coerceIn(1, MAX_PUBLIC_SITEMAP_FETCH_LIMIT)
+        val query =
+            queryFactory
+                .select(
+                    post.id,
+                    post.createdAt,
+                    post.modifiedAt,
+                    post.publishedAt,
+                ).from(post)
+                .where(
+                    post.deletedAt.isNull,
+                    post.published.isTrue,
+                    post.listed.isTrue,
+                    post.isTempDraft.isFalse,
+                )
+        if (cursorAfterId != null && cursorAfterId > 0L) {
+            query.where(post.id.lt(cursorAfterId))
+        }
+        return query
+            .orderBy(post.id.desc())
             .limit(safeLimit.toLong())
             .fetch()
             .map { tuple ->
@@ -265,6 +311,98 @@ class PostRepositoryImpl(
         }
         return mergedById.values
             .sortedWith(compareByDescending<PublicBacklinkCandidateProjection> { it.createdAt }.thenByDescending { it.id })
+    }
+
+    override fun findPublicBacklinkCandidatesPage(
+        targetPostId: Long,
+        targetTitle: String,
+        cursorCreatedAt: Instant?,
+        cursorId: Long?,
+        limit: Int,
+        maxScanChars: Int,
+    ): List<PublicBacklinkCandidateProjection> {
+        if (targetPostId <= 0L || limit <= 0 || maxScanChars <= 0) return emptyList()
+        val safeLimit = limit.coerceIn(1, MAX_BACKLINK_CANDIDATE_LIMIT)
+        val clampedMaxScanChars = maxScanChars.coerceIn(1, MAX_BACKLINK_HARD_SCAN_CHARS)
+        val sliceExpr = Expressions.stringTemplate("substring({0}, 1, $clampedMaxScanChars)", post.content)
+
+        val tokenCondition = buildNarrowedBacklinkCondition(targetPostId, targetTitle)
+        val query =
+            queryFactory
+                .select(
+                    post.id,
+                    post.title,
+                    post.summaryText,
+                    sliceExpr,
+                    post.createdAt,
+                    post.modifiedAt,
+                ).from(post)
+                .where(
+                    post.deletedAt.isNull,
+                    post.published.isTrue,
+                    post.listed.isTrue,
+                    post.isTempDraft.isFalse,
+                    post.id.ne(targetPostId),
+                    tokenCondition,
+                )
+        if (cursorCreatedAt != null && cursorId != null && cursorId > 0L) {
+            query.where(
+                post.createdAt
+                    .lt(cursorCreatedAt)
+                    .or(post.createdAt.eq(cursorCreatedAt).and(post.id.lt(cursorId))),
+            )
+        }
+        return query
+            .orderBy(post.createdAt.desc(), post.id.desc())
+            .limit(safeLimit.toLong())
+            .fetch()
+            .map { tuple ->
+                PublicBacklinkCandidateProjection(
+                    id = tuple.get(post.id)!!,
+                    title = tuple.get(post.title)!!,
+                    summaryText = tuple.get(post.summaryText),
+                    content = tuple.get(sliceExpr)!!,
+                    createdAt = tuple.get(post.createdAt)!!,
+                    modifiedAt = tuple.get(post.modifiedAt)!!,
+                )
+            }
+    }
+
+    private fun buildNarrowedBacklinkCondition(
+        targetPostId: Long,
+        targetTitle: String,
+    ): BooleanExpression {
+        val pathCondition = post.content.containsIgnoreCase("/posts/$targetPostId")
+        val idWikilinkCondition = post.content.contains("[[").and(post.content.contains(targetPostId.toString()))
+        val titleTokens = extractBacklinkTitleTokens(targetTitle)
+        if (titleTokens.isEmpty()) {
+            return pathCondition.or(idWikilinkCondition)
+        }
+        val titleWikilinkCondition =
+            titleTokens.fold(post.content.contains("[[")) { acc, token ->
+                acc.and(post.content.containsIgnoreCase(token))
+            }
+        return pathCondition.or(idWikilinkCondition).or(titleWikilinkCondition)
+    }
+
+    private fun extractBacklinkTitleTokens(rawTitle: String): List<String> {
+        val trimmed = rawTitle.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val tokens = ArrayList<String>(MAX_BACKLINK_TITLE_TOKENS)
+        val seen = HashSet<String>(MAX_BACKLINK_TITLE_TOKENS * 2)
+        var i = 0
+        val len = trimmed.length
+        while (i < len && tokens.size < MAX_BACKLINK_TITLE_TOKENS) {
+            while (i < len && isSearchWhitespace(trimmed[i])) i++
+            if (i >= len) break
+            val start = i
+            while (i < len && !isSearchWhitespace(trimmed[i])) i++
+            val token = trimmed.substring(start, i).lowercase()
+            if (token.isNotEmpty() && seen.add(token)) {
+                tokens.add(token)
+            }
+        }
+        return tokens
     }
 
     private fun fetchPublicBacklinkCandidates(
@@ -337,12 +475,32 @@ class PostRepositoryImpl(
         pageable: Pageable,
         publicOnly: Boolean = false,
         tag: String? = null,
+        series: String? = null,
         adminStatus: String = "all",
     ): Page<Post> {
         val builder = BooleanBuilder()
         val safeTagToken = buildSafeTagToken(tag)
         if (tag != null && tag.isNotBlank() && safeTagToken == null) {
             return PageImpl(emptyList(), pageable, 0)
+        }
+        val safeSeries = PGroongaQueryUtils.normalizeFacetFilter(series)
+        if (series != null && series.isNotBlank() && safeSeries.isEmpty()) {
+            return PageImpl(emptyList(), pageable, 0)
+        }
+
+        val normalizedKw = kw.trim()
+        if (publicOnly && normalizedKw.isNotBlank()) {
+            val plan = PGroongaQueryUtils.buildPlan(normalizedKw)
+            if (plan.isUnsatisfiableInput) {
+                return PageImpl(emptyList(), pageable, 0)
+            }
+            val em = entityManager
+            if (em != null) {
+                val idResult = PostPGroongaSearchExecutor(em).findPublicSearchIds(plan, safeTagToken, safeSeries, pageable)
+                val posts = fetchPostsByIds(idResult.ids)
+                val total = pageable.offset + posts.size + if (idResult.hasMore) 1L else 0L
+                return PageImpl(posts, pageable, total)
+            }
         }
 
         if (publicOnly) {
@@ -363,9 +521,16 @@ class PostRepositoryImpl(
             }
         }
         author?.let { builder.and(post.author.eq(it)) }
-        if (kw.isNotBlank()) builder.and(buildKwPredicate(kw))
+        if (normalizedKw.isNotBlank()) builder.and(buildKwPredicate(normalizedKw))
         if (safeTagToken != null) {
             builder.and(buildPostTagIndexPredicate(safeTagToken))
+        }
+        if (safeSeries.isNotEmpty()) {
+            builder.and(
+                post.seriesName.isNotNull.and(
+                    Expressions.booleanTemplate("LOWER(BTRIM({0})) = {1}", post.seriesName, safeSeries.lowercase()),
+                ),
+            )
         }
 
         val postIds = fetchPagedPostIds(builder, pageable, kw)
@@ -417,6 +582,7 @@ class PostRepositoryImpl(
             PostSearchSortType1.CREATED_AT,
             PostSearchSortType1.MODIFIED_AT,
             PostSearchSortType1.MODIFIED_AT_ASC,
+            PostSearchSortType1.RELEVANCE,
             -> idQuery.orderBy(post.createdAt.desc(), post.id.desc())
         }
 
@@ -533,6 +699,7 @@ class PostRepositoryImpl(
             PostSearchSortType1.CREATED_AT,
             PostSearchSortType1.MODIFIED_AT,
             PostSearchSortType1.MODIFIED_AT_ASC,
+            PostSearchSortType1.RELEVANCE,
             -> {
                 val cursorCreatedAt = resolveCursorInstant(cursorSortValue)
                 post.createdAt
@@ -602,7 +769,7 @@ class PostRepositoryImpl(
             QueryDslUtil.applySorting(idQuery, pageable) { property ->
                 when (property) {
                     "id" -> post.id
-                    "createdAt" -> post.createdAt
+                    "createdAt", "relevance" -> post.createdAt
                     "modifiedAt" -> post.modifiedAt
                     "authorName" -> post.author.nickname
                     else -> null
@@ -1071,6 +1238,75 @@ class PostRepositoryImpl(
             }
     }
 
+    override fun findPublicSeriesArchiveRows(): List<PublicSeriesArchiveRowProjection> =
+        queryFactory
+            .select(
+                post.id,
+                post.seriesName,
+                post.seriesOrder,
+                post.title,
+                post.summaryText,
+                post.createdAt,
+                post.modifiedAt,
+                post.publishedAt,
+            ).from(post)
+            .where(
+                post.deletedAt.isNull,
+                post.published.isTrue,
+                post.listed.isTrue,
+                post.isTempDraft.isFalse,
+                post.seriesName.isNotNull,
+                post.seriesName.ne(""),
+            ).orderBy(post.seriesOrder.asc().nullsLast(), post.createdAt.asc(), post.id.asc())
+            .fetch()
+            .mapNotNull { tuple ->
+                val rawSeriesName = tuple.get(post.seriesName)?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+                val createdAt = tuple.get(post.createdAt)!!
+                PublicSeriesArchiveRowProjection(
+                    id = tuple.get(post.id)!!,
+                    seriesName = rawSeriesName,
+                    seriesOrder = tuple.get(post.seriesOrder),
+                    title = tuple.get(post.title)!!,
+                    summary = tuple.get(post.summaryText)?.trim().orEmpty(),
+                    createdAt = createdAt,
+                    modifiedAt = tuple.get(post.modifiedAt)!!,
+                    publishedAt = tuple.get(post.publishedAt) ?: createdAt,
+                )
+            }
+
+    override fun findPublicSeriesPostTags(): Map<Long, List<String>> {
+        val em = entityManager ?: return emptyMap()
+        val sql =
+            """
+            SELECT pti.post_id, pti.tag
+            FROM post_tag_index pti
+            JOIN post p ON p.id = pti.post_id
+            WHERE p.deleted_at IS NULL
+              AND p.published IS TRUE
+              AND p.listed IS TRUE
+              AND p.is_temp_draft IS FALSE
+              AND p.series_name IS NOT NULL
+              AND p.series_name <> ''
+            ORDER BY pti.post_id ASC, LOWER(pti.tag) ASC
+            """.trimIndent()
+
+        @Suppress("UNCHECKED_CAST")
+        val rows = em.createNativeQuery(sql).resultList as List<Array<Any?>>
+        if (rows.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<Long, MutableList<String>>()
+        for (row in rows) {
+            val postId = (row.getOrNull(0) as? Number)?.toLong() ?: continue
+            val tag =
+                row
+                    .getOrNull(1)
+                    ?.toString()
+                    ?.trim()
+                    ?.takeIf(String::isNotEmpty) ?: continue
+            result.getOrPut(postId) { ArrayList(4) }.add(tag)
+        }
+        return result
+    }
+
     override fun findDistinctSeriesNamesByAuthor(
         authorId: Long,
         limit: Int,
@@ -1104,8 +1340,17 @@ class PostRepositoryImpl(
         // 임의·조정 가능 값: 사이트맵·위키링크 카탈로그·백링크 후보 쿼리의 단일 조회 행 상한이다.
         // 벤치마크 근거가 없으므로 게시글 수 증가에 따라 쿼리 지연과 메모리 사용량을 보고 조정할 수 있다.
         private const val MAX_PUBLIC_SITEMAP_LIMIT = 10_000
+
+        // Sitemap 커서 페이지네이션 hasNext lookahead(+1) 포함 상한
+        private const val MAX_PUBLIC_SITEMAP_FETCH_LIMIT = MAX_PUBLIC_SITEMAP_LIMIT + 1
         private const val MAX_WIKILINK_CATALOG_LIMIT = 5_000
         private const val MAX_BACKLINK_CANDIDATE_LIMIT = 200
+
+        // 장문 게시글 백링크 조회 시 DB 문자열 슬라이스 절대 상한(1 Mi chars, OOM 방지)
+        private const val MAX_BACKLINK_HARD_SCAN_CHARS = 1_048_576
+
+        // 백링크 SQL 후보 압축 시 대상 제목에서 추출할 최대 토큰 수(임의 조정 가능)
+        private const val MAX_BACKLINK_TITLE_TOKENS = 5
         private val ASCII_SEARCH_CHAR_FLAGS =
             ByteArray(128).apply {
                 for (c in "\"'()\\+-*~<>:@^$?[]{}|") {

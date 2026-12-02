@@ -10,6 +10,7 @@ import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.FeedPostDtoMappingFailureType
 import com.back.boundedContexts.post.dto.PostDto
 import com.back.boundedContexts.post.dto.PostWithContentDto
+import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicPostBacklinkItemDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
@@ -17,6 +18,11 @@ import com.back.boundedContexts.post.dto.PublicPostDetailMetaCacheDto
 import com.back.boundedContexts.post.dto.PublicPostDetailSnapshotCacheDto
 import com.back.boundedContexts.post.dto.PublicPostSeriesResBody
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveGroupDto
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveItemDto
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveListResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveRowProjection
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogResBody
 import com.back.boundedContexts.post.dto.TagCountDto
@@ -39,6 +45,7 @@ import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.security.MessageDigest
 import java.time.Clock
+import java.time.Instant
 import java.util.HexFormat
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -236,37 +243,125 @@ class PostPublicReadQueryService(
         kw: String,
         sort: PostSearchSortType1,
     ): PageDto<FeedPostDto> =
+        executePublicSearch(
+            page = page,
+            pageSize = pageSize,
+            kw = kw,
+            tag = "",
+            series = "",
+            sort = sort,
+        )
+
+    @Cacheable(
+        cacheNames = [PostQueryCacheNames.SEARCH],
+        key =
+            "T(com.back.boundedContexts.post.application.service.PostPublicReadQueryService)" +
+                ".buildSearchCacheKeyStatic(#page, #pageSize, #sort, #kw, #tag, #series)",
+        condition =
+            "!T(com.back.boundedContexts.post.application.service.PostPublicReadQueryService)" +
+                ".shouldBypassSearchCache(#page, #kw, #tag, #series)",
+        sync = true,
+    )
+    override fun getPublicSearch(
+        page: Int,
+        pageSize: Int,
+        kw: String,
+        tag: String,
+        series: String,
+        sort: PostSearchSortType1,
+    ): PageDto<FeedPostDto> =
+        executePublicSearch(
+            page = page,
+            pageSize = pageSize,
+            kw = kw,
+            tag = tag,
+            series = series,
+            sort = sort,
+        )
+
+    override fun getPublicSearchFacets(
+        kw: String,
+        tag: String,
+        series: String,
+    ): PublicSearchFacetsResBody =
         runReadQuery(
-            "search",
-            "page=$page size=$pageSize sort=${sort.name} kw=${kw.trim().take(80)}",
+            "search-facets",
+            "kw=${kw.trim().take(40)} tag=${tag.trim().take(24)} series=${series.trim().take(24)}",
         ) {
             postReadBulkheadService.withSearchPermit {
-                if (isSearchNegativeCached(page, pageSize, sort, kw)) {
+                val bypass = shouldBypassSearchCache(page = 1, kw = kw, tag = tag, series = series)
+                val cacheKey = if (!bypass) buildSearchFacetsCacheKey(kw, tag, series) else null
+                if (cacheKey != null) {
+                    readCachedSearchFacets(cacheKey)?.let { cached ->
+                        return@withSearchPermit cached
+                    }
+                }
+                val loaded =
+                    executeReadOnlyTransaction {
+                        postUseCase.findPublicSearchFacets(kw, tag, series)
+                    }
+                if (cacheKey != null) {
+                    cacheSearchFacets(cacheKey, loaded)
+                }
+                loaded
+            }
+        }
+
+    private fun executePublicSearch(
+        page: Int,
+        pageSize: Int,
+        kw: String,
+        tag: String,
+        series: String,
+        sort: PostSearchSortType1,
+    ): PageDto<FeedPostDto> {
+        val normalizedTag = tag.trim()
+        val normalizedSeries = series.trim()
+        return runReadQuery(
+            "search",
+            "page=$page size=$pageSize sort=${sort.name} kw=${kw.trim().take(80)} " +
+                "tag=${normalizedTag.take(40)} series=${normalizedSeries.take(40)}",
+        ) {
+            postReadBulkheadService.withSearchPermit {
+                if (isSearchNegativeCached(page, pageSize, sort, kw, normalizedTag, normalizedSeries)) {
                     return@withSearchPermit PageDto(PagedResult(emptyList(), page, pageSize, 0))
                 }
                 val (postPage, pageDto) =
                     executeReadOnlyTransaction {
-                        val loadedPage = postUseCase.findPagedByKw(kw, sort, page, pageSize)
-                        loadedPage to toFeedPostDtoPage(loadedPage)
+                        val loadedPage =
+                            if (normalizedTag.isBlank() && normalizedSeries.isBlank()) {
+                                postUseCase.findPagedByKw(kw, sort, page, pageSize)
+                            } else {
+                                postUseCase.findPagedByKw(kw, normalizedTag, normalizedSeries, sort, page, pageSize)
+                            }
+                        val snippetsByPostId =
+                            if (kw.trim().isNotBlank() && loadedPage.content.isNotEmpty()) {
+                                postUseCase.findSearchHighlightSnippets(kw, loadedPage.content.map { it.id }).orEmpty()
+                            } else {
+                                emptyMap()
+                            }
+                        loadedPage to toFeedPostDtoPage(loadedPage, snippetsByPostId)
                     }
-                if (shouldCacheSearchNegative(page, kw) && postPage.content.isEmpty()) {
+                val negCacheKey = buildSearchCacheKey(page, pageSize, sort, kw, normalizedTag, normalizedSeries)
+                if (shouldCacheSearchNegative(page, kw, normalizedTag, normalizedSeries) && postPage.content.isEmpty()) {
                     val written =
                         recordCacheWriteFailureSafe(PostQueryCacheNames.SEARCH_NEGATIVE, "put") {
                             cacheManager
                                 .getCache(PostQueryCacheNames.SEARCH_NEGATIVE)
-                                ?.put(buildSearchCacheKey(page, pageSize, sort, kw), true)
+                                ?.put(negCacheKey, true)
                         }
                     if (written) recordCacheResult(PostQueryCacheNames.SEARCH_NEGATIVE, "put")
                 } else if (pageDto.content.isNotEmpty()) {
                     recordCacheWriteFailureSafe(PostQueryCacheNames.SEARCH_NEGATIVE, "evict") {
                         cacheManager
                             .getCache(PostQueryCacheNames.SEARCH_NEGATIVE)
-                            ?.evict(buildSearchCacheKey(page, pageSize, sort, kw))
+                            ?.evict(negCacheKey)
                     }
                 }
                 pageDto
             }
         }
+    }
 
     @Cacheable(
         cacheNames = [PostQueryCacheNames.ITEMS],
@@ -497,14 +592,49 @@ class PostPublicReadQueryService(
         key = "#limit",
         sync = true,
     )
-    override fun getPublicSitemap(limit: Int): PublicSitemapPostsResBody =
-        runReadQuery("sitemap", "limit=$limit") {
+    override fun getPublicSitemap(limit: Int): PublicSitemapPostsResBody = executePublicSitemap(limit = limit, cursorAfterId = null)
+
+    override fun getPublicSitemap(
+        limit: Int,
+        cursor: String?,
+    ): PublicSitemapPostsResBody {
+        val validLimit = limit.coerceIn(1, MAX_SITEMAP_LIMIT)
+        val afterId = cursorCodec.parseSitemapCursor(cursor)
+        val cacheKey: Any = if (afterId == null) validLimit else "cursor:$validLimit:$afterId"
+        readCachedSitemap(cacheKey)?.let { cached ->
+            return cached
+        }
+        val body = executePublicSitemap(limit = validLimit, cursorAfterId = afterId)
+        cacheSitemap(cacheKey, body)
+        return body
+    }
+
+    private fun executePublicSitemap(
+        limit: Int,
+        cursorAfterId: Long?,
+    ): PublicSitemapPostsResBody {
+        val validLimit = limit.coerceIn(1, MAX_SITEMAP_LIMIT)
+        return runReadQuery("sitemap", "limit=$validLimit afterId=${cursorAfterId ?: 0}") {
             postReadBulkheadService.withFeedPermit {
                 executeReadOnlyTransaction {
-                    PublicSitemapPostsResBody(items = postUseCase.getPublicSitemapItems(limit))
+                    val rows = postUseCase.getPublicSitemapItemsAfter(validLimit + 1, cursorAfterId)
+                    val hasNext = rows.size > validLimit
+                    val items = if (hasNext) rows.take(validLimit) else rows
+                    val nextCursor =
+                        if (hasNext && items.isNotEmpty()) {
+                            cursorCodec.encodeSitemapCursor(items.last().id)
+                        } else {
+                            null
+                        }
+                    PublicSitemapPostsResBody(
+                        items = items,
+                        hasNext = hasNext && nextCursor != null,
+                        nextCursor = nextCursor,
+                    )
                 }
             }
         }
+    }
 
     @Cacheable(
         cacheNames = [PostQueryCacheNames.WIKILINK_CATALOG],
@@ -540,32 +670,95 @@ class PostPublicReadQueryService(
                 }
                 val (meta, _) = getOrLoadPublicPostDetailMeta(id)
                 val normalizedTargetTitle = PostWikilinkScanner.normalizeTargetKey(meta.title)
-                val candidates =
+                val batch0 =
                     postReadBulkheadService.withExplorePermit {
                         postUseCase.findPublicBacklinkCandidates(id, BACKLINK_CANDIDATES_LIMIT)
                     }
-                val backlinks =
-                    candidates
-                        .asSequence()
-                        .filter { candidate ->
+                val matchedById = LinkedHashMap<Long, PublicPostBacklinkItemDto>()
+                var scannedCharsTotal = 0
+                var sawTruncatedCandidate = false
+
+                fun scanCandidates(candidates: List<PublicBacklinkCandidateProjection>) {
+                    for (candidate in candidates) {
+                        if (matchedById.size >= MAX_BACKLINKS_RESULT) break
+                        if (scannedCharsTotal >= BACKLINK_TOTAL_SCAN_BUDGET_CHARS) break
+                        if (matchedById.containsKey(candidate.id)) continue
+                        if (candidate.content.length >= LEGACY_BACKLINK_SCAN_CHARS) {
+                            sawTruncatedCandidate = true
+                        }
+                        scannedCharsTotal += minOf(candidate.content.length, BACKLINK_MAX_POST_SCAN_CHARS)
+                        if (
                             PostWikilinkScanner.referencesTargetPost(
                                 markdown = candidate.content,
                                 targetPostId = id,
                                 normalizedTargetTitle = normalizedTargetTitle,
+                                maxScanChars = BACKLINK_MAX_POST_SCAN_CHARS,
                             )
-                        }.take(MAX_BACKLINKS_RESULT)
-                        .map { candidate ->
+                        ) {
                             val resolvedSummary =
                                 candidate.summaryText?.trim()?.takeIf { it.isNotBlank() }
                                     ?: PostSummaryResolver.resolveAutomatic(candidate.title, candidate.content).text
-                            PublicPostBacklinkItemDto(
-                                id = candidate.id,
-                                title = candidate.title,
-                                summary = resolvedSummary,
-                                createdAt = candidate.createdAt,
-                                modifiedAt = candidate.modifiedAt,
-                            )
-                        }.toList()
+                            matchedById[candidate.id] =
+                                PublicPostBacklinkItemDto(
+                                    id = candidate.id,
+                                    title = candidate.title,
+                                    summary = resolvedSummary,
+                                    createdAt = candidate.createdAt,
+                                    modifiedAt = candidate.modifiedAt,
+                                )
+                        }
+                    }
+                }
+
+                scanCandidates(batch0)
+
+                val needsDeepNarrowedScan =
+                    matchedById.size < MAX_BACKLINKS_RESULT &&
+                        scannedCharsTotal < BACKLINK_TOTAL_SCAN_BUDGET_CHARS &&
+                        (batch0.size >= BACKLINK_CANDIDATES_LIMIT || sawTruncatedCandidate)
+                var addedFromNarrowed = false
+                if (needsDeepNarrowedScan) {
+                    var cursorCreatedAt: Instant? = null
+                    var cursorId: Long? = null
+                    var batchIndex = 0
+                    while (
+                        batchIndex < MAX_BACKLINK_CANDIDATE_BATCHES &&
+                        matchedById.size < MAX_BACKLINKS_RESULT &&
+                        scannedCharsTotal < BACKLINK_TOTAL_SCAN_BUDGET_CHARS
+                    ) {
+                        val narrowedBatch =
+                            postReadBulkheadService.withExplorePermit {
+                                postUseCase.findPublicBacklinkCandidatesPage(
+                                    targetPostId = id,
+                                    targetTitle = meta.title,
+                                    cursorCreatedAt = cursorCreatedAt,
+                                    cursorId = cursorId,
+                                    limit = BACKLINK_CANDIDATES_LIMIT,
+                                    maxScanChars = BACKLINK_MAX_POST_SCAN_CHARS,
+                                )
+                            }
+                        if (narrowedBatch.isEmpty()) break
+                        val beforeSize = matchedById.size
+                        scanCandidates(narrowedBatch)
+                        if (matchedById.size > beforeSize) {
+                            addedFromNarrowed = true
+                        }
+                        if (narrowedBatch.size < BACKLINK_CANDIDATES_LIMIT) break
+                        val tail = narrowedBatch.last()
+                        cursorCreatedAt = tail.createdAt
+                        cursorId = tail.id
+                        batchIndex++
+                    }
+                }
+
+                val backlinks =
+                    if (addedFromNarrowed) {
+                        matchedById.values.sortedWith(
+                            compareByDescending<PublicPostBacklinkItemDto> { it.createdAt }.thenByDescending { it.id },
+                        )
+                    } else {
+                        matchedById.values.toList()
+                    }
                 val body = PublicPostBacklinksResBody(items = backlinks)
                 cacheBacklinks(id, body)
                 body
@@ -609,6 +802,113 @@ class PostPublicReadQueryService(
                 }
             }
         }
+
+    override fun getPublicSeriesArchive(): PublicSeriesArchiveListResBody =
+        runReadQuery("series-archive", "public=true") {
+            postReadBulkheadService.withFeedPermit {
+                readCachedSeriesArchive()?.let { cached ->
+                    return@withFeedPermit cached
+                }
+                executeReadOnlyTransaction {
+                    readCachedSeriesArchive()?.let { cached ->
+                        return@executeReadOnlyTransaction cached
+                    }
+                    val rows = postUseCase.findPublicSeriesArchiveRows()
+                    if (rows.isEmpty()) {
+                        val empty = PublicSeriesArchiveListResBody()
+                        cacheSeriesArchive(empty)
+                        return@executeReadOnlyTransaction empty
+                    }
+                    val tagsByPostId = postUseCase.findPublicSeriesPostTags()
+                    val groupedRows = LinkedHashMap<String, MutableList<PublicSeriesArchiveRowProjection>>()
+                    for (row in rows) {
+                        val normalizedName = row.seriesName.trim()
+                        if (normalizedName.isEmpty()) continue
+                        groupedRows.getOrPut(normalizedName) { ArrayList() }.add(row)
+                    }
+
+                    val groups =
+                        groupedRows.entries
+                            .map { (seriesName, seriesRows) ->
+                                buildSeriesArchiveGroup(seriesName, seriesRows, tagsByPostId)
+                            }.sortedWith(
+                                compareByDescending<PublicSeriesArchiveGroupDto> { it.latestUpdatedAt }
+                                    .thenByDescending { it.postCount }
+                                    .thenBy { it.seriesName.lowercase() }
+                                    .thenBy { it.seriesName },
+                            )
+                    val body =
+                        PublicSeriesArchiveListResBody(
+                            series = groups,
+                            totalSeriesCount = groups.size,
+                            totalPostCount = rows.size,
+                        )
+                    cacheSeriesArchive(body)
+                    body
+                }
+            }
+        }
+
+    private fun buildSeriesArchiveGroup(
+        seriesName: String,
+        seriesRows: List<PublicSeriesArchiveRowProjection>,
+        tagsByPostId: Map<Long, List<String>>,
+    ): PublicSeriesArchiveGroupDto {
+        val sortedRows =
+            seriesRows.sortedWith(
+                compareBy<PublicSeriesArchiveRowProjection, Int?>(nullsLast()) { it.seriesOrder }
+                    .thenBy { it.createdAt }
+                    .thenBy { it.id },
+            )
+        var latestUpdatedAt = sortedRows.first().modifiedAt
+        val tagFrequency = HashMap<String, Pair<String, Int>>()
+        val items =
+            sortedRows.map { row ->
+                val rowLatest = maxOf(row.modifiedAt, row.publishedAt ?: row.createdAt)
+                if (rowLatest.isAfter(latestUpdatedAt)) {
+                    latestUpdatedAt = rowLatest
+                }
+                val postTags = tagsByPostId[row.id].orEmpty()
+                val seenPerPost = HashSet<String>()
+                for (rawTag in postTags) {
+                    val trimmed = rawTag.trim()
+                    if (trimmed.isEmpty()) continue
+                    val lower = trimmed.lowercase()
+                    if (lower == PINNED_TAG_KEY || !seenPerPost.add(lower)) continue
+                    val existing = tagFrequency[lower]
+                    if (existing == null) {
+                        tagFrequency[lower] = trimmed to 1
+                    } else {
+                        val bestDisplay = if (trimmed < existing.first) trimmed else existing.first
+                        tagFrequency[lower] = bestDisplay to (existing.second + 1)
+                    }
+                }
+                PublicSeriesArchiveItemDto(
+                    id = row.id,
+                    title = row.title,
+                    summary = row.summary,
+                    seriesOrder = row.seriesOrder,
+                    createdAt = row.createdAt,
+                    modifiedAt = row.modifiedAt,
+                    publishedAt = row.publishedAt,
+                )
+            }
+        val topTags =
+            tagFrequency.values
+                .sortedWith(
+                    compareByDescending<Pair<String, Int>> { it.second }
+                        .thenBy { it.first.lowercase() }
+                        .thenBy { it.first },
+                ).take(MAX_SERIES_ARCHIVE_TAGS)
+                .map { it.first }
+        return PublicSeriesArchiveGroupDto(
+            seriesName = seriesName,
+            postCount = items.size,
+            latestUpdatedAt = latestUpdatedAt,
+            tags = topTags,
+            items = items,
+        )
+    }
 
     override fun getAdjacentPosts(id: Long): AdjacentPostsDto =
         runReadQuery("adjacent", "id=$id") {
@@ -726,9 +1026,11 @@ class PostPublicReadQueryService(
         pageSize: Int,
         sort: PostSearchSortType1,
         kw: String,
+        tag: String = "",
+        series: String = "",
     ): Boolean {
-        if (!shouldCacheSearchNegative(page, kw)) return false
-        val cacheKey = buildSearchCacheKey(page, pageSize, sort, kw)
+        if (!shouldCacheSearchNegative(page, kw, tag, series)) return false
+        val cacheKey = buildSearchCacheKey(page, pageSize, sort, kw, tag, series)
         val cached =
             readNegativeCacheFlag(
                 cacheName = PostQueryCacheNames.SEARCH_NEGATIVE,
@@ -741,14 +1043,103 @@ class PostPublicReadQueryService(
     private fun shouldCacheSearchNegative(
         page: Int,
         kw: String,
-    ): Boolean = page == 1 && !shouldBypassSearchCache(page, kw)
+        tag: String = "",
+        series: String = "",
+    ): Boolean = page == 1 && !shouldBypassSearchCache(page, kw, tag, series)
 
     private fun buildSearchCacheKey(
         page: Int,
         pageSize: Int,
         sort: PostSearchSortType1,
         kw: String,
-    ): String = "page=$page:size=$pageSize:sort=${sort.name}:kw=${toCacheKeyToken(kw)}"
+        tag: String = "",
+        series: String = "",
+    ): String = buildSearchCacheKeyStatic(page, pageSize, sort, kw, tag, series)
+
+    private fun buildSearchFacetsCacheKey(
+        kw: String,
+        tag: String,
+        series: String,
+    ): String = "facets:kw=${toCacheKeyToken(kw)}:tag=${toCacheKeyToken(tag)}:series=${toCacheKeyToken(series)}"
+
+    private fun readCachedSearchFacets(key: String): PublicSearchFacetsResBody? {
+        val cache = cacheManager.getCache(PostQueryCacheNames.SEARCH_FACETS) ?: return null
+        return try {
+            val cached = cache.get(key, PublicSearchFacetsResBody::class.java)
+            recordCacheResult(PostQueryCacheNames.SEARCH_FACETS, if (cached != null) "hit" else "miss")
+            cached
+        } catch (exception: RuntimeException) {
+            logger.warn("search_facets_cache_read_failed cache={} key={} -> evict", PostQueryCacheNames.SEARCH_FACETS, key, exception)
+            runCatching { cache.evict(key) }
+            null
+        }
+    }
+
+    private fun cacheSearchFacets(
+        key: String,
+        body: PublicSearchFacetsResBody,
+    ) {
+        val cache = cacheManager.getCache(PostQueryCacheNames.SEARCH_FACETS) ?: return
+        val written =
+            recordCacheWriteFailureSafe(PostQueryCacheNames.SEARCH_FACETS, "put") {
+                cache.put(key, body)
+            }
+        if (written) recordCacheResult(PostQueryCacheNames.SEARCH_FACETS, "put")
+    }
+
+    private fun readCachedSitemap(key: Any): PublicSitemapPostsResBody? {
+        val cache = cacheManager.getCache(PostQueryCacheNames.SITEMAP) ?: return null
+        return try {
+            val cached = cache.get(key, PublicSitemapPostsResBody::class.java)
+            recordCacheResult(PostQueryCacheNames.SITEMAP, if (cached != null) "hit" else "miss")
+            cached
+        } catch (exception: RuntimeException) {
+            logger.warn("sitemap_cache_read_failed cache={} key={} -> evict", PostQueryCacheNames.SITEMAP, key, exception)
+            runCatching { cache.evict(key) }
+            null
+        }
+    }
+
+    private fun cacheSitemap(
+        key: Any,
+        body: PublicSitemapPostsResBody,
+    ) {
+        val cache = cacheManager.getCache(PostQueryCacheNames.SITEMAP) ?: return
+        val written =
+            recordCacheWriteFailureSafe(PostQueryCacheNames.SITEMAP, "put") {
+                cache.put(key, body)
+            }
+        if (written) recordCacheResult(PostQueryCacheNames.SITEMAP, "put")
+    }
+
+    private fun readCachedSeriesArchive(): PublicSeriesArchiveListResBody? {
+        val cache = cacheManager.getCache(PostQueryCacheNames.SERIES_LIST) ?: return null
+        return try {
+            val cached = cache.get(PUBLIC_SERIES_ARCHIVE_CACHE_KEY, PublicSeriesArchiveListResBody::class.java)
+            recordCacheResult(PostQueryCacheNames.SERIES_LIST, if (cached != null) "hit" else "miss")
+            cached
+        } catch (exception: RuntimeException) {
+            logger.warn(
+                "series_archive_cache_read_failed cache={} key={} -> evict",
+                PostQueryCacheNames.SERIES_LIST,
+                PUBLIC_SERIES_ARCHIVE_CACHE_KEY,
+                exception,
+            )
+            runCatching { cache.evict(PUBLIC_SERIES_ARCHIVE_CACHE_KEY) }
+            null
+        }
+    }
+
+    private fun cacheSeriesArchive(body: PublicSeriesArchiveListResBody) {
+        val cache = cacheManager.getCache(PostQueryCacheNames.SERIES_LIST) ?: return
+        val written =
+            recordCacheWriteFailureSafe(PostQueryCacheNames.SERIES_LIST, "put") {
+                cache.put(PUBLIC_SERIES_ARCHIVE_CACHE_KEY, body)
+            }
+        if (written) {
+            recordCacheResult(PostQueryCacheNames.SERIES_LIST, "put")
+        }
+    }
 
     private fun isDetailNegativeCached(id: Long): Boolean {
         val cached =
@@ -1157,10 +1548,16 @@ class PostPublicReadQueryService(
             (detail.contentHtml?.length ?: 0) +
             256
 
-    private fun toFeedPostDtoPage(postPage: PagedResult<Post>): PageDto<FeedPostDto> =
+    private fun toFeedPostDtoPage(
+        postPage: PagedResult<Post>,
+        snippetsByPostId: Map<Long, String> = emptyMap(),
+    ): PageDto<FeedPostDto> =
         PageDto(
             PagedResult(
-                content = postPage.content.mapNotNull(::toFeedPostDto),
+                content =
+                    postPage.content.mapNotNull { post ->
+                        toFeedPostDto(post, snippetsByPostId[post.id])
+                    },
                 page = postPage.page,
                 pageSize = postPage.pageSize,
                 totalElements = postPage.totalElements,
@@ -1214,9 +1611,13 @@ class PostPublicReadQueryService(
         )
     }
 
-    private fun toFeedPostDto(post: Post): FeedPostDto? =
+    private fun toFeedPostDto(
+        post: Post,
+        highlightSnippet: String? = null,
+    ): FeedPostDto? =
         runCatching {
-            FeedPostDto.from(post, ::recordFeedPostDtoMappingFailure)
+            val base = FeedPostDto.from(post, ::recordFeedPostDtoMappingFailure)
+            if (highlightSnippet.isNullOrEmpty()) base else base.copy(highlightSnippet = highlightSnippet)
         }.getOrElse { exception ->
             recordFeedPostDtoMappingFailure(post.id, FeedPostDtoMappingFailureType.CORE, exception)
             null
@@ -1272,13 +1673,42 @@ class PostPublicReadQueryService(
         }
 
         @JvmStatic
+        @JvmOverloads
         fun shouldBypassSearchCache(
             page: Int,
             kw: String,
+            tag: String = "",
+            series: String = "",
         ): Boolean {
             val normalizedKw = normalizeCacheToken(kw)
-            if (normalizedKw.isBlank()) return true
-            return page > MAX_CACHEABLE_PAGE || normalizedKw.length > MAX_CACHEABLE_KW_LENGTH
+            val normalizedTag = normalizeCacheToken(tag)
+            val normalizedSeries = normalizeCacheToken(series)
+            if (normalizedKw.isBlank() && normalizedTag.isBlank() && normalizedSeries.isBlank()) return true
+            return page > MAX_CACHEABLE_PAGE ||
+                normalizedKw.length > MAX_CACHEABLE_KW_LENGTH ||
+                normalizedTag.length > MAX_CACHEABLE_TAG_LENGTH ||
+                normalizedSeries.length > MAX_CACHEABLE_TAG_LENGTH ||
+                normalizedKw.length + normalizedTag.length + normalizedSeries.length > MAX_CACHEABLE_TOTAL_LENGTH
+        }
+
+        @JvmStatic
+        @JvmOverloads
+        fun buildSearchCacheKeyStatic(
+            page: Int,
+            pageSize: Int,
+            sort: PostSearchSortType1,
+            kw: String,
+            tag: String = "",
+            series: String = "",
+        ): String {
+            val normalizedTag = tag.trim()
+            val normalizedSeries = series.trim()
+            val base = "page=$page:size=$pageSize:sort=${sort.name}:kw=${toCacheKeyToken(kw)}"
+            return if (normalizedTag.isBlank() && normalizedSeries.isBlank()) {
+                base
+            } else {
+                "$base:tag=${toCacheKeyToken(normalizedTag)}:series=${toCacheKeyToken(normalizedSeries)}"
+            }
         }
 
         @JvmStatic
@@ -1327,8 +1757,25 @@ class PostPublicReadQueryService(
         private const val MAX_CACHE_KEY_LOG_LENGTH = 120
         private const val MAX_CACHE_VALUE_LOG_LENGTH = 80
         private const val MAX_CURSOR_PAGE_SIZE = 30
+        private const val MAX_SITEMAP_LIMIT = 10_000
         private const val WIKILINK_CATALOG_LIMIT = 5_000
         private const val BACKLINK_CANDIDATES_LIMIT = 200
         private const val MAX_BACKLINKS_RESULT = 20
+
+        // 기존 2-인자 역링크 후보 쿼리가 본문을 절삭하는 한계(128 Ki chars, PostSummaryProjectionIntegrationTest 기준)
+        private const val LEGACY_BACKLINK_SCAN_CHARS = 131_072
+
+        // 장문 게시글 역링크 스캔 1건당 상한(1 Mi chars, OOM 방지 Fail-Closed)
+        private const val BACKLINK_MAX_POST_SCAN_CHARS = PostWikilinkScanner.HARD_MAX_SCAN_CHARS
+
+        // 요청당 역링크 후보 페이지네이션 최대 배치 수 및 누적 스캔 상한(Fail-Closed)
+        private const val MAX_BACKLINK_CANDIDATE_BATCHES = 10
+        private const val BACKLINK_TOTAL_SCAN_BUDGET_CHARS = 8_388_608
+
+        private const val PUBLIC_SERIES_ARCHIVE_CACHE_KEY = "public"
+        private const val PINNED_TAG_KEY = "pinned"
+
+        // 시리즈 아카이브 그룹별 대표 태그 최대 개수(임의 조정 가능)
+        private const val MAX_SERIES_ARCHIVE_TAGS = 12
     }
 }

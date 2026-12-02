@@ -11,6 +11,8 @@
 /post/api/v1/posts/feed/cursor
 /post/api/v1/posts/related/author
 /post/api/v1/posts/search
+/post/api/v1/posts/search/facets
+/post/api/v1/posts/series
 /post/api/v1/posts/sitemap
 /post/api/v1/posts/tags
 /post/api/v1/posts/wikilink-catalog

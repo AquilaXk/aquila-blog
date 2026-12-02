@@ -17,6 +17,8 @@ import org.springframework.core.annotation.Order
 import org.springframework.core.env.Environment
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
 
@@ -43,13 +45,21 @@ class ApiRateLimitBackstopFilter(
     private val mutationLimitPerMinute: Int = 60,
     @param:Value("\${custom.security.apiRateLimit.authLimitPerMinute:20}")
     private val authLimitPerMinute: Int = 20,
+    @param:Value("\${custom.security.apiRateLimit.internalPublicReadLimitPerMinute:1200}")
+    private val internalPublicReadLimitPerMinute: Int = 1200,
+    @param:Value("\${custom.security.apiRateLimit.internalEdgeToken:}")
+    private val internalEdgeToken: String = "",
 ) : OncePerRequestFilter() {
+    private val configuredInternalEdgeTokenBytes: ByteArray? =
+        internalEdgeToken.trim().takeIf { it.isNotEmpty() }?.toByteArray(StandardCharsets.UTF_8)
+
     init {
         require(publicReadLimitPerMinute > 0) { "publicReadLimitPerMinute must be > 0" }
         require(privateReadLimitPerMinute > 0) { "privateReadLimitPerMinute must be > 0" }
         require(streamReadLimitPerMinute > 0) { "streamReadLimitPerMinute must be > 0" }
         require(mutationLimitPerMinute > 0) { "mutationLimitPerMinute must be > 0" }
         require(authLimitPerMinute > 0) { "authLimitPerMinute must be > 0" }
+        require(internalPublicReadLimitPerMinute > 0) { "internalPublicReadLimitPerMinute must be > 0" }
     }
 
     override fun shouldNotFilter(request: HttpServletRequest): Boolean {
@@ -57,7 +67,7 @@ class ApiRateLimitBackstopFilter(
         if (!enabled) return true
         val path = requestPath(request)
         if (path == "/actuator" || path.startsWith("/actuator/")) return true
-        val bucket = bucketFor(request.method, path) ?: return true
+        val bucket = bucketFor(request, path) ?: return true
         request.setAttribute(RESOLVED_BUCKET_ATTRIBUTE, bucket)
         return false
     }
@@ -106,10 +116,10 @@ class ApiRateLimitBackstopFilter(
     }
 
     private fun bucketFor(
-        rawMethod: String,
+        request: HttpServletRequest,
         path: String,
     ): Bucket? {
-        val method = rawMethod.uppercase()
+        val method = request.method.uppercase()
         if (method == "OPTIONS") return null
         if (isAuthPath(path)) {
             return Bucket("auth", authLimitPerMinute)
@@ -118,7 +128,7 @@ class ApiRateLimitBackstopFilter(
             return Bucket("stream-read", streamReadLimitPerMinute)
         }
         if (method in SAFE_METHODS && publicApiRequestMatcher.isPublicReadSafe(method, path)) {
-            return Bucket("public-read", publicReadLimitPerMinute)
+            return resolvePublicReadBucket(request)
         }
         if (method in SAFE_METHODS && API_PATH_REGEX.matches(path)) {
             return Bucket("private-read", privateReadLimitPerMinute)
@@ -127,6 +137,26 @@ class ApiRateLimitBackstopFilter(
             return Bucket("mutation", mutationLimitPerMinute)
         }
         return null
+    }
+
+    private fun resolvePublicReadBucket(request: HttpServletRequest): Bucket {
+        val providedToken = request.getHeader(INTERNAL_EDGE_RATE_LIMIT_TOKEN_HEADER)?.trim().orEmpty()
+        if (providedToken.isEmpty()) {
+            return Bucket("public-read", publicReadLimitPerMinute)
+        }
+        val expectedBytes = configuredInternalEdgeTokenBytes
+        val clientIpResolver = clientIpResolverProvider.getIfAvailable() ?: ClientIpResolver()
+        val isTrustedPeer = clientIpResolver.isTrustedProxyRemoteAddr(request.remoteAddr)
+        val providedBytes = providedToken.toByteArray(StandardCharsets.UTF_8)
+        val tokenMatches =
+            expectedBytes != null &&
+                isTrustedPeer &&
+                MessageDigest.isEqual(expectedBytes, providedBytes)
+        if (!tokenMatches) {
+            meterRegistryProvider.getIfAvailable()?.counter("api_rate_limit_internal_token_rejected_total")?.increment()
+            return Bucket("public-read", publicReadLimitPerMinute)
+        }
+        return Bucket("internal-public-read", internalPublicReadLimitPerMinute)
     }
 
     private fun isAuthPath(path: String): Boolean = AUTH_PATHS.any { it.matches(path) }
@@ -186,7 +216,7 @@ class ApiRateLimitBackstopFilter(
             request.removeAttribute(RESOLVED_BUCKET_ATTRIBUTE)
             return cached
         }
-        return bucketFor(request.method, requestPath(request))
+        return bucketFor(request, requestPath(request))
             ?: error("ApiRateLimitBackstopFilter invoked without a rate-limit bucket.")
     }
 
@@ -196,6 +226,7 @@ class ApiRateLimitBackstopFilter(
     )
 
     companion object {
+        internal const val INTERNAL_EDGE_RATE_LIMIT_TOKEN_HEADER = "X-Internal-Edge-Rate-Limit-Token"
         private const val RESOLVED_BUCKET_ATTRIBUTE = "com.back.security.rateLimit.resolvedBucket"
 
         // 근거·제약 고정 값: 버킷 설정 프로퍼티(`*PerMinute`) 단위와 일치해야 하는 1분 고정 윈도우다.

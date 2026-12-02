@@ -17,6 +17,7 @@ object PostCacheTags {
     const val SEARCH = "post-search"
     const val TAGS = "post-tags"
     const val SITEMAP = "post-sitemap"
+    const val SERIES = "post-series"
     const val DETAIL = "post-detail"
     const val IMAGES = "post-images"
 
@@ -60,6 +61,7 @@ object PostCacheTags {
             add(SEARCH)
             add(TAGS)
             add(SITEMAP)
+            add(SERIES)
             add(DETAIL)
             add(IMAGES)
             add(byPostId(postId))

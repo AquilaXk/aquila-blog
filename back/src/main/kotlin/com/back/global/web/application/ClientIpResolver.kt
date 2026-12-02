@@ -24,6 +24,11 @@ class ClientIpResolver {
         return remoteIp.orEmpty()
     }
 
+    fun isTrustedProxyRemoteAddr(remoteAddr: String?): Boolean {
+        val remoteIp = IpAddressNormalizer.normalize(remoteAddr) ?: return false
+        return isTrustedProxyAddress(remoteIp)
+    }
+
     private fun resolveForwardedClientIp(request: HttpServletRequest): String? {
         resolveSingleHeaderIp(request, "CF-Connecting-IP")?.let { return it }
         resolveSingleHeaderIp(request, "True-Client-IP")?.let { return it }

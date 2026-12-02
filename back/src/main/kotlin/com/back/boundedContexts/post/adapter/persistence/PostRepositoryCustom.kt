@@ -6,6 +6,8 @@ import com.back.boundedContexts.post.domain.PostAttr
 import com.back.boundedContexts.post.dto.PostInteractionReadStateDto
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveRowProjection
 import com.back.boundedContexts.post.dto.PublicSeriesPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostItemDto
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogItemDto
@@ -37,6 +39,24 @@ interface PostRepositoryCustom {
         tag: String,
         pageable: Pageable,
     ): Page<Post>
+
+    fun findQPagedByKw(
+        kw: String,
+        tag: String,
+        series: String,
+        pageable: Pageable,
+    ): Page<Post>
+
+    fun findSearchHighlightSnippets(
+        kw: String,
+        postIds: List<Long>,
+    ): Map<Long, String>
+
+    fun findPublicSearchFacets(
+        kw: String,
+        tag: String,
+        series: String,
+    ): PublicSearchFacetsResBody
 
     fun findPublicByCursor(
         cursorSortValue: Long?,
@@ -75,11 +95,25 @@ interface PostRepositoryCustom {
 
     fun findPublicSitemapItems(limit: Int): List<PublicSitemapPostItemDto>
 
+    fun findPublicSitemapItemsAfter(
+        limit: Int,
+        cursorAfterId: Long?,
+    ): List<PublicSitemapPostItemDto>
+
     fun findPublicWikilinkCatalogItems(limit: Int): List<PublicWikilinkCatalogItemDto>
 
     fun findPublicBacklinkCandidates(
         targetPostId: Long,
         limit: Int,
+    ): List<PublicBacklinkCandidateProjection>
+
+    fun findPublicBacklinkCandidatesPage(
+        targetPostId: Long,
+        targetTitle: String,
+        cursorCreatedAt: Instant?,
+        cursorId: Long?,
+        limit: Int,
+        maxScanChars: Int,
     ): List<PublicBacklinkCandidateProjection>
 
     fun findInteractionReadStateById(id: Long): PostInteractionReadStateDto?
@@ -122,6 +156,10 @@ interface PostRepositoryCustom {
         seriesName: String,
         limit: Int,
     ): List<PublicSeriesPostItemDto>
+
+    fun findPublicSeriesArchiveRows(): List<PublicSeriesArchiveRowProjection>
+
+    fun findPublicSeriesPostTags(): Map<Long, List<String>>
 
     fun findDistinctSeriesNamesByAuthor(
         authorId: Long,

@@ -76,6 +76,47 @@ internal class PostPublicCursorCodec(
         return "$payload:${signCursorPayload(payload, cursorKeyring.current.secretKeySpec)}"
     }
 
+    fun encodeSitemapCursor(lastId: Long): String {
+        if (lastId <= 0L) {
+            throw AppException(ErrorCode.BAD_REQUEST, "sitemap cursor id 값이 유효하지 않습니다.")
+        }
+        val payload = "${SITEMAP_CURSOR_PREFIX}:${cursorKeyring.current.version}:${clock.instant().epochSecond}:$lastId"
+        return "$payload:${signCursorPayload(payload, cursorKeyring.current.secretKeySpec)}"
+    }
+
+    fun parseSitemapCursor(raw: String?): Long? {
+        val value = raw?.trim().orEmpty()
+        if (value.isBlank()) return null
+        // 형식: sm:<version>:<issuedAt>:<lastId>:<sig>
+        if (!value.startsWith("$SITEMAP_CURSOR_PREFIX:")) {
+            throw AppException(ErrorCode.BAD_REQUEST, "sitemap cursor 형식이 올바르지 않습니다.")
+        }
+        val c0 = SITEMAP_CURSOR_PREFIX.length
+        val c1 = value.indexOf(':', c0 + 1)
+        val c2 = if (c1 >= 0) value.indexOf(':', c1 + 1) else -1
+        val c3 = if (c2 >= 0) value.indexOf(':', c2 + 1) else -1
+        if (c3 < 0 || value.indexOf(':', c3 + 1) >= 0) {
+            throw AppException(ErrorCode.BAD_REQUEST, "sitemap cursor 형식이 올바르지 않습니다.")
+        }
+        val key = cursorKeyring.keyForVersionRange(value, c0 + 1, c1, clock.instant().epochSecond)
+        val issuedAtEpochSeconds =
+            parseCanonicalPositiveDecimalRange(value, c1 + 1, c2)
+                ?: throw AppException(ErrorCode.BAD_REQUEST, "sitemap cursor issuedAt 형식이 올바르지 않습니다.")
+        val lastId =
+            parseCanonicalPositiveDecimalRange(value, c2 + 1, c3)
+                ?: throw AppException(ErrorCode.BAD_REQUEST, "sitemap cursor id 형식이 올바르지 않습니다.")
+        verifyCursorTokenRange(
+            sortValue = 0L,
+            id = lastId,
+            value = value,
+            payloadEnd = c3,
+            signatureStart = c3 + 1,
+            key = key,
+            issuedAtEpochSeconds = issuedAtEpochSeconds,
+        )
+        return lastId
+    }
+
     fun toCursorPostRow(
         post: Post,
         sort: PostSearchSortType1,
@@ -89,6 +130,7 @@ internal class PostPublicCursorCodec(
                 PostSearchSortType1.CREATED_AT_ASC,
                 PostSearchSortType1.MODIFIED_AT,
                 PostSearchSortType1.MODIFIED_AT_ASC,
+                PostSearchSortType1.RELEVANCE,
                 -> {
                     val createdAt =
                         try {
@@ -340,6 +382,7 @@ internal class PostPublicCursorCodec(
     }
 
     companion object {
+        private const val SITEMAP_CURSOR_PREFIX = "sm"
         private const val CURSOR_HMAC_ALGORITHM = "HmacSHA256"
 
         // 근거·제약 고정 값: 18바이트(144비트) HMAC 서명을 무패딩 Base64URL로 인코딩하면 정확히 24자가 된다.

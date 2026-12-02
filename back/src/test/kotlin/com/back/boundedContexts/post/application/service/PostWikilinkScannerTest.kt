@@ -60,6 +60,26 @@ class PostWikilinkScannerTest {
                 normalizedTargetTitle = PostWikilinkScanner.normalizeTargetKey("Target Post"),
             ),
         ).isFalse()
+
+        // 확장 스캔 예산(512 KiB)을 지정하면 128 KiB 이후의 링크도 매칭하되 1 MiB 절대 상한은 Fail-Closed 유지
+        assertThat(
+            PostWikilinkScanner.referencesTargetPost(
+                markdown = oversized,
+                targetPostId = 7L,
+                normalizedTargetTitle = PostWikilinkScanner.normalizeTargetKey("Target Post"),
+                maxScanChars = 512 * 1024,
+            ),
+        ).isTrue()
+
+        val beyondHardCeiling = "a".repeat(PostWikilinkScanner.HARD_MAX_SCAN_CHARS + 64) + "\n[[Target Post]]\n"
+        assertThat(
+            PostWikilinkScanner.referencesTargetPost(
+                markdown = beyondHardCeiling,
+                targetPostId = 7L,
+                normalizedTargetTitle = PostWikilinkScanner.normalizeTargetKey("Target Post"),
+                maxScanChars = Int.MAX_VALUE,
+            ),
+        ).isFalse()
         assertThat(PostWikilinkScanner.referencesTargetPost("[[Target Post]]", 0L, "target post")).isFalse()
         assertThat(PostWikilinkScanner.referencesTargetPost("", 7L, "target post")).isFalse()
     }

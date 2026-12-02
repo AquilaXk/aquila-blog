@@ -33,6 +33,10 @@ data class PublicPostDetailMetaCacheDto(
     var seriesName: String? = null,
     var seriesOrder: Int? = null,
     var canonicalUrl: String? = null,
+    var tags: List<String> = emptyList(),
+    var category: List<String> = emptyList(),
+    var wordCount: Int = 0,
+    var readingMinutes: Int = 0,
 ) {
     fun merge(content: PublicPostDetailContentCacheDto): PostWithContentDto {
         val contentHtmlTrust = content.verifyContentHtmlTrust()
@@ -64,12 +68,18 @@ data class PublicPostDetailMetaCacheDto(
             seriesName = seriesName,
             seriesOrder = seriesOrder,
             canonicalUrl = canonicalUrl,
+            tags = tags,
+            category = category,
+            wordCount = wordCount,
+            readingMinutes = readingMinutes,
         )
     }
 
     companion object {
         fun from(post: Post): PublicPostDetailMetaCacheDto {
             val authorProfileImageUrl = post.author.publishedProfileImageUrlVersionedOrDefault
+            val meta = PostMetaExtractor.extract(post.content)
+            val metrics = PostContentMetricsExtractor.extract(post.content, post.contentHtml)
             return PublicPostDetailMetaCacheDto(
                 id = post.id,
                 createdAt = post.createdAt,
@@ -93,6 +103,10 @@ data class PublicPostDetailMetaCacheDto(
                 seriesName = post.seriesName,
                 seriesOrder = post.seriesOrder,
                 canonicalUrl = post.canonicalUrl,
+                tags = meta.tags,
+                category = meta.categories,
+                wordCount = metrics.wordCount,
+                readingMinutes = metrics.readingMinutes,
             )
         }
     }
@@ -153,6 +167,10 @@ data class PublicPostDetailSnapshotCacheDto(
     var seriesName: String? = null,
     var seriesOrder: Int? = null,
     var canonicalUrl: String? = null,
+    var tags: List<String> = emptyList(),
+    var category: List<String> = emptyList(),
+    var wordCount: Int = 0,
+    var readingMinutes: Int = 0,
 ) {
     fun toPostWithContentDto(): PostWithContentDto {
         val contentHtmlTrust =
@@ -190,6 +208,10 @@ data class PublicPostDetailSnapshotCacheDto(
             seriesName = seriesName,
             seriesOrder = seriesOrder,
             canonicalUrl = canonicalUrl,
+            tags = tags,
+            category = category,
+            wordCount = wordCount,
+            readingMinutes = readingMinutes,
         )
     }
 
@@ -223,6 +245,10 @@ data class PublicPostDetailSnapshotCacheDto(
                 seriesName = detail.seriesName,
                 seriesOrder = detail.seriesOrder,
                 canonicalUrl = detail.canonicalUrl,
+                tags = detail.tags,
+                category = detail.category,
+                wordCount = detail.wordCount,
+                readingMinutes = detail.readingMinutes,
             )
     }
 }

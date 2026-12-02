@@ -13,5 +13,7 @@ data class PublicSitemapPostItemDto(
 )
 
 data class PublicSitemapPostsResBody(
-    val items: List<PublicSitemapPostItemDto>,
+    val items: List<PublicSitemapPostItemDto> = emptyList(),
+    val hasNext: Boolean = false,
+    val nextCursor: String? = null,
 )

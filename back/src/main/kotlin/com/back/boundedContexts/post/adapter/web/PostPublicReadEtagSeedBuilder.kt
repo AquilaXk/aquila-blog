@@ -8,6 +8,8 @@ import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostSeriesResBody
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
+import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
+import com.back.boundedContexts.post.dto.PublicSeriesArchiveListResBody
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogResBody
 import com.back.boundedContexts.post.dto.TagCountDto
@@ -30,6 +32,49 @@ class PostPublicReadEtagSeedBuilder {
     ): String {
         val writer = Utf8ChunkDigest.newWeakEtagWriter()
         writeFeedPageSeed(writer, source, page, pageSize, sort, kw, tag, data)
+        return writer.finishWeakEtag()
+    }
+
+    fun buildSearchPageWeakEtag(
+        source: String,
+        page: Int,
+        pageSize: Int,
+        sort: PostSearchSortType1,
+        kw: String = "",
+        tag: String = "",
+        series: String = "",
+        data: PageDto<FeedPostDto>,
+    ): String {
+        val writer = Utf8ChunkDigest.newWeakEtagWriter()
+        writeFeedPageSeed(writer, source, page, pageSize, sort, kw, tag, data)
+        val trimmedSeries = series.trim()
+        if (trimmedSeries.isNotEmpty()) {
+            writer.appendAscii("|series=").appendLengthPrefixedUtf8(trimmedSeries)
+        }
+        return writer.finishWeakEtag()
+    }
+
+    fun buildSearchFacetsWeakEtag(
+        kw: String,
+        tag: String,
+        series: String,
+        data: PublicSearchFacetsResBody,
+    ): String {
+        val writer = Utf8ChunkDigest.newWeakEtagWriter()
+        writer.appendAscii("search-facets|kw=").appendTrimmedUtf8(kw)
+        writer.appendAscii("|tag=").appendTrimmedUtf8(tag)
+        writer.appendAscii("|series=").appendTrimmedUtf8(series)
+        writer.appendAscii("|total=").appendLong(data.totalPosts)
+        writer.appendAscii("|tags=").appendInt(data.tags.size)
+        for (item in data.tags) {
+            writer.appendChar('|').appendLengthPrefixedUtf8(item.tag)
+            writer.appendChar(':').appendInt(item.count)
+        }
+        writer.appendAscii("|seriesList=").appendInt(data.series.size)
+        for (item in data.series) {
+            writer.appendChar('|').appendLengthPrefixedUtf8(item.seriesName)
+            writer.appendChar(':').appendLong(item.count)
+        }
         return writer.finishWeakEtag()
     }
 
@@ -186,6 +231,27 @@ class PostPublicReadEtagSeedBuilder {
         return writer.finishWeakEtag()
     }
 
+    fun buildSeriesArchiveWeakEtag(data: PublicSeriesArchiveListResBody): String {
+        val writer = Utf8ChunkDigest.newWeakEtagWriter()
+        writer.appendAscii("series-archive|seriesCount=").appendInt(data.totalSeriesCount)
+        writer.appendAscii("|postCount=").appendInt(data.totalPostCount)
+        for (group in data.series) {
+            writer.appendChar('|').appendLengthPrefixedUtf8(group.seriesName)
+            writer.appendChar(':').appendInt(group.postCount)
+            writer.appendChar(':').appendLong(toEpochMillis(group.latestUpdatedAt))
+            writeLengthPrefixedStringList(writer, group.tags)
+            for (item in group.items) {
+                writer.appendChar(',').appendLong(item.id)
+                writer.appendChar(':').appendInt(item.seriesOrder ?: -1)
+                writer.appendChar(':').appendLong(toEpochMillis(item.modifiedAt))
+                writer.appendChar(':').appendLong(item.publishedAt?.let(::toEpochMillis) ?: -1L)
+                writer.appendChar(':').appendLengthPrefixedUtf8(item.title)
+                writer.appendChar(':').appendLengthPrefixedUtf8(item.summary)
+            }
+        }
+        return writer.finishWeakEtag()
+    }
+
     fun buildPostDetailWeakEtag(detail: PostWithContentDto): String {
         val writer = Utf8ChunkDigest.newWeakEtagWriter()
         writer.appendAscii("detail|id=").appendLong(detail.id)
@@ -216,6 +282,15 @@ class PostPublicReadEtagSeedBuilder {
         writer.appendAscii("|series=").appendNullableLengthPrefixedUtf8(detail.seriesName)
         writer.appendChar(':').appendInt(detail.seriesOrder ?: -1)
         writer.appendAscii("|canonical=").appendNullableLengthPrefixedUtf8(detail.canonicalUrl)
+        writer.appendAscii("|tags=")
+        writeLengthPrefixedStringList(writer, detail.tags)
+        writer.appendAscii("|category=")
+        writeLengthPrefixedStringList(writer, detail.category)
+        writer
+            .appendAscii("|metrics=")
+            .appendInt(detail.wordCount)
+            .appendChar(':')
+            .appendInt(detail.readingMinutes)
         return writer.finishWeakEtag()
     }
 
@@ -243,9 +318,17 @@ class PostPublicReadEtagSeedBuilder {
     fun buildSitemapWeakEtag(
         limit: Int,
         data: PublicSitemapPostsResBody,
+    ): String = buildSitemapWeakEtag(limit = limit, cursor = null, data = data)
+
+    fun buildSitemapWeakEtag(
+        limit: Int,
+        cursor: String?,
+        data: PublicSitemapPostsResBody,
     ): String {
         val writer = Utf8ChunkDigest.newWeakEtagWriter()
         writer.appendAscii("sitemap|limit=").appendInt(limit)
+        writer.appendAscii("|cursor=").appendTrimmedUtf8(cursor.orEmpty())
+        writer.appendAscii("|hasNext=").appendBoolean(data.hasNext)
         writer.appendAscii("|items=")
         for (index in data.items.indices) {
             if (index > 0) writer.appendChar('|')
@@ -515,6 +598,9 @@ class PostPublicReadEtagSeedBuilder {
             writeLengthPrefixedStringList(writer, post.tags)
             writer.appendAscii(":category=")
             writeLengthPrefixedStringList(writer, post.category)
+            if (!post.highlightSnippet.isNullOrEmpty()) {
+                writer.appendAscii(":snippet=").appendLengthPrefixedUtf8(post.highlightSnippet)
+            }
         }
     }
 

@@ -844,7 +844,8 @@
                 "MODIFIED_AT",
                 "MODIFIED_AT_ASC",
                 "HIT_COUNT",
-                "LIKES_COUNT"
+                "LIKES_COUNT",
+                "RELEVANCE"
               ]
             }
           }
@@ -2358,6 +2359,14 @@
               "format": "int32",
               "default": 10000
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2367,6 +2376,26 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/PublicSitemapPostsResBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/post/api/v1/posts/series": {
+      "get": {
+        "tags": [
+          "api-v-1-post-public-read-controller"
+        ],
+        "operationId": "getSeriesArchive",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicSeriesArchiveListResBody"
                 }
               }
             }
@@ -2411,6 +2440,24 @@
             }
           },
           {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -2423,7 +2470,8 @@
                 "MODIFIED_AT",
                 "MODIFIED_AT_ASC",
                 "HIT_COUNT",
-                "LIKES_COUNT"
+                "LIKES_COUNT",
+                "RELEVANCE"
               ]
             }
           }
@@ -2435,6 +2483,55 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/PageDtoFeedPostDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/post/api/v1/posts/search/facets": {
+      "get": {
+        "tags": [
+          "api-v-1-post-public-read-controller"
+        ],
+        "operationId": "searchFacets",
+        "parameters": [
+          {
+            "name": "kw",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicSearchFacetsResBody"
                 }
               }
             }
@@ -2546,7 +2643,8 @@
                 "MODIFIED_AT",
                 "MODIFIED_AT_ASC",
                 "HIT_COUNT",
-                "LIKES_COUNT"
+                "LIKES_COUNT",
+                "RELEVANCE"
               ]
             }
           }
@@ -2605,7 +2703,8 @@
                 "MODIFIED_AT",
                 "MODIFIED_AT_ASC",
                 "HIT_COUNT",
-                "LIKES_COUNT"
+                "LIKES_COUNT",
+                "RELEVANCE"
               ]
             }
           }
@@ -2662,7 +2761,8 @@
                 "MODIFIED_AT",
                 "MODIFIED_AT_ASC",
                 "HIT_COUNT",
-                "LIKES_COUNT"
+                "LIKES_COUNT",
+                "RELEVANCE"
               ]
             }
           }
@@ -2739,7 +2839,8 @@
                 "MODIFIED_AT",
                 "MODIFIED_AT_ASC",
                 "HIT_COUNT",
-                "LIKES_COUNT"
+                "LIKES_COUNT",
+                "RELEVANCE"
               ]
             }
           }
@@ -2805,7 +2906,8 @@
                 "MODIFIED_AT",
                 "MODIFIED_AT_ASC",
                 "HIT_COUNT",
-                "LIKES_COUNT"
+                "LIKES_COUNT",
+                "RELEVANCE"
               ]
             }
           }
@@ -2863,7 +2965,8 @@
                 "MODIFIED_AT",
                 "MODIFIED_AT_ASC",
                 "HIT_COUNT",
-                "LIKES_COUNT"
+                "LIKES_COUNT",
+                "RELEVANCE"
               ]
             }
           }
@@ -2953,7 +3056,8 @@
                 "MODIFIED_AT",
                 "MODIFIED_AT_ASC",
                 "HIT_COUNT",
-                "LIKES_COUNT"
+                "LIKES_COUNT",
+                "RELEVANCE"
               ]
             }
           },
@@ -5225,6 +5329,26 @@
               "string",
               "null"
             ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "category": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "wordCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "readingMinutes": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -6623,6 +6747,12 @@
           "hitCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "highlightSnippet": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -6701,6 +6831,99 @@
             "items": {
               "$ref": "#/components/schemas/PublicSitemapPostItemDto"
             }
+          },
+          "hasNext": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PublicSeriesArchiveGroupDto": {
+        "type": "object",
+        "properties": {
+          "seriesName": {
+            "type": "string"
+          },
+          "postCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "latestUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSeriesArchiveItemDto"
+            }
+          }
+        }
+      },
+      "PublicSeriesArchiveItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "seriesOrder": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "modifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PublicSeriesArchiveListResBody": {
+        "type": "object",
+        "properties": {
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSeriesArchiveGroupDto"
+            }
+          },
+          "totalSeriesCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalPostCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -6715,6 +6938,39 @@
           },
           "pageable": {
             "$ref": "#/components/schemas/PageableDto"
+          }
+        }
+      },
+      "PublicSearchFacetsResBody": {
+        "type": "object",
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagCountDto"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSeriesFacetCountDto"
+            }
+          },
+          "totalPosts": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PublicSeriesFacetCountDto": {
+        "type": "object",
+        "properties": {
+          "seriesName": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

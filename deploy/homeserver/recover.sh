@@ -3,6 +3,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=deploy/homeserver/lib/compose_profiles.sh
+source "${SCRIPT_DIR}/lib/compose_profiles.sh"
 COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.prod.yml"
 ENV_FILE="${SCRIPT_DIR}/.env.prod"
 STATE_FILE="${SCRIPT_DIR}/.active_backend"
@@ -31,20 +33,7 @@ resolve_compose_profiles() {
   if [[ "${split_enabled}" == "true" ]]; then
     raw="${raw},runtime-split"
   fi
-
-  local profile out=""
-  local IFS=','
-  for profile in ${raw}; do
-    profile="${profile//[[:space:]]/}"
-    [[ -n "${profile}" ]] || continue
-    [[ ",${out}," == *",${profile},"* ]] && continue
-    if [[ -z "${out}" ]]; then
-      out="${profile}"
-    else
-      out="${out},${profile}"
-    fi
-  done
-  echo "${out}"
+  merge_compose_profiles "${raw}"
 }
 
 compose() {

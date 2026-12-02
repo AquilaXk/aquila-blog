@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -2606,7 +2606,8 @@ test("deploy workflow는 path-aware stale gate로 backend 영향 후속 변경�
   const ciWorkflow = readFileSync(ciWorkflowPath, "utf8")
   const securityWorkflow = readFileSync(securityWorkflowPath, "utf8")
 
-  assert.match(workflow, /workflow_call: \{\}/)
+  assert.match(workflow, /^  workflow_call:\n    secrets:/m)
+  assert.doesNotMatch(securityWorkflow, /^\s+secrets:\s*inherit\s*$/m)
   assert.doesNotMatch(workflow, /^  workflow_run:/m)
   assert.doesNotMatch(workflow, /select\(\.event == "workflow_run"/)
   assert.match(workflow, /ref: \$\{\{ github\.sha \}\}/)
@@ -5898,6 +5899,39 @@ test("배포 베이스라인·백업·롤백 경로는 monitoring 디렉터리�
   assert.match(workflow, /git archive "\$\{rollback_mon_sha\}" deploy\/homeserver\/monitoring/)
 })
 
+test("compose_profiles 공용 헬퍼는 IFS 변경·글롭 확장 없이 프로필을 중복 제거 병합한다", () => {
+  const composeProfilesLib = path.join(repoRoot, "deploy/homeserver/lib/compose_profiles.sh")
+  for (const relativePath of [
+    "deploy/homeserver/blue_green_deploy.sh",
+    "deploy/homeserver/recover.sh",
+    "deploy/homeserver/rollback_last_deploy.sh",
+  ]) {
+    const source = readFileSync(path.join(repoRoot, relativePath), "utf8")
+    assert.match(source, /source "\$\{SCRIPT_DIR\}\/lib\/compose_profiles\.sh"/, `${relativePath} must source lib/compose_profiles.sh`)
+    assert.match(source, /merge_compose_profiles "\$\{raw\}"/, `${relativePath} must delegate to merge_compose_profiles`)
+    assert.doesNotMatch(source, /local IFS=','/, `${relativePath} must not mutate local IFS`)
+    assert.doesNotMatch(source, /for profile in \$\{raw\}/, `${relativePath} must not word-split raw profiles`)
+  }
 
-
+  const workDir = mkdtempSync(path.join(tmpdir(), "compose-profiles-glob-"))
+  try {
+    writeFileSync(path.join(workDir, "sentinel.txt"), "x\n")
+    const runMerge = (input) => {
+      const result = spawnSync(
+        "bash",
+        ["-c", 'set -euo pipefail; source "$1"; merge_compose_profiles "$2"', "bash", composeProfilesLib, input],
+        { cwd: workDir, encoding: "utf8" },
+      )
+      assert.equal(result.status, 0, result.stderr)
+      return result.stdout.replace(/\n$/, "")
+    }
+    assert.equal(runMerge(""), "")
+    assert.equal(runMerge(", ,  ,"), "")
+    assert.equal(runMerge(" front , runtime-split,front "), "front,runtime-split")
+    assert.equal(runMerge("front,*,runtime-split,*"), "front,*,runtime-split")
+    assert.equal(runMerge("front\nruntime-split\r\nfront"), "front,runtime-split")
+  } finally {
+    rmSync(workDir, { force: true, recursive: true })
+  }
+})
 

@@ -1,7 +1,38 @@
 name: Deploy to Home Server
 
 on:
-  workflow_call: {}
+  # Keep workflow_call secrets optional so docs-only main pushes do not fail at
+  # workflow expansion; validateBackendDeployEnvironment enforces required secrets
+  # fail-closed whenever backend_deploy == 'true'. REPO_SYNC_APP_PRIVATE_KEY is
+  # declared only for repository_dispatch and is not passed by security.yml.
+  workflow_call:
+    secrets:
+      TS_OAUTH_CLIENT_ID:
+        required: false
+      TS_OAUTH_SECRET:
+        required: false
+      TS_OAUTH_TAGS:
+        required: false
+      HOME_SSH_USER:
+        required: false
+      HOME_SSH_PORT:
+        required: false
+      HOME_APP_DIR:
+        required: false
+      HOME_SSH_KEY:
+        required: false
+      HOME_SSH_PRIVATE_KEY:
+        required: false
+      HOME_KNOWN_HOSTS:
+        required: false
+      HOME_SERVER_ENV:
+        required: false
+      HOME_GHCR_USERNAME:
+        required: false
+      HOME_GHCR_TOKEN:
+        required: false
+      REPO_SYNC_APP_PRIVATE_KEY:
+        required: false
   repository_dispatch:
     types:
       - web_frontend_image_ready
@@ -575,8 +606,8 @@ jobs:
 
       - name: Install Trivy for backend image evidence
         env:
-          TRIVY_VERSION: "0.72.0"
-          TRIVY_SHA256: "bbb64b9695866ce4a7a8f5c9592002c5961cab378577fa3f8a040df362b9b2ea"
+          TRIVY_VERSION: "0.77.0"
+          TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
         run: |
           set -euo pipefail
           curl -fsSL --retry 8 --retry-all-errors --retry-max-time 180 -o /tmp/trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
@@ -587,12 +618,13 @@ jobs:
       - name: Pull and scan immutable backend image
         env:
           IMAGE_REF: ${{ steps.backend_image.outputs.back_image_ref }}
+          TRIVY_VERSION: "0.77.0"
         run: |
           set -euo pipefail
           docker pull "${IMAGE_REF}"
           trivy image --severity HIGH,CRITICAL \
             --format cosign-vuln --output "${RUNNER_TEMP}/backend-image-vulnerability.json" "${IMAGE_REF}"
-          node tools/guards/check-vulnerability-exceptions.mjs --filter-trivy-cosign "${RUNNER_TEMP}/backend-image-vulnerability.json" --expected-artifact "${IMAGE_REF}"
+          node tools/guards/check-vulnerability-exceptions.mjs --filter-trivy-cosign "${RUNNER_TEMP}/backend-image-vulnerability.json" --expected-artifact "${IMAGE_REF}" --expected-scanner-version "${TRIVY_VERSION}"
           trivy image \
             --format spdx-json --output "${RUNNER_TEMP}/backend-image.spdx.json" "${IMAGE_REF}"
 

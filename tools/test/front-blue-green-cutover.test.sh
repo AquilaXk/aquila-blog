@@ -16,9 +16,10 @@ repo_root="$(git rev-parse --show-toplevel)"
 cd "${repo_root}"
 
 deploy_script="deploy/homeserver/blue_green_deploy.sh"
+compose_profiles_lib="deploy/homeserver/lib/compose_profiles.sh"
 caddy_source="deploy/homeserver/caddy/Caddyfile"
 
-for required in "${deploy_script}" "${caddy_source}"; do
+for required in "${deploy_script}" "${compose_profiles_lib}" "${caddy_source}"; do
   if [ ! -f "${required}" ]; then
     echo "[test] ${required} is missing from the repository checkout" >&2
     exit 1
@@ -88,6 +89,11 @@ extract_function() {
 
 extracted="${workdir}/extracted.sh"
 : > "${extracted}"
+extract_function "merge_compose_profiles" "${compose_profiles_lib}" >> "${extracted}"
+printf '\n' >> "${extracted}"
+if ! grep -q "^merge_compose_profiles() {" "${extracted}"; then
+  fail "cannot extract merge_compose_profiles from ${compose_profiles_lib}; the harness would evaluate nothing"
+fi
 for fn in "${extracted_functions[@]}"; do
   extract_function "${fn}" "${deploy_script}" >> "${extracted}"
   printf '\n' >> "${extracted}"
@@ -99,7 +105,7 @@ done
 # 원본이 이 목록 밖의 함수를 부르면 bash가 127로 죽고, 그 호출이 조건문 안이면 조건이 false로
 # 흘러 테스트가 조용히 통과한다. 스텁으로 정의하지 않은 프로덕션 함수 이름이 남아 있는지 본다.
 production_functions="${workdir}/production-functions"
-grep -hoE '^[A-Za-z_][A-Za-z0-9_]*\(\)' "${deploy_script}" | sed 's/()$//' | sort -u > "${production_functions}"
+grep -hoE '^[A-Za-z_][A-Za-z0-9_]*\(\)' "${deploy_script}" "${compose_profiles_lib}" | sed 's/()$//' | sort -u > "${production_functions}"
 if [ ! -s "${production_functions}" ]; then
   fail "cannot enumerate production function names; the closure guard would pass vacuously"
 fi

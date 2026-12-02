@@ -5,15 +5,15 @@ PR → `main` merge-blocking vulnerability gates live in `.github/workflows/secu
 
 ## Repository split transition
 
-This repository owns backend/runtime scanning. [AquilaXk/aquila-blog-web](https://github.com/AquilaXk/aquila-blog-web) owns Web
-CodeQL, lockfile scanning, browser/CSP checks, SBOM/image scanning, and Sonar. Its native `osv-scanner.toml` and
-`.trivyignore.yaml` preserve only Web dependency exceptions with explicit expiry dates.
+This repository owns backend and runtime scanning. [AquilaXk/aquila-blog-web](https://github.com/AquilaXk/aquila-blog-web) owns Web
+CodeQL, lockfile scanning, browser CSP checks, SBOM and image scanning, and Sonar. Its native `osv-scanner.toml` and
+`.trivyignore.yaml` stay empty by default. Temporary Web exceptions require an unquoted `YYYY-MM-DD` or RFC3339 future expiry (`ignoreUntil` or `expired_at`), verified by Web security validation.
 
 ## Backend NVD path split (#1344)
 
 | Event | `backend-dependency-check` |
 | --- | --- |
-| `pull_request` | Full OWASP/NVD `dependencyCheckAnalyze` **does not run**. Job succeeds immediately so required-check name drift does not block PRs. PR still relies on dependency-review, OSV, Trivy, and exception schema. |
+| `pull_request` | Full OWASP/NVD `dependencyCheckAnalyze` **does not run**. The job succeeds immediately so required-check name drift does not block PRs. PRs still run `dependency-review`, `codeql`, Trivy `container-image-scan`, Syft `sbom`, and `vulnerability-exception-schema`. |
 | `push` to `main` | Full NVD scan, fail-closed if `NVD_API_KEY` missing |
 | weekly `schedule` / `workflow_dispatch` | Full NVD scan, fail-closed if `NVD_API_KEY` missing |
 
@@ -22,7 +22,7 @@ NVD update outage on main/schedule remains fail-closed (no silent skip). `#1389`
 (`https://dependency-check.github.io/DependencyCheck_Builder/nvd_cache/nvdcve-{0}.json.gz`) so CI does not
 crawl the NVD REST API for ~370k records (that path hung Deploy for hours after `#1388`).
 `#1383`/`#1385` keep limited API retries (`nvd.maxRetryCount=20` / `nvd.delay=4000`) for residual API use.
-Do not wrap the scan in a multi-hour shell retry loop. `backend-dependency-check` timeout is 240 minutes.
+Do not wrap the scan in a multi-hour shell retry loop. The `backend-dependency-check` job timeout is 120 minutes.
 Do not treat PR green as “NVD clean”; trunk/schedule evidence is the full-scan gate.
 `NVD_API_KEY` remains required on the workflow path (fail-closed secret contract); datafeed is the primary
 DB refresh source under that gate.
@@ -46,9 +46,22 @@ DB refresh source under that gate.
 
 ## Container image gate
 
-- Backend: final `FROM` in `back/Dockerfile` (GHCR deploy base)
-- Trivy scope: `--pkg-types os` + `--ignore-unfixed` High/Critical (app/library vulnerabilities are covered by backend NVD)
-- Temporary OS exceptions live in `.github/security/vulnerability-exceptions.yml`
+- Backend target: built image from `back/Dockerfile` (matching the Deploy image)
+- Trivy scope: `--scanners vuln --severity HIGH,CRITICAL` across OS packages and JAR libraries, including unfixed findings
+- Scanner version: pinned Trivy `0.77.0` with `sha256sum --check -` verification in both `security.yml` and `deploy.yml`
+- Temporary exceptions live in `.github/security/vulnerability-exceptions.yml`
+
+## Infrastructure runtime image remediation plan
+
+Homeserver runtime images outside `back/Dockerfile` still carry upstream OS and Go findings (Trivy `0.77.0` baseline on `2026-12-02`):
+
+| Image | Pin owner | Baseline (`CRITICAL` / `HIGH`, fixed) | Remediation plan |
+| --- | --- | --- | --- |
+| `ghcr.io/aquilaxk/minio` | `HOME_SERVER_ENV` (`MINIO_IMAGE`) | `3` / `52` (`3` / `51` fixed) | Rebuild with the latest patched Go toolchain and base OS image, publish a digest-pinned image to GHCR, and update `HOME_SERVER_ENV`. |
+| `ghcr.io/aquilaxk/minio-mc` | `deploy/env/env.contract.json`, `deploy/homeserver/minio_service_identity.sh`, `HOME_SERVER_ENV` (`MINIO_MC_IMAGE`) | `0` / `12` (`0` / `12` fixed) | Rebuild with the latest patched Go toolchain and base OS image. Update the digest allowlist and run `minio-service-account-integration.test.sh`. |
+| `jangka512/pgj` | `HOME_SERVER_ENV` (`DB_IMAGE`), test compose, Testcontainers | `26` / `380` (`25` / `292` fixed) | Replace this image with a first-party `postgres:16-bookworm` build adding `pgroonga` and `pg_stat_statements`. Verify Flyway and restore drills before swapping `DB_IMAGE`. |
+
+`back/Dockerfile` no longer uses `jangka512/pgj` in its build stage, because `bootJar -x test` compiles without PostgreSQL or Redis.
 
 ## Exception allowlist
 
@@ -74,8 +87,8 @@ DB refresh source under that gate.
 `NVD_API_KEY` must exist in repo Actions secrets. Missing secret fails full `backend-dependency-check` on `main` push, weekly schedule, and `workflow_dispatch` (by design). PR path does not consume the secret (#1344).
 
 Full `backend-dependency-check` caches `~/.gradle/dependency-check-data` with a stable
-`owasp-nvd-<os>-<ref>-v2` key (shared across runs on the same ref) and allows up to 240 minutes
-so cold NVD sync is not cancelled by the previous 120-minute job timeout (#1385).
+`owasp-nvd-<os>-<ref>-v2` key shared across runs on the same ref. The job timeout is 120 minutes
+because the ODC Builder datafeed prevents multi-hour NVD REST crawls (#1385, #1389).
 
 ### Local template / owner env
 

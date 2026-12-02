@@ -192,7 +192,39 @@ test("Security calls Deploy only after every push security gate with minimum reu
   assert.deepEqual(deploy.needs, ["securityGatesComplete"])
   assert.equal(deploy.if, "github.event_name == 'push' && needs.securityGatesComplete.result == 'success'")
   assert.equal(deploy.uses, "./.github/workflows/deploy.yml")
-  assert.equal(deploy.secrets, "inherit")
+  const expectedDeploySecrets = {
+    TS_OAUTH_CLIENT_ID: "${{ secrets.TS_OAUTH_CLIENT_ID }}",
+    TS_OAUTH_SECRET: "${{ secrets.TS_OAUTH_SECRET }}",
+    TS_OAUTH_TAGS: "${{ secrets.TS_OAUTH_TAGS }}",
+    HOME_SSH_USER: "${{ secrets.HOME_SSH_USER }}",
+    HOME_SSH_PORT: "${{ secrets.HOME_SSH_PORT }}",
+    HOME_APP_DIR: "${{ secrets.HOME_APP_DIR }}",
+    HOME_SSH_KEY: "${{ secrets.HOME_SSH_KEY }}",
+    HOME_SSH_PRIVATE_KEY: "${{ secrets.HOME_SSH_PRIVATE_KEY }}",
+    HOME_KNOWN_HOSTS: "${{ secrets.HOME_KNOWN_HOSTS }}",
+    HOME_SERVER_ENV: "${{ secrets.HOME_SERVER_ENV }}",
+    HOME_GHCR_USERNAME: "${{ secrets.HOME_GHCR_USERNAME }}",
+    HOME_GHCR_TOKEN: "${{ secrets.HOME_GHCR_TOKEN }}",
+  }
+  const expectedWorkflowCallSecrets = {
+    TS_OAUTH_CLIENT_ID: { required: false },
+    TS_OAUTH_SECRET: { required: false },
+    TS_OAUTH_TAGS: { required: false },
+    HOME_SSH_USER: { required: false },
+    HOME_SSH_PORT: { required: false },
+    HOME_APP_DIR: { required: false },
+    HOME_SSH_KEY: { required: false },
+    HOME_SSH_PRIVATE_KEY: { required: false },
+    HOME_KNOWN_HOSTS: { required: false },
+    HOME_SERVER_ENV: { required: false },
+    HOME_GHCR_USERNAME: { required: false },
+    HOME_GHCR_TOKEN: { required: false },
+    REPO_SYNC_APP_PRIVATE_KEY: { required: false },
+  }
+  assert.deepEqual(deploy.secrets, expectedDeploySecrets)
+  for (const excluded of ["NVD_API_KEY", "CI_DB_PASSWORD", "CI_REDIS_PASSWORD", "REPO_SYNC_APP_PRIVATE_KEY"]) {
+    assert.equal(Object.hasOwn(deploy.secrets, excluded), false, `Security deploy call must not pass ${excluded}`)
+  }
   assert.deepEqual(deploy.permissions, {
     actions: "read",
     attestations: "write",
@@ -205,7 +237,7 @@ test("Security calls Deploy only after every push security gate with minimum reu
   const workflow = deployDocument()
   assert.equal(workflow.jobs.calculateTag.permissions.checks, undefined)
   assert.equal(workflow.jobs.calculateTag.permissions.statuses, undefined)
-  assert.deepEqual(workflow.on.workflow_call, {})
+  assert.deepEqual(workflow.on.workflow_call, { secrets: expectedWorkflowCallSecrets })
   assert.equal(workflow.on.workflow_run, undefined)
   assert.equal(workflow.on.push, undefined)
 
@@ -322,7 +354,7 @@ test("Security gate fails closed after its bounded wait", () => {
 test("reusable Deploy keeps dispatches on an isolated workflow queue", () => {
   const document = deployDocument()
 
-  assert.deepEqual(document.on.workflow_call, {})
+  assert.ok(document.on.workflow_call && typeof document.on.workflow_call.secrets === "object")
   assert.equal(document.on.workflow_run, undefined)
   assert.equal(document.concurrency.group, "${{ github.event_name == 'repository_dispatch' && format('homeserver-deploy-dispatch-{0}', github.run_id) || 'homeserver-deploy-main' }}")
   assert.equal(document.concurrency.queue, "max")
@@ -438,13 +470,14 @@ test("backend image producer publishes only verified native-image evidence", () 
   })
   assert.match(digest.run, /\[\[ ! "\$\{BACKEND_IMAGE_DIGEST\}" =~ \^sha256:\[a-f0-9\]\{64\}\$ \]\]/)
   assert.match(digest.run, /back_image_ref=\$\{IMAGE_NAME\}@\$\{BACKEND_IMAGE_DIGEST\}/)
-  assert.equal(trivyInstall.env.TRIVY_VERSION, "0.72.0")
-  assert.equal(trivyInstall.env.TRIVY_SHA256, "bbb64b9695866ce4a7a8f5c9592002c5961cab378577fa3f8a040df362b9b2ea")
+  assert.equal(trivyInstall.env.TRIVY_VERSION, "0.77.0")
+  assert.equal(trivyInstall.env.TRIVY_SHA256, "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6")
   assert.equal(scan.env.IMAGE_REF, "${{ steps.backend_image.outputs.back_image_ref }}")
+  assert.equal(scan.env.TRIVY_VERSION, "0.77.0")
   assert.match(scan.run, /docker pull "\$\{IMAGE_REF\}"/)
   assert.match(scan.run, /trivy image --severity HIGH,CRITICAL[\s\S]*?--format cosign-vuln --output "\$\{RUNNER_TEMP\}\/backend-image-vulnerability\.json" "\$\{IMAGE_REF\}"/)
   assert.doesNotMatch(scan.run, /--exit-code/)
-  assert.match(scan.run, /node tools\/guards\/check-vulnerability-exceptions\.mjs --filter-trivy-cosign "\$\{RUNNER_TEMP\}\/backend-image-vulnerability\.json" --expected-artifact "\$\{IMAGE_REF\}"/)
+  assert.match(scan.run, /node tools\/guards\/check-vulnerability-exceptions\.mjs --filter-trivy-cosign "\$\{RUNNER_TEMP\}\/backend-image-vulnerability\.json" --expected-artifact "\$\{IMAGE_REF\}" --expected-scanner-version "\$\{TRIVY_VERSION\}"/)
   assert.match(scan.run, /trivy image[\s\S]*?--format spdx-json --output "\$\{RUNNER_TEMP\}\/backend-image\.spdx\.json" "\$\{IMAGE_REF\}"/)
   assert.doesNotMatch(scan.run, /--ignorefile|\.trivyignore\.yaml/)
   assert.doesNotMatch(scan.run, /--format spdx-json[\s\S]*--(?:severity|exit-code)/)

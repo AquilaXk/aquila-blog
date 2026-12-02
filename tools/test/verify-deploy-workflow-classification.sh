@@ -313,7 +313,12 @@ reject_pattern 'repository:[[:space:]]*.*aquila-blog-web' "Platform must not che
 reject_pattern 'Dockerfile\.runtime' "Platform must not reference the Web runtime Dockerfile"
 reject_pattern '(^|[^[:alnum:]_])[Yy][Aa][Rr][Nn]([^[:alnum:]_]|$)' "Platform deploy must not use Yarn"
 reject_pattern 'playwright' "Platform deploy must not install or run Playwright"
-require_pattern 'workflow_call:[[:space:]]*\{\}' "Deploy must be reusable from the Security push DAG"
+require_pattern '^[[:space:]]{2}workflow_call:$' "Deploy must be reusable from the Security push DAG"
+require_pattern '^[[:space:]]{4}secrets:$' "Deploy workflow_call must declare explicit secrets instead of relying on inherit"
+if grep -Eq '^[[:space:]]+secrets:[[:space:]]*inherit([[:space:]]|$)' "${security_workflow}"; then
+  echo "unexpected: Security must pass explicit secrets to Deploy instead of secrets: inherit" >&2
+  exit 1
+fi
 reject_pattern '^[[:space:]]{2}workflow_run:' "Deploy must not retain the legacy workflow_run trigger"
 reject_pattern 'select\(\.event == "workflow_run"' "Deploy must not query legacy workflow_run delivery evidence"
 require_pattern 'DEPLOY_SHA_INPUT:[[:space:]]*\$\{\{ github\.sha \}\}' "Platform deploy identity must be github.sha"

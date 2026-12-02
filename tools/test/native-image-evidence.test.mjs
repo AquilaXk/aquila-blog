@@ -36,12 +36,12 @@ function predicate(predicateType) {
   return {
     invocation: { "builder.id": "", event_id: "", parameters: null, uri: "" },
     scanner: {
-      uri: "pkg:github/aquasecurity/trivy@0.72.0",
-      version: "0.72.0",
+      uri: "pkg:github/aquasecurity/trivy@0.77.0",
+      version: "0.77.0",
       db: { uri: "", version: "" },
       result: {
         SchemaVersion: 2,
-        Trivy: { Version: "0.72.0" },
+        Trivy: { Version: "0.77.0" },
         CreatedAt: "2026-08-27T00:00:00Z",
         ArtifactName: `${subject}@${digest}`,
         ArtifactType: "container_image",
@@ -313,4 +313,15 @@ test("rejects unsupported repositories, source SHAs, subjects, and signer workfl
   assert.notEqual(verify([], { SOURCE_SHA: "A".repeat(40) }).status, 0)
   assert.notEqual(verify([], { IMAGE_SUBJECT: "ghcr.io/aquilaxk/aquila-blog-web-front" }).status, 0)
   assert.notEqual(verify([], { SIGNER_WORKFLOW: "https://github.com/AquilaXk/aquila-blog/.github/workflows/other.yml@refs/heads/main" }).status, 0)
+})
+
+test("rejects a downgraded Trivy scanner version in the vulnerability predicate", () => {
+  const downgraded = predicate(predicateTypes[2])
+  downgraded.scanner.uri = "pkg:github/aquasecurity/trivy@0.72.0"
+  downgraded.scanner.version = "0.72.0"
+  downgraded.scanner.result.Trivy.Version = "0.72.0"
+  const result = verify([null, null, [attestation(predicateTypes[2], {
+    statement: { predicate: downgraded },
+  })]])
+  assert.notEqual(result.status, 0)
 })

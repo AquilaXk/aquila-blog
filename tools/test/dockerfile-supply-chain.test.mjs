@@ -92,3 +92,21 @@ test("uptime_kuma grants the minimal chown/setpriv capabilities required under c
     assert.match(uptimeKumaBlock, new RegExp(`^\\s*-\\s*${cap}$`, "m"), `uptime_kuma missing cap_add ${cap}`)
   }
 })
+
+test("backend Dockerfile builds without PG/Redis bootstrap, sets pipefail, and ends multi-source COPY with slash", () => {
+  const dockerfile = readFileSync(backendDockerfilePath, "utf8")
+
+  assert.doesNotMatch(dockerfile, /jangka512\/pgj|redis-server|initdb|pg_ctl|BUILD_DB_PASSWORD/)
+  assert.match(dockerfile, /^SHELL \["\/bin\/bash", "-o", "pipefail", "-c"\]$/m)
+  const copyLines = dockerfile
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^COPY\s+/i.test(line))
+  assert.ok(copyLines.length > 0)
+  for (const line of copyLines) {
+    const tokens = line.split(/\s+/).slice(1).filter((token) => !token.startsWith("--"))
+    if (tokens.length > 2) {
+      assert.ok(tokens.at(-1).endsWith("/"), `multi-source COPY must end with '/': ${line}`)
+    }
+  }
+})

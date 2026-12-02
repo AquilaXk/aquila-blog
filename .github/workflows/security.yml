@@ -35,7 +35,7 @@ jobs:
           {
             echo "## Backend dependency check (PR path)"
             echo "- Full OWASP/NVD \`dependencyCheckAnalyze\` is deferred to \`main\` push, weekly schedule, and \`workflow_dispatch\` (#1344)."
-            echo "- PR still runs dependency-review, OSV, Trivy, and exception schema gates."
+            echo "- PR still runs dependency-review, CodeQL, Trivy container-image-scan, Syft SBOM, and exception schema gates."
           } >> "${GITHUB_STEP_SUMMARY}"
           echo "PR path: full NVD dependency-check deferred (#1344)."
 
@@ -211,38 +211,42 @@ jobs:
 
       - name: Install Trivy
         env:
-          TRIVY_VERSION: "0.72.0"
+          TRIVY_VERSION: "0.77.0"
+          TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
         run: |
           set -euo pipefail
           curl -fsSL --retry 8 --retry-all-errors --retry-max-time 180 -o /tmp/trivy.tgz \
             "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          printf '%s  %s\n' "${TRIVY_SHA256}" /tmp/trivy.tgz | sha256sum --check -
           tar -xzf /tmp/trivy.tgz -C /tmp trivy
           sudo mv /tmp/trivy /usr/local/bin/trivy
           trivy --version
 
-      - name: Resolve deploy runtime base images
-        id: images
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Backend: final FROM of back/Dockerfile (GHCR build/deploy base).
-          back_image="$(grep -E '^FROM[[:space:]]+' back/Dockerfile | tail -n1 | awk '{print $2}')"
-          if [[ -z "${back_image}" ]]; then
-            echo "failed to parse backend Dockerfile FROM image" >&2
-            exit 1
-          fi
-          echo "back_image=${back_image}" >> "$GITHUB_OUTPUT"
-          echo "back runtime image: ${back_image}"
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4
+
+      - name: Build backend runtime image for scan
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+        with:
+          context: ./back
+          file: ./back/Dockerfile
+          load: true
+          push: false
+          provenance: false
+          tags: aquila-blog-back:security-scan
+          cache-from: type=gha
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
 
       - name: Trivy scan backend runtime image
         env:
-          IMAGE: ${{ steps.images.outputs.back_image }}
+          IMAGE: aquila-blog-back:security-scan
+          TRIVY_VERSION: "0.77.0"
         run: |
           set -euo pipefail
-          # OS packages only: app/library vulnerabilities are gated by backend NVD.
-          trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --pkg-types os \
+          # Match Deploy gate scope: built runtime image (OS + JAR libraries, including unfixed).
+          trivy image --scanners vuln --severity HIGH,CRITICAL \
             --format json --output "${RUNNER_TEMP}/trivy-back.json" "${IMAGE}"
-          node tools/guards/check-vulnerability-exceptions.mjs --filter-trivy "${RUNNER_TEMP}/trivy-back.json"
+          node tools/guards/check-vulnerability-exceptions.mjs --filter-trivy "${RUNNER_TEMP}/trivy-back.json" --expected-scanner-version "${TRIVY_VERSION}"
 
   sbom:
     runs-on: ubuntu-latest
@@ -258,10 +262,12 @@ jobs:
       - name: Install Syft
         env:
           SYFT_VERSION: "v1.19.0"
+          SYFT_SHA256: "1dec148ea36aef68a866e35528974b5dbc106ba0b545f1a262ad977d48294637"
         run: |
           set -euo pipefail
           curl -fsSL --retry 8 --retry-all-errors --retry-max-time 180 -o /tmp/syft.tgz \
             "https://github.com/anchore/syft/releases/download/${SYFT_VERSION}/syft_${SYFT_VERSION#v}_linux_amd64.tar.gz"
+          printf '%s  %s\n' "${SYFT_SHA256}" /tmp/syft.tgz | sha256sum --check -
           tar -xzf /tmp/syft.tgz -C /tmp syft
           sudo mv /tmp/syft /usr/local/bin/syft
           syft version
@@ -346,4 +352,16 @@ jobs:
       packages: write
       statuses: read
     uses: ./.github/workflows/deploy.yml
-    secrets: inherit
+    secrets:
+      TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+      TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+      TS_OAUTH_TAGS: ${{ secrets.TS_OAUTH_TAGS }}
+      HOME_SSH_USER: ${{ secrets.HOME_SSH_USER }}
+      HOME_SSH_PORT: ${{ secrets.HOME_SSH_PORT }}
+      HOME_APP_DIR: ${{ secrets.HOME_APP_DIR }}
+      HOME_SSH_KEY: ${{ secrets.HOME_SSH_KEY }}
+      HOME_SSH_PRIVATE_KEY: ${{ secrets.HOME_SSH_PRIVATE_KEY }}
+      HOME_KNOWN_HOSTS: ${{ secrets.HOME_KNOWN_HOSTS }}
+      HOME_SERVER_ENV: ${{ secrets.HOME_SERVER_ENV }}
+      HOME_GHCR_USERNAME: ${{ secrets.HOME_GHCR_USERNAME }}
+      HOME_GHCR_TOKEN: ${{ secrets.HOME_GHCR_TOKEN }}

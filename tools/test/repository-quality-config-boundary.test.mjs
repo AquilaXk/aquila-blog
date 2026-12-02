@@ -905,4 +905,51 @@ test("actions storage cleanup preserves owasp-nvd caches", () => {
   }
 })
 
+test("Platform Security verifies Trivy and Syft checksums and aligns container scan scope with Deploy", async () => {
+  const security = parseWorkflow(".github/workflows/security.yml")
+  const deploy = parseWorkflow(".github/workflows/deploy.yml")
+  const { DEFAULT_TRIVY_VERSION } = await import("../guards/check-vulnerability-exceptions.mjs")
+
+  const prDeferStep = security.jobs["backend-dependency-check"].steps.find(
+    (step) => step.name === "Defer full NVD scan on pull requests",
+  )
+  assert.ok(prDeferStep)
+  assert.doesNotMatch(prDeferStep.run, /\bOSV\b/)
+
+  const imageSteps = security.jobs["container-image-scan"].steps
+  const trivyInstall = imageSteps.find((step) => step.name === "Install Trivy")
+  const buildStep = imageSteps.find((step) => step.name === "Build backend runtime image for scan")
+  const scanStep = imageSteps.find((step) => step.name === "Trivy scan backend runtime image")
+  const deployTrivyInstall = deploy.jobs.buildAndPush.steps.find(
+    (step) => step.name === "Install Trivy for backend image evidence",
+  )
+
+  assert.equal(trivyInstall.env.TRIVY_VERSION, DEFAULT_TRIVY_VERSION)
+  assert.equal(trivyInstall.env.TRIVY_VERSION, deployTrivyInstall.env.TRIVY_VERSION)
+  assert.equal(trivyInstall.env.TRIVY_SHA256, "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6")
+  assert.equal(trivyInstall.env.TRIVY_SHA256, deployTrivyInstall.env.TRIVY_SHA256)
+  assert.match(trivyInstall.run, /"\$\{TRIVY_SHA256\}" \/tmp\/trivy\.tgz \| sha256sum --check -/)
+  assert.ok(trivyInstall.run.indexOf("sha256sum --check") < trivyInstall.run.indexOf("tar -xzf"))
+
+  assert.match(buildStep.uses, /^docker\/build-push-action@[0-9a-f]{40}\b/)
+  assert.equal(buildStep.with.context, "./back")
+  assert.equal(buildStep.with.file, "./back/Dockerfile")
+  assert.equal(buildStep.with.load, true)
+  assert.equal(buildStep.with.push, false)
+  assert.equal(buildStep.with.provenance, false)
+  assert.equal(scanStep.env.TRIVY_VERSION, DEFAULT_TRIVY_VERSION)
+  assert.match(scanStep.run, /trivy image --scanners vuln --severity HIGH,CRITICAL/)
+  assert.doesNotMatch(scanStep.run, /--ignore-unfixed|--pkg-types\s+os/)
+  assert.match(
+    scanStep.run,
+    /node tools\/guards\/check-vulnerability-exceptions\.mjs --filter-trivy "\$\{RUNNER_TEMP\}\/trivy-back\.json" --expected-scanner-version "\$\{TRIVY_VERSION\}"/,
+  )
+
+  const syftInstall = security.jobs.sbom.steps.find((step) => step.name === "Install Syft")
+  assert.equal(syftInstall.env.SYFT_VERSION, "v1.19.0")
+  assert.equal(syftInstall.env.SYFT_SHA256, "1dec148ea36aef68a866e35528974b5dbc106ba0b545f1a262ad977d48294637")
+  assert.match(syftInstall.run, /"\$\{SYFT_SHA256\}" \/tmp\/syft\.tgz \| sha256sum --check -/)
+  assert.ok(syftInstall.run.indexOf("sha256sum --check") < syftInstall.run.indexOf("tar -xzf"))
+})
+
 

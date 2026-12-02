@@ -6,6 +6,8 @@ set -euo pipefail
 exec </dev/null
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=deploy/homeserver/lib/compose_profiles.sh
+source "${SCRIPT_DIR}/lib/compose_profiles.sh"
 COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.prod.yml"
 ENV_FILE="${SCRIPT_DIR}/.env.prod"
 CADDY_FILE="${SCRIPT_DIR}/caddy/Caddyfile"
@@ -219,20 +221,7 @@ resolve_compose_profiles() {
   if [[ "${RUNTIME_SPLIT_ENABLED}" == "true" ]]; then
     raw="${raw},runtime-split"
   fi
-
-  local profile out=""
-  local IFS=','
-  for profile in ${raw}; do
-    profile="${profile//[[:space:]]/}"
-    [[ -n "${profile}" ]] || continue
-    [[ ",${out}," == *",${profile},"* ]] && continue
-    if [[ -z "${out}" ]]; then
-      out="${profile}"
-    else
-      out="${out},${profile}"
-    fi
-  done
-  echo "${out}"
+  merge_compose_profiles "${raw}"
 }
 
 compose_profile_enabled() {

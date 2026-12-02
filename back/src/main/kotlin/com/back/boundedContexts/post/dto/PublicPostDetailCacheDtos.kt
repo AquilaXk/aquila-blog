@@ -38,6 +38,7 @@ data class PublicPostDetailMetaCacheDto(
     var wordCount: Int = 0,
     var readingMinutes: Int = 0,
     var slug: String? = null,
+    var imageMetadata: Map<String, PostImageMetadataDto> = emptyMap(),
 ) {
     fun merge(content: PublicPostDetailContentCacheDto): PostWithContentDto {
         val contentHtmlTrust = content.verifyContentHtmlTrust()
@@ -72,11 +73,15 @@ data class PublicPostDetailMetaCacheDto(
             wordCount = wordCount,
             readingMinutes = readingMinutes,
             slug = slug,
+            imageMetadata = imageMetadata,
         )
     }
 
     companion object {
-        fun from(post: Post): PublicPostDetailMetaCacheDto {
+        fun from(
+            post: Post,
+            imageMetadata: Map<String, PostImageMetadataDto> = emptyMap(),
+        ): PublicPostDetailMetaCacheDto {
             val authorProfileImageUrl = post.author.publishedProfileImageUrlVersionedOrDefault
             val meta = PostMetaExtractor.extract(post.content)
             val metrics = PostContentMetricsExtractor.extract(post.content, post.contentHtml)
@@ -106,6 +111,7 @@ data class PublicPostDetailMetaCacheDto(
                 wordCount = metrics.wordCount,
                 readingMinutes = metrics.readingMinutes,
                 slug = post.slug,
+                imageMetadata = imageMetadata,
             )
         }
     }
@@ -170,6 +176,7 @@ data class PublicPostDetailSnapshotCacheDto(
     var wordCount: Int = 0,
     var readingMinutes: Int = 0,
     var slug: String? = null,
+    var imageMetadata: Map<String, PostImageMetadataDto> = emptyMap(),
 ) {
     fun toPostWithContentDto(): PostWithContentDto {
         val contentHtmlTrust =
@@ -210,6 +217,7 @@ data class PublicPostDetailSnapshotCacheDto(
             wordCount = wordCount,
             readingMinutes = readingMinutes,
             slug = slug,
+            imageMetadata = imageMetadata,
         )
     }
 
@@ -246,6 +254,7 @@ data class PublicPostDetailSnapshotCacheDto(
                 wordCount = detail.wordCount,
                 readingMinutes = detail.readingMinutes,
                 slug = detail.slug,
+                imageMetadata = detail.imageMetadata,
             )
     }
 }

@@ -4,6 +4,7 @@ import com.back.boundedContexts.member.domain.shared.Member
 import com.back.boundedContexts.post.domain.Post
 import com.back.boundedContexts.post.dto.AdmDeletedPostDto
 import com.back.boundedContexts.post.dto.AdmPostFacetCounts
+import com.back.boundedContexts.post.dto.PostImageMetadataDto
 import com.back.boundedContexts.post.dto.PostInteractionReadStateDto
 import com.back.boundedContexts.post.dto.PostRevisionSnapshotDto
 import com.back.boundedContexts.post.dto.PostRevisionSummaryDto
@@ -298,4 +299,9 @@ interface PostUseCase {
     fun findPublicSeriesArchiveRows(): List<PublicSeriesArchiveRowProjection> = emptyList()
 
     fun findPublicSeriesPostTags(): Map<Long, List<String>> = emptyMap()
+
+    fun findImageMetadataByPostId(
+        postId: Long,
+        thumbnailUrlOrKey: String? = null,
+    ): Map<String, PostImageMetadataDto> = emptyMap()
 }

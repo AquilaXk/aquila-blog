@@ -19,7 +19,9 @@ class PostWebDtoAssembler(
     fun makePostWithContentDto(post: Post): PostWithContentDto {
         val actor = rq.actorOrNull
         val hasAdminRole = rq.hasRole("ADMIN")
-        return PostWithContentDto(post).apply {
+        val baseDto = PostWithContentDto(post)
+        val imageMetadata = postUseCase.findImageMetadataByPostId(post.id, baseDto.thumbnail)
+        return baseDto.copy(imageMetadata = imageMetadata).apply {
             tempDraft = postUseCase.isTempDraft(post)
             actorCanModify = hasAdminRole || post.getCheckActorCanModifyRs(actor).isSuccess
             actorCanDelete = hasAdminRole || post.getCheckActorCanDeleteRs(actor).isSuccess

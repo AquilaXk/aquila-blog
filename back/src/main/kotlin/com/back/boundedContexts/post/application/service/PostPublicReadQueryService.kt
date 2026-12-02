@@ -404,7 +404,11 @@ class PostPublicReadQueryService(
                         }
 
                         val (meta, loadedPost) =
-                            cacheSupport.getOrLoadPublicPostDetailMeta(id, postUseCase::findPublicDetailById)
+                            cacheSupport.getOrLoadPublicPostDetailMeta(
+                                id = id,
+                                findPublicDetailById = postUseCase::findPublicDetailById,
+                                findImageMetadataByPostId = postUseCase::findImageMetadataByPostId,
+                            )
                         val content =
                             cacheSupport.getOrLoadPublicPostDetailContent(
                                 id = id,
@@ -582,7 +586,12 @@ class PostPublicReadQueryService(
                 cacheSupport.readCachedBacklinks(id)?.let { cached ->
                     return@executeReadOnlyTransaction cached
                 }
-                val (meta, _) = cacheSupport.getOrLoadPublicPostDetailMeta(id, postUseCase::findPublicDetailById)
+                val (meta, _) =
+                    cacheSupport.getOrLoadPublicPostDetailMeta(
+                        id = id,
+                        findPublicDetailById = postUseCase::findPublicDetailById,
+                        findImageMetadataByPostId = postUseCase::findImageMetadataByPostId,
+                    )
                 val normalizedTargetTitle = PostWikilinkScanner.normalizeTargetKey(meta.title)
                 val batch0 =
                     postReadBulkheadService.withExplorePermit {
@@ -702,7 +711,15 @@ class PostPublicReadQueryService(
                 executeReadOnlyTransaction {
                     val meta =
                         preloadedMeta
-                            ?: cacheSupport.getOrLoadPublicPostDetailMeta(id, postUseCase::findPublicDetailById).first
+                            ?: run {
+                                val (loadedMeta, _) =
+                                    cacheSupport.getOrLoadPublicPostDetailMeta(
+                                        id = id,
+                                        findPublicDetailById = postUseCase::findPublicDetailById,
+                                        findImageMetadataByPostId = postUseCase::findImageMetadataByPostId,
+                                    )
+                                loadedMeta
+                            }
                     val seriesName = meta.seriesName?.trim()?.takeIf { it.isNotEmpty() }
                     if (!meta.listed || seriesName == null) {
                         return@executeReadOnlyTransaction PublicPostSeriesResBody(seriesName = null, items = emptyList())
@@ -762,7 +779,12 @@ class PostPublicReadQueryService(
                         return@executeReadOnlyTransaction cached
                     }
 
-                    val (meta, _) = cacheSupport.getOrLoadPublicPostDetailMeta(id, postUseCase::findPublicDetailById)
+                    val (meta, _) =
+                        cacheSupport.getOrLoadPublicPostDetailMeta(
+                            id = id,
+                            findPublicDetailById = postUseCase::findPublicDetailById,
+                            findImageMetadataByPostId = postUseCase::findImageMetadataByPostId,
+                        )
                     if (!meta.listed) {
                         val empty = AdjacentPostsDto(null, null)
                         cacheSupport.cacheAdjacentPosts(id, empty)

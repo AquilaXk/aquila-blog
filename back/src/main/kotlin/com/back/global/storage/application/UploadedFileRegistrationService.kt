@@ -39,9 +39,15 @@ class UploadedFileRegistrationService(
         contentType: String,
         fileSize: Long,
         purpose: UploadedFilePurpose,
+        width: Int?,
+        height: Int?,
+        thumbHash: String?,
     ) {
         val normalizedContentType = contentType.ifBlank { "application/octet-stream" }
         val safeFileSize = fileSize.coerceAtLeast(0)
+        val safeWidth = width?.takeIf { it > 0 }
+        val safeHeight = height?.takeIf { it > 0 }
+        val normalizedThumbHash = thumbHash?.takeIf { it.isNotBlank() }
         val purgeAfter = now().plusSeconds(retentionProperties.tempUploadSeconds)
 
         var attempt = 1
@@ -53,6 +59,9 @@ class UploadedFileRegistrationService(
                     safeFileSize = safeFileSize,
                     purpose = purpose,
                     purgeAfter = purgeAfter,
+                    width = safeWidth,
+                    height = safeHeight,
+                    thumbHash = normalizedThumbHash,
                 )
                 return
             } catch (exception: DataIntegrityViolationException) {
@@ -63,6 +72,9 @@ class UploadedFileRegistrationService(
                         safeFileSize = safeFileSize,
                         purpose = purpose,
                         purgeAfter = purgeAfter,
+                        width = safeWidth,
+                        height = safeHeight,
+                        thumbHash = normalizedThumbHash,
                     )
                 ) {
                     return
@@ -86,6 +98,9 @@ class UploadedFileRegistrationService(
         contentType: String,
         fileSize: Long,
         purpose: UploadedFilePurpose,
+        width: Int?,
+        height: Int?,
+        thumbHash: String?,
     ) {
         try {
             registerTempUpload(
@@ -93,6 +108,9 @@ class UploadedFileRegistrationService(
                 contentType = contentType,
                 fileSize = fileSize,
                 purpose = purpose,
+                width = width,
+                height = height,
+                thumbHash = thumbHash,
             )
         } catch (exception: RuntimeException) {
             deleteUploadedObjectAfterRegisterFailure(objectKey, purpose, exception)
@@ -129,6 +147,9 @@ class UploadedFileRegistrationService(
         safeFileSize: Long,
         purpose: UploadedFilePurpose,
         purgeAfter: Instant,
+        width: Int?,
+        height: Int?,
+        thumbHash: String?,
     ) {
         requiresNewTransactionTemplate.executeWithoutResult {
             val uploadedFile =
@@ -136,6 +157,9 @@ class UploadedFileRegistrationService(
                     bucket = storageProperties.bucket
                     contentType = normalizedContentType
                     fileSize = safeFileSize
+                    this.width = width
+                    this.height = height
+                    this.thumbHash = thumbHash
                     markTemporary(purpose, purgeAfter)
                 }
             uploadedFileRepository.save(uploadedFile)
@@ -149,12 +173,18 @@ class UploadedFileRegistrationService(
         safeFileSize: Long,
         purpose: UploadedFilePurpose,
         purgeAfter: Instant,
+        width: Int?,
+        height: Int?,
+        thumbHash: String?,
     ): Boolean =
         requiresNewTransactionTemplate.execute {
             val existing = uploadedFileRepository.findByObjectKey(objectKey) ?: return@execute false
             existing.bucket = storageProperties.bucket
             existing.contentType = normalizedContentType
             existing.fileSize = safeFileSize
+            existing.width = width
+            existing.height = height
+            existing.thumbHash = thumbHash
             existing.markTemporary(purpose, purgeAfter)
             uploadedFileRepository.save(existing)
             uploadedFileRepository.flush()

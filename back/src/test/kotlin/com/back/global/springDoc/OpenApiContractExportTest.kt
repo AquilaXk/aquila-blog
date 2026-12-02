@@ -322,9 +322,19 @@ class OpenApiContractExportTest : BaseControllerIntegrationTest() {
         assertThat(openApiNode.path("paths").has("/post/api/v1/adm/posts/temp/{id}")).isTrue()
         assertThat(openApiNode.path("paths").has("/post/api/v1/adm/posts/series")).isTrue()
         val detailProps = schemas.path("PostWithContentDto").path("properties")
-        listOf("tags", "category", "wordCount", "readingMinutes").forEach { propName ->
+        listOf("tags", "category", "wordCount", "readingMinutes", "imageMetadata").forEach { propName ->
             assertThat(detailProps.has(propName)).describedAs("PostWithContentDto.%s", propName).isTrue()
         }
+        val imageMetaProps = schemas.path("PostImageMetadataDto").path("properties")
+        listOf("width", "height", "thumbHash").forEach { propName ->
+            assertThat(imageMetaProps.has(propName)).describedAs("PostImageMetadataDto.%s", propName).isTrue()
+        }
+        assertTypeSet(propertySchema(openApiNode, "PostImageMetadataDto", "thumbHash"), "string", "null")
+        val uploadResProps = schemas.path("UploadPostImageResBody").path("properties")
+        listOf("key", "url", "markdown", "width", "height", "thumbHash").forEach { propName ->
+            assertThat(uploadResProps.has(propName)).describedAs("UploadPostImageResBody.%s", propName).isTrue()
+        }
+        assertTypeSet(propertySchema(openApiNode, "UploadPostImageResBody", "thumbHash"), "string", "null")
         assertThat(schemas.path("FeedPostDto").path("properties").has("highlightSnippet")).isTrue()
         val sitemapProps = schemas.path("PublicSitemapPostsResBody").path("properties")
         listOf("items", "hasNext", "nextCursor").forEach { propName ->

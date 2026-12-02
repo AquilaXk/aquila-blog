@@ -221,9 +221,23 @@ class CloudOverhaulSecurityAndFormatTest {
         val bmpPath = tempDir.resolve("photo.bmp").also { Files.write(it, rasterBytes("bmp", 64, 64)) }
         val badAvif = tempDir.resolve("bad.avif").also { Files.write(it, validAvifBytes(20_000, 100)) }
 
-        assertThat(validator.validate(avifPath, "image/avif", ImageValidationPolicy.CLOUD_PHOTO).contentType).isEqualTo("image/avif")
-        assertThat(validator.validate(icoPath, "image/x-icon", ImageValidationPolicy.CLOUD_PHOTO).contentType).isEqualTo("image/x-icon")
-        assertThat(validator.validate(bmpPath, "image/bmp", ImageValidationPolicy.CLOUD_PHOTO).contentType).isEqualTo("image/bmp")
+        val avifResult = validator.validate(avifPath, "image/avif", ImageValidationPolicy.CLOUD_PHOTO)
+        assertThat(avifResult.contentType).isEqualTo("image/avif")
+        assertThat(avifResult.width).isEqualTo(1920)
+        assertThat(avifResult.height).isEqualTo(1080)
+        assertThat(avifResult.thumbHash).isNull()
+
+        val icoResult = validator.validate(icoPath, "image/x-icon", ImageValidationPolicy.CLOUD_PHOTO)
+        assertThat(icoResult.contentType).isEqualTo("image/x-icon")
+        assertThat(icoResult.width).isEqualTo(32)
+        assertThat(icoResult.height).isEqualTo(32)
+        assertThat(icoResult.thumbHash).isNull()
+
+        val bmpResult = validator.validate(bmpPath, "image/bmp", ImageValidationPolicy.CLOUD_PHOTO)
+        assertThat(bmpResult.contentType).isEqualTo("image/bmp")
+        assertThat(bmpResult.width).isEqualTo(64)
+        assertThat(bmpResult.height).isEqualTo(64)
+        assertThat(bmpResult.thumbHash).isNotBlank()
 
         assertThatThrownBy { validator.validate(avifPath, "image/avif", ImageValidationPolicy.POST_STRICT) }
             .isInstanceOf(AppException::class.java)

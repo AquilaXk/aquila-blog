@@ -57,6 +57,9 @@ class ApiV1PostImageController(
         val key: String,
         val url: String,
         val markdown: String,
+        val width: Int,
+        val height: Int,
+        val thumbHash: String?,
     )
 
     @PostMapping("/posts/images", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
@@ -79,13 +82,17 @@ class ApiV1PostImageController(
                 contentType = file.contentType,
                 originalFilename = file.originalFilename,
             )
-        val key = postImageStorageService.uploadPostImage(uploadRequest)
+        val uploaded = postImageStorageService.uploadPostImage(uploadRequest)
+        val key = uploaded.key
         val storedMimeType = resolveUploadedImageMimeType(key, file.contentType)
         uploadedFileRetentionService.registerTempUploadWithCompensation(
             objectKey = key,
             contentType = storedMimeType,
             fileSize = file.size,
             purpose = UploadedFilePurpose.POST_IMAGE,
+            width = uploaded.width,
+            height = uploaded.height,
+            thumbHash = uploaded.thumbHash,
         )
         val imageUrl = UploadedFileUrlCodec.buildImageUrl(key)
 
@@ -96,6 +103,9 @@ class ApiV1PostImageController(
                 key = key,
                 url = imageUrl,
                 markdown = "![]($imageUrl)",
+                width = uploaded.width,
+                height = uploaded.height,
+                thumbHash = uploaded.thumbHash,
             ),
         )
     }

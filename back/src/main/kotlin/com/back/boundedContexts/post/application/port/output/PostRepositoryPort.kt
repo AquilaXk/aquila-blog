@@ -6,6 +6,7 @@ import com.back.boundedContexts.post.domain.PostAttr
 import com.back.boundedContexts.post.dto.AdmDeletedPostDto
 import com.back.boundedContexts.post.dto.AdmDeletedPostSnapshotDto
 import com.back.boundedContexts.post.dto.AdmPostFacetCounts
+import com.back.boundedContexts.post.dto.PostImageMetadataDto
 import com.back.boundedContexts.post.dto.PostInteractionReadStateDto
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
@@ -261,4 +262,9 @@ interface PostRepositoryPort {
         authorId: Long,
         limit: Int,
     ): List<String>
+
+    fun findImageMetadataByPostId(
+        postId: Long,
+        thumbnailUrlOrKey: String?,
+    ): Map<String, PostImageMetadataDto>
 }

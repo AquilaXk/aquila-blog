@@ -316,8 +316,91 @@ class PostAuthorDtoMappingTest {
 
         assertThat(meta.id).isEqualTo(10L)
         assertThat(meta.slug).isNull()
+        assertThat(meta.imageMetadata).isEmpty()
         assertThat(snapshot.id).isEqualTo(10L)
         assertThat(snapshot.slug).isNull()
+        assertThat(snapshot.imageMetadata).isEmpty()
+    }
+
+    @Test
+    @DisplayName("Wave 4 호환: PostWithContentDto·캐시 DTO·PostImageMetadataDto는 imageMetadata 직렬화/역직렬화 및 알 수 없는 필드를 안전하게 처리한다")
+    fun `image metadata serializes cleanly and ignores unknown legacy fields`() {
+        val mapper = jacksonObjectMapper()
+        val post = postByAuthor("aquila", "필자")
+        val metadata =
+            linkedMapOf(
+                "/post/api/v1/images/posts/2026/12/a.webp" to
+                    PostImageMetadataDto(width = 1600, height = 900, thumbHash = "1QcSHQRnh493V4dIh4eXh1h4kJ8"),
+                "/post/api/v1/images/posts/2026/12/b.avif" to
+                    PostImageMetadataDto(width = 640, height = 480, thumbHash = null),
+            )
+        val cachedMeta = PublicPostDetailMetaCacheDto.from(post, metadata)
+        val mergedDetail =
+            cachedMeta.merge(PublicPostDetailContentCacheDto.from(post))
+        assertThat(mergedDetail.imageMetadata).isEqualTo(metadata)
+
+        val snapshot = PublicPostDetailSnapshotCacheDto.from(mergedDetail)
+        assertThat(snapshot.toPostWithContentDto().imageMetadata).isEqualTo(metadata)
+
+        val snapshotJson = mapper.writeValueAsString(snapshot)
+        val restoredSnapshot = mapper.readValue(snapshotJson, PublicPostDetailSnapshotCacheDto::class.java)
+        assertThat(restoredSnapshot.imageMetadata).isEqualTo(metadata)
+
+        val unknownEntryJson =
+            """
+            {
+              "width": 320,
+              "height": 240,
+              "thumbHash": "abc123",
+              "futureBlurHashField": true
+            }
+            """.trimIndent()
+        val parsedEntry =
+            mapper
+                .readerFor(PostImageMetadataDto::class.java)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue<PostImageMetadataDto>(unknownEntryJson)
+        assertThat(parsedEntry).isEqualTo(PostImageMetadataDto(width = 320, height = 240, thumbHash = "abc123"))
+
+        val omittedThumbHashJson =
+            """
+            {
+              "width": 640,
+              "height": 480
+            }
+            """.trimIndent()
+        val parsedWithoutThumbHash =
+            mapper
+                .readerFor(PostImageMetadataDto::class.java)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue<PostImageMetadataDto>(omittedThumbHashJson)
+        assertThat(parsedWithoutThumbHash).isEqualTo(PostImageMetadataDto(width = 640, height = 480, thumbHash = null))
+
+        val detailWithLegacyNullMetadataJson =
+            """
+            {
+              "id": 10,
+              "createdAt": "2026-01-02T00:00:00Z",
+              "modifiedAt": "2026-01-02T00:01:00Z",
+              "authorId": 1,
+              "authorName": "필자",
+              "authorProfileImageUrl": "/images/default-avatar.png",
+              "title": "제목",
+              "content": "본문",
+              "contentHtml": "<p>본문</p>",
+              "version": 1,
+              "published": true,
+              "listed": true,
+              "likesCount": 0,
+              "hitCount": 0
+            }
+            """.trimIndent()
+        val restoredDetail =
+            mapper
+                .readerFor(PostWithContentDto::class.java)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue<PostWithContentDto>(detailWithLegacyNullMetadataJson)
+        assertThat(restoredDetail.imageMetadata).isEmpty()
     }
 
     private fun postByAuthor(

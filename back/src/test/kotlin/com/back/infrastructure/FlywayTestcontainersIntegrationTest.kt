@@ -364,6 +364,7 @@ class FlywayTestcontainersIntegrationTest {
                     .configure()
                     .dataSource(dataSource)
                     .locations("filesystem:$concurrentDir")
+                    .target("20261202.05")
                     .baselineOnMigrate(true)
                     .validateOnMigrate(true)
                     .apply {
@@ -511,6 +512,61 @@ class FlywayTestcontainersIntegrationTest {
     }
 
     private fun openConnection(jdbcUrl: String): Connection = DriverManager.getConnection(jdbcUrl, postgres.username, postgres.password)
+
+    @Test
+    @Order(6)
+    fun `uploaded_file image metadata columns are added safely and allow nullable writes`() {
+        flyway().migrate()
+
+        postgres.createConnection("").use { conn ->
+            val columns = mutableMapOf<String, Triple<String, Int?, String>>()
+            conn
+                .prepareStatement(
+                    """
+                    SELECT column_name, data_type, character_maximum_length, is_nullable
+                    FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'uploaded_file'
+                      AND column_name IN ('width', 'height', 'thumb_hash')
+                    """.trimIndent(),
+                ).use { stmt ->
+                    stmt.executeQuery().use { rs ->
+                        while (rs.next()) {
+                            val maxLen = rs.getObject("character_maximum_length")?.let { (it as Number).toInt() }
+                            columns[rs.getString("column_name")] =
+                                Triple(
+                                    rs.getString("data_type"),
+                                    maxLen,
+                                    rs.getString("is_nullable"),
+                                )
+                        }
+                    }
+                }
+
+            assertEquals(Triple("integer", null, "YES"), columns["width"])
+            assertEquals(Triple("integer", null, "YES"), columns["height"])
+            assertEquals(Triple("character varying", 64, "YES"), columns["thumb_hash"])
+
+            conn.autoCommit = false
+            val withMetaKey = "posts/2026/12/flyway-meta.webp"
+            val nullMetaKey = "posts/2026/12/flyway-null.avif"
+            conn
+                .prepareStatement(
+                    """
+                    INSERT INTO public.uploaded_file (
+                        id, object_key, bucket, content_type, file_size, purpose, status, width, height, thumb_hash
+                    ) VALUES
+                      (nextval('uploaded_file_seq'), ?, 'bucket', 'image/webp', 100, 'POST_IMAGE', 'TEMP', 1200, 800, 'thumb123'),
+                      (nextval('uploaded_file_seq'), ?, 'bucket', 'image/avif', 200, 'POST_IMAGE', 'TEMP', NULL, NULL, NULL)
+                    """.trimIndent(),
+                ).use { stmt ->
+                    stmt.setString(1, withMetaKey)
+                    stmt.setString(2, nullMetaKey)
+                    assertEquals(2, stmt.executeUpdate())
+                }
+            conn.rollback()
+        }
+    }
 
     private fun createInvalidRemnantIndex(jdbcUrl: String) {
         openConnection(jdbcUrl).use { blocker ->

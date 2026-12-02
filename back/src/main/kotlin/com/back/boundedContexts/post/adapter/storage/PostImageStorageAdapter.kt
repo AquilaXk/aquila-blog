@@ -73,7 +73,7 @@ class PostImageStorageAdapter(
             outcome.result
         }
 
-    override fun uploadPostImage(request: PostImageStoragePort.UploadImageRequest): String {
+    override fun uploadPostImage(request: PostImageStoragePort.UploadImageRequest): PostImageStoragePort.UploadImageResult {
         validateUploadContentLength(
             contentLength = request.contentLength,
             emptyMessage = "이미지 파일이 비어 있습니다.",
@@ -101,7 +101,12 @@ class PostImageStorageAdapter(
                 throw AppException(ErrorCode.INTERNAL_ERROR, "이미지 업로드에 실패했습니다.")
             }
 
-            return key
+            return PostImageStoragePort.UploadImageResult(
+                key = key,
+                width = validatedImage.width,
+                height = validatedImage.height,
+                thumbHash = validatedImage.thumbHash,
+            )
         } finally {
             preparedUpload.deleteQuietly()
         }

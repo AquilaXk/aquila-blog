@@ -899,8 +899,23 @@ class PostPublicReadResponseFactoryTest {
         val baseEtag = responseFactory.buildPostDetailWeakEtag(detail)
         val shiftedPublishedAtEtag =
             responseFactory.buildPostDetailWeakEtag(detail.copy(publishedAt = publishedAt.plusSeconds(60)))
+        val withImageMetadataEtag =
+            responseFactory.buildPostDetailWeakEtag(
+                detail.copy(
+                    imageMetadata =
+                        mapOf(
+                            "/post/api/v1/images/posts/2026/12/a.webp" to
+                                com.back.boundedContexts.post.dto
+                                    .PostImageMetadataDto(1200, 630, "hash123"),
+                            "/post/api/v1/images/posts/2026/12/b.avif" to
+                                com.back.boundedContexts.post.dto
+                                    .PostImageMetadataDto(640, 480, null),
+                        ),
+                ),
+            )
         assertThat(baseEtag).startsWith("W/\"")
         assertThat(shiftedPublishedAtEtag).isNotEqualTo(baseEtag)
+        assertThat(withImageMetadataEtag).isNotEqualTo(baseEtag)
 
         val anonResponse = MockHttpServletResponse()
         val anonResult =

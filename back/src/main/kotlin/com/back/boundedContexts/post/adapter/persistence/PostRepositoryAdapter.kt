@@ -8,6 +8,7 @@ import com.back.boundedContexts.post.domain.PostAttr
 import com.back.boundedContexts.post.dto.AdmDeletedPostDto
 import com.back.boundedContexts.post.dto.AdmDeletedPostSnapshotDto
 import com.back.boundedContexts.post.dto.AdmPostFacetCounts
+import com.back.boundedContexts.post.dto.PostImageMetadataDto
 import com.back.boundedContexts.post.dto.PostInteractionReadStateDto
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
@@ -282,6 +283,11 @@ class PostRepositoryAdapter(
         authorId: Long,
         limit: Int,
     ): List<String> = postRepository.findDistinctSeriesNamesByAuthor(authorId, limit)
+
+    override fun findImageMetadataByPostId(
+        postId: Long,
+        thumbnailUrlOrKey: String?,
+    ): Map<String, PostImageMetadataDto> = postImageReferenceRepository.findImageMetadataByPostId(postId, thumbnailUrlOrKey)
 
     private fun PostRepositoryPort.PagedQuery.toPageRequest(): PageRequest =
         PageRequest.of(

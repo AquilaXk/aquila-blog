@@ -760,6 +760,40 @@ class UploadedFileRetentionServiceConflictRecoveryTest {
         override fun findByObjectKey(objectKey: String): UploadedFile? = store[objectKey]
     }
 
+    @Test
+    fun `registerTempUpload은 width와 height와 thumbHash를 저장하고 무효 값(0 이하·공백)을 null로 정규화하며 충돌 복구 시 최신 메타데이터로 갱신한다`() {
+        val repository = ExistingObjectKeyRecoveringRepository()
+        val service = newService(repository)
+
+        service.registerTempUpload(
+            objectKey = "posts/2026/03/existing.png",
+            contentType = "image/webp",
+            fileSize = 512L,
+            purpose = UploadedFilePurpose.POST_IMAGE,
+            width = 1024,
+            height = 768,
+            thumbHash = "1QcSHQRnh493V4dIh4eXh1h4kJ8",
+        )
+        val recovered = repository.findByObjectKey("posts/2026/03/existing.png")!!
+        assertThat(recovered.width).isEqualTo(1024)
+        assertThat(recovered.height).isEqualTo(768)
+        assertThat(recovered.thumbHash).isEqualTo("1QcSHQRnh493V4dIh4eXh1h4kJ8")
+
+        service.registerTempUpload(
+            objectKey = "posts/2026/03/existing.png",
+            contentType = "image/avif",
+            fileSize = 256L,
+            purpose = UploadedFilePurpose.POST_IMAGE,
+            width = 0,
+            height = -10,
+            thumbHash = "   ",
+        )
+        val normalized = repository.findByObjectKey("posts/2026/03/existing.png")!!
+        assertThat(normalized.width).isNull()
+        assertThat(normalized.height).isNull()
+        assertThat(normalized.thumbHash).isNull()
+    }
+
     private class NoopTransactionManager : PlatformTransactionManager {
         override fun getTransaction(definition: TransactionDefinition?): TransactionStatus = SimpleTransactionStatus()
 

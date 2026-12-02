@@ -2401,4 +2401,76 @@ class ApiV1PostControllerTest : BaseControllerIntegrationTest() {
             postId,
         )
     }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("상세 조회(공개 및 관리자)는 null uploaded_file_id 환경에서도 object_key 단일 배치 조인으로 imageMetadata와 썸네일 메타데이터를 반환한다")
+    @WithUserDetails("admin@test.com")
+    fun `상세 조회는 null uploaded_file_id 환경에서도 object_key 단일 배치 조인으로 imageMetadata와 썸네일 메타데이터를 반환한다`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val bodyKey = "posts/2026/12/body-${System.nanoTime()}.png"
+        val thumbKey = "posts/2026/12/thumb-${System.nanoTime()}.webp"
+        jdbcTemplate.update(
+            """
+            insert into uploaded_file (id, created_at, modified_at, object_key, bucket, owner_type, purpose, status, content_type, file_size, width, height, thumb_hash)
+            values
+              (nextval('uploaded_file_seq'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'test-bucket', 'POST', 'POST_IMAGE', 'ACTIVE', 'image/png', 1200, 1280, 720, 'bodyThumbHash123'),
+              (nextval('uploaded_file_seq'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'test-bucket', 'POST', 'POST_IMAGE', 'TEMP', 'image/webp', 800, 800, 800, 'thumbThumbHash456')
+            """.trimIndent(),
+            bodyKey,
+            thumbKey,
+        )
+
+        val post =
+            writePost(
+                author = admin,
+                title = "이미지 메타데이터 상세 조회 테스트",
+                content = "![본문 이미지](/post/api/v1/images/$bodyKey)",
+                published = true,
+                listed = true,
+            )
+        jdbcTemplate.update(
+            "update post set thumbnail = ? where id = ?",
+            "/post/api/v1/images/$thumbKey?x=50&y=50",
+            post.id,
+        )
+        jdbcTemplate.update(
+            "update post_image_references set uploaded_file_id = null where post_id = ?",
+            post.id,
+        )
+        entityManager.clear()
+        cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_META)?.evict(post.id)
+        cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT)?.evict(post.id)
+
+        val bodyPath = "/post/api/v1/images/$bodyKey"
+        val thumbPath = "/post/api/v1/images/$thumbKey"
+
+        // Cold load + Cache hit on public detail endpoint
+        repeat(2) {
+            mvc
+                .get("/post/api/v1/posts/${post.id}") {
+                    accept = MediaType.APPLICATION_JSON
+                    with(
+                        org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                            .anonymous(),
+                    )
+                }.andExpect {
+                    status { isOk() }
+                    jsonPath("$.imageMetadata['$bodyPath'].width") { value(1280) }
+                    jsonPath("$.imageMetadata['$bodyPath'].height") { value(720) }
+                    jsonPath("$.imageMetadata['$bodyPath'].thumbHash") { value("bodyThumbHash123") }
+                    jsonPath("$.imageMetadata['$thumbPath'].width") { value(800) }
+                    jsonPath("$.imageMetadata['$thumbPath'].height") { value(800) }
+                    jsonPath("$.imageMetadata['$thumbPath'].thumbHash") { value("thumbThumbHash456") }
+                }
+        }
+
+        mvc
+            .get("/post/api/v1/adm/posts/${post.id}") {
+                accept = MediaType.APPLICATION_JSON
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.imageMetadata['$bodyPath'].width") { value(1280) }
+                jsonPath("$.imageMetadata['$thumbPath'].height") { value(800) }
+            }
+    }
 }

@@ -17,6 +17,7 @@ import com.back.boundedContexts.post.dto.AdmPostBulkActionResBody
 import com.back.boundedContexts.post.dto.AdmPostBulkActionType
 import com.back.boundedContexts.post.dto.AdmPostFacetCounts
 import com.back.boundedContexts.post.dto.PostDto
+import com.back.boundedContexts.post.dto.PostImageMetadataDto
 import com.back.boundedContexts.post.dto.PostInteractionReadStateDto
 import com.back.boundedContexts.post.dto.PostPreviewExtractor
 import com.back.boundedContexts.post.dto.PostRevisionSnapshotDto
@@ -1247,4 +1248,10 @@ class PostApplicationService(
         revisionId: Long,
         expectedVersion: Long?,
     ): Post = revisionApplicationService.restorePostRevisionForAdmin(actor, postId, revisionId, expectedVersion)
+
+    @Transactional(readOnly = true)
+    override fun findImageMetadataByPostId(
+        postId: Long,
+        thumbnailUrlOrKey: String?,
+    ): Map<String, PostImageMetadataDto> = postRepository.findImageMetadataByPostId(postId, thumbnailUrlOrKey)
 }

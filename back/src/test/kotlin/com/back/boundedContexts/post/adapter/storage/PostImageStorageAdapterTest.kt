@@ -390,7 +390,7 @@ class PostImageStorageAdapterTest {
         ReflectionTestUtils.setField(adapter, "s3Client", s3Client)
         val png = realPngBytes()
 
-        val key =
+        val result =
             adapter.uploadPostImage(
                 PostImageStoragePort.UploadImageRequest(
                     inputStream = ByteArrayInputStream(png),
@@ -400,8 +400,11 @@ class PostImageStorageAdapterTest {
                 ),
             )
 
-        assertThat(key).endsWith(".png")
-        assertThat(s3Client.lastPutObjectRequest!!.key()).isEqualTo(key)
+        assertThat(result.key).endsWith(".png")
+        assertThat(result.width).isEqualTo(2)
+        assertThat(result.height).isEqualTo(2)
+        assertThat(result.thumbHash).isNotBlank()
+        assertThat(s3Client.lastPutObjectRequest!!.key()).isEqualTo(result.key)
         assertThat(s3Client.lastPutObjectRequest!!.contentType()).isEqualTo("image/png")
     }
 

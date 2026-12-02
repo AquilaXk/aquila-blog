@@ -38,7 +38,14 @@ interface PostImageStoragePort {
         val isTruncated: Boolean,
     )
 
-    fun uploadPostImage(request: UploadImageRequest): String
+    data class UploadImageResult(
+        val key: String,
+        val width: Int,
+        val height: Int,
+        val thumbHash: String?,
+    )
+
+    fun uploadPostImage(request: UploadImageRequest): UploadImageResult
 
     fun getPostImage(objectKey: String): StoredObject?
 

@@ -60,19 +60,34 @@ class ImageUploadAdmissionValidator(
     ): ValidatedImage {
         val preScreened = preScreenImageHeader(path, declaredContentType, policy)
         if (preScreened.contentType == AVIF_CONTENT_TYPE) {
-            preScreenAvifContainer(path, policy)
+            val (width, height) = preScreenAvifContainer(path, policy)
             return ValidatedImage(
                 contentType = preScreened.contentType,
                 extension = preScreened.extension,
+                width = width,
+                height = height,
+                thumbHash = null,
             )
         }
         if (preScreened.contentType == ICO_CONTENT_TYPE) {
-            preScreenIcoContainer(path, policy)
+            val (width, height) = preScreenIcoContainer(path, policy)
             return ValidatedImage(
                 contentType = preScreened.contentType,
                 extension = preScreened.extension,
+                width = width,
+                height = height,
+                thumbHash = null,
             )
         }
+        val exifOrientation =
+            if (preScreened.contentType == "image/jpeg") {
+                when (val result = JpegExifOrientationParser.parseOrientation(path)) {
+                    is JpegExifOrientationResult.Valid -> result.orientation
+                    JpegExifOrientationResult.Malformed -> throw invalidImage()
+                }
+            } else {
+                JpegExifOrientationParser.DEFAULT_ORIENTATION
+            }
         val imageInput = ImageIO.createImageInputStream(path.toFile()) ?: throw invalidImage()
 
         imageInput.use { input ->
@@ -92,6 +107,8 @@ class ImageUploadAdmissionValidator(
                 if (!policy.allowAnimated && canonicalFormat.contentType == PNG_CONTENT_TYPE) {
                     rejectAnimatedPng(path)
                 }
+                var rawWidth = 0
+                var rawHeight = 0
                 val decodedImage =
                     decodeWithConcurrencyLimit {
                         val imageCount = reader.getNumImages(true)
@@ -102,6 +119,8 @@ class ImageUploadAdmissionValidator(
                         val width = reader.getWidth(0)
                         val height = reader.getHeight(0)
                         validateBounds(width, height, policy)
+                        rawWidth = width
+                        rawHeight = height
                         val step = computeSubsamplingStep(width, height)
                         val readParam =
                             reader.defaultReadParam.apply {
@@ -112,9 +131,18 @@ class ImageUploadAdmissionValidator(
                 if (hasDecoderWarning) throw invalidImage()
                 validateBounds(decodedImage.width, decodedImage.height, policy)
 
+                val swapDimensions = ThumbHashEncoder.isOrientationDimensionSwapped(exifOrientation)
+                val visualWidth = if (swapDimensions) rawHeight else rawWidth
+                val visualHeight = if (swapDimensions) rawWidth else rawHeight
+                validateBounds(visualWidth, visualHeight, policy)
+                val thumbHash = ThumbHashEncoder.encodeFromImageToBase64(decodedImage, exifOrientation)
+
                 return ValidatedImage(
                     contentType = canonicalFormat.contentType,
                     extension = canonicalFormat.extension,
+                    width = visualWidth,
+                    height = visualHeight,
+                    thumbHash = thumbHash,
                 )
             } catch (error: AppException) {
                 throw error
@@ -407,7 +435,7 @@ class ImageUploadAdmissionValidator(
     private fun preScreenIcoContainer(
         path: Path,
         policy: ImageValidationPolicy,
-    ) {
+    ): Pair<Int, Int> {
         val fileSize = Files.size(path)
         if (fileSize < ICO_HEADER_BYTES + ICO_ENTRY_BYTES || fileSize > MAX_ICO_FILE_BYTES) throw invalidImage()
         val bytes = Files.readAllBytes(path)
@@ -415,6 +443,9 @@ class ImageUploadAdmissionValidator(
         if (count !in 1..MAX_ICO_IMAGES || bytes.size < ICO_HEADER_BYTES + count * ICO_ENTRY_BYTES) {
             throw invalidImage()
         }
+        var maxWidth = 0
+        var maxHeight = 0
+        var maxArea = -1L
         for (index in 0 until count) {
             val base = ICO_HEADER_BYTES + index * ICO_ENTRY_BYTES
             val width = (bytes[base].toInt() and 0xFF).let { if (it == 0) 256 else it }
@@ -422,16 +453,27 @@ class ImageUploadAdmissionValidator(
             validateBounds(width, height, policy)
             val dataSize = readUint32LE(bytes, base + 8)
             val dataOffset = readUint32LE(bytes, base + 12)
-            if (dataSize <= 0 || dataOffset < ICO_HEADER_BYTES + count * ICO_ENTRY_BYTES || dataOffset + dataSize > fileSize) {
+            if (
+                dataSize <= 0 ||
+                dataOffset < ICO_HEADER_BYTES + count * ICO_ENTRY_BYTES ||
+                dataOffset + dataSize > fileSize
+            ) {
                 throw invalidImage()
             }
+            val area = width.toLong() * height.toLong()
+            if (area > maxArea) {
+                maxArea = area
+                maxWidth = width
+                maxHeight = height
+            }
         }
+        return maxWidth to maxHeight
     }
 
     private fun preScreenAvifContainer(
         path: Path,
         policy: ImageValidationPolicy,
-    ) {
+    ): Pair<Int, Int> {
         val fileSize = Files.size(path)
         if (fileSize < AVIF_MIN_FILE_BYTES) throw invalidImage()
         val probeLimit = minOf(fileSize, AVIF_HEADER_SCAN_LIMIT_BYTES).toInt()
@@ -441,6 +483,7 @@ class ImageUploadAdmissionValidator(
         }
         val dimensions = extractAvifDimensions(buffer, probeLimit) ?: throw invalidImage()
         validateBounds(dimensions.first, dimensions.second, policy)
+        return dimensions
     }
 
     private fun invalidImage(): AppException = AppException(ErrorCode.BAD_REQUEST, "지원하지 않는 이미지 형식입니다.")
@@ -476,6 +519,9 @@ class ImageUploadAdmissionValidator(
     data class ValidatedImage(
         val contentType: String,
         val extension: String,
+        val width: Int,
+        val height: Int,
+        val thumbHash: String?,
     )
 
     data class CanonicalImageFormat(

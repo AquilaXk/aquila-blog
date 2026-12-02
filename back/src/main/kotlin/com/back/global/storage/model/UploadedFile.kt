@@ -97,6 +97,12 @@ class UploadedFile(
     var purgeAfter: Instant? = null,
     @field:Column
     var deletedAt: Instant? = null,
+    @field:Column(name = "width")
+    var width: Int? = null,
+    @field:Column(name = "height")
+    var height: Int? = null,
+    @field:Column(name = "thumb_hash", length = 64)
+    var thumbHash: String? = null,
 ) : BaseTime(id) {
     fun markTemporary(
         purpose: UploadedFilePurpose,

@@ -1,5 +1,7 @@
 package com.back.boundedContexts.post.application.port.output
 
+import com.back.boundedContexts.post.dto.PostImageMetadataDto
+
 interface PostImageReferenceRepositoryPort {
     fun existsByPostIdAndObjectKey(
         postId: Long,
@@ -20,4 +22,9 @@ interface PostImageReferenceRepositoryPort {
     fun deletePostImageReferences(postId: Long)
 
     fun findObjectKeysByPostId(postId: Long): List<String>
+
+    fun findImageMetadataByPostId(
+        postId: Long,
+        thumbnailUrlOrKey: String?,
+    ): Map<String, PostImageMetadataDto>
 }

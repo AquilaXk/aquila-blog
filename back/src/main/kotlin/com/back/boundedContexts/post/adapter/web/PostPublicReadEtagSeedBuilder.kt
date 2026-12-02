@@ -294,6 +294,15 @@ class PostPublicReadEtagSeedBuilder {
             .appendInt(detail.wordCount)
             .appendChar(':')
             .appendInt(detail.readingMinutes)
+        writer.appendAscii("|images=").appendInt(detail.imageMetadata.size)
+        detail.imageMetadata.entries
+            .sortedBy { it.key }
+            .forEach { (key, metadata) ->
+                writer.appendChar('|').appendLengthPrefixedUtf8(key)
+                writer.appendChar(':').appendInt(metadata.width)
+                writer.appendChar('x').appendInt(metadata.height)
+                writer.appendChar(':').appendNullableLengthPrefixedUtf8(metadata.thumbHash)
+            }
         return writer.finishWeakEtag()
     }
 

@@ -91,7 +91,13 @@ class ApiV1PostImageControllerTest {
             "image/png",
             file.size,
             UploadedFilePurpose.POST_IMAGE,
+            postImageStorageService.nextWidth,
+            postImageStorageService.nextHeight,
+            postImageStorageService.nextThumbHash,
         )
+        assertThat(response.data.width).isEqualTo(postImageStorageService.nextWidth)
+        assertThat(response.data.height).isEqualTo(postImageStorageService.nextHeight)
+        assertThat(response.data.thumbHash).isEqualTo(postImageStorageService.nextThumbHash)
     }
 
     @Test
@@ -121,6 +127,9 @@ class ApiV1PostImageControllerTest {
                 expectedMimeType,
                 file.size,
                 UploadedFilePurpose.POST_IMAGE,
+                postImageStorageService.nextWidth,
+                postImageStorageService.nextHeight,
+                postImageStorageService.nextThumbHash,
             )
         }
     }
@@ -705,15 +714,23 @@ class ApiV1PostImageControllerTest {
 
     private class FakePostImageStoragePort : PostImageStoragePort {
         var nextImageKey: String = "posts/placeholder/image.png"
+        var nextWidth: Int = 1
+        var nextHeight: Int = 1
+        var nextThumbHash: String? = "1QcSHQRnh493V4dIh4eXh1h4kJ8"
         var lastImageContentLength: Long? = null
         var lastImageBytes: ByteArray = ByteArray(0)
         val images = mutableMapOf<String, PostImageStoragePort.StoredObject>()
         val imageDownloads = mutableListOf<String>()
 
-        override fun uploadPostImage(request: PostImageStoragePort.UploadImageRequest): String {
+        override fun uploadPostImage(request: PostImageStoragePort.UploadImageRequest): PostImageStoragePort.UploadImageResult {
             lastImageContentLength = request.contentLength
             lastImageBytes = request.inputStream.use(InputStream::readBytes)
-            return nextImageKey
+            return PostImageStoragePort.UploadImageResult(
+                key = nextImageKey,
+                width = nextWidth,
+                height = nextHeight,
+                thumbHash = nextThumbHash,
+            )
         }
 
         override fun getPostImage(objectKey: String): PostImageStoragePort.StoredObject? {

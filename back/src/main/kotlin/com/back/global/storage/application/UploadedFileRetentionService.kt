@@ -66,12 +66,18 @@ class UploadedFileRetentionService(
         contentType: String,
         fileSize: Long,
         purpose: UploadedFilePurpose,
+        width: Int? = null,
+        height: Int? = null,
+        thumbHash: String? = null,
     ) {
         registrationService.registerTempUpload(
             objectKey = objectKey,
             contentType = contentType,
             fileSize = fileSize,
             purpose = purpose,
+            width = width,
+            height = height,
+            thumbHash = thumbHash,
         )
     }
 
@@ -80,12 +86,18 @@ class UploadedFileRetentionService(
         contentType: String,
         fileSize: Long,
         purpose: UploadedFilePurpose,
+        width: Int? = null,
+        height: Int? = null,
+        thumbHash: String? = null,
     ) {
         registrationService.registerTempUploadWithCompensation(
             objectKey = objectKey,
             contentType = contentType,
             fileSize = fileSize,
             purpose = purpose,
+            width = width,
+            height = height,
+            thumbHash = thumbHash,
         )
     }
 

@@ -200,7 +200,9 @@ class ApiV1AdmPostController(
         @PathVariable id: Long,
     ): PostWithContentDto {
         val post = postUseCase.findById(id).getOrThrow()
-        return PostWithContentDto(post).apply {
+        val baseDto = PostWithContentDto(post)
+        val imageMetadata = postUseCase.findImageMetadataByPostId(post.id, baseDto.thumbnail)
+        return baseDto.copy(imageMetadata = imageMetadata).apply {
             tempDraft = postUseCase.isTempDraft(post)
             actorCanModify = true
             actorCanDelete = true
@@ -240,8 +242,10 @@ class ApiV1AdmPostController(
             } else {
                 postUseCase.restorePostRevisionForAdmin(actor, id, revisionId, resolvedExpectedVersion)
             }
+        val baseDto = PostWithContentDto(restoredPost)
+        val imageMetadata = postUseCase.findImageMetadataByPostId(restoredPost.id, baseDto.thumbnail)
         val dto =
-            PostWithContentDto(restoredPost).apply {
+            baseDto.copy(imageMetadata = imageMetadata).apply {
                 tempDraft = postUseCase.isTempDraft(restoredPost)
             }
         return RsData("200-1", "${id}번 글을 ${revisionId}번 리비전으로 복원했습니다.", dto)

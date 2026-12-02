@@ -22,6 +22,9 @@ internal class PostImageAdmissionValidator(
         return ValidatedImage(
             contentType = result.contentType,
             extension = result.extension,
+            width = result.width,
+            height = result.height,
+            thumbHash = result.thumbHash,
         )
     }
 
@@ -39,6 +42,9 @@ internal class PostImageAdmissionValidator(
     data class ValidatedImage(
         val contentType: String,
         val extension: String,
+        val width: Int,
+        val height: Int,
+        val thumbHash: String?,
     )
 }
 

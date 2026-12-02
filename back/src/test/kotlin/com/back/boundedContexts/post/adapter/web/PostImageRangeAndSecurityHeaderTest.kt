@@ -114,7 +114,13 @@ class PostImageRangeAndSecurityHeaderTest {
         val closedUnsafeStream = AtomicBoolean(false)
         val storagePort =
             object : PostImageStoragePort {
-                override fun uploadPostImage(request: PostImageStoragePort.UploadImageRequest): String = objectKey
+                override fun uploadPostImage(request: PostImageStoragePort.UploadImageRequest): PostImageStoragePort.UploadImageResult =
+                    PostImageStoragePort.UploadImageResult(
+                        key = objectKey,
+                        width = 1,
+                        height = 1,
+                        thumbHash = null,
+                    )
 
                 override fun getPostImage(objectKey: String): PostImageStoragePort.StoredObject =
                     PostImageStoragePort.StoredObject(

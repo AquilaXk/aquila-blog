@@ -1,13 +1,18 @@
 package com.back.global.storage.application
 
 import com.back.global.exception.application.AppException
+import com.back.global.storage.application.ImageUploadAdmissionValidator.ImageValidationPolicy
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Base64
@@ -694,5 +699,300 @@ class ImageUploadAdmissionValidatorTest {
         val out = ByteArrayOutputStream()
         check(ImageIO.write(image, format, out)) { "Unsupported test image format: $format" }
         return out.toByteArray()
+    }
+
+    @Test
+    @DisplayName("WebP·PNG·JPEG은 치수와 유효한 Base64 thumbHash를 반환하고 AVIF·ICO는 치수를 유지하며 thumbHash=null을 반환한다")
+    fun `extracts width height and thumbHash per container decoding path`() {
+        val validator = ImageUploadAdmissionValidator()
+
+        val pngImg =
+            BufferedImage(48, 24, BufferedImage.TYPE_INT_ARGB).apply {
+                for (y in 0 until 24) {
+                    for (x in 0 until 48) {
+                        setRGB(x, y, Color(20, 140, 220, if (y < 12) 255 else 160).rgb)
+                    }
+                }
+            }
+        val pngBytes = ByteArrayOutputStream().also { ImageIO.write(pngImg, "png", it) }.toByteArray()
+        val pngPath = tempDir.resolve("meta.png").also { Files.write(it, pngBytes) }
+        val pngResult = validator.validate(pngPath, "image/png")
+        assertThat(pngResult.width).isEqualTo(48)
+        assertThat(pngResult.height).isEqualTo(24)
+        assertThat(pngResult.thumbHash).isNotBlank()
+        assertThat(Base64.getDecoder().decode(pngResult.thumbHash).size).isBetween(6, 32)
+
+        val webpBytes =
+            Base64
+                .getDecoder()
+                .decode("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=")
+        val webpPath = tempDir.resolve("meta.webp").also { Files.write(it, webpBytes) }
+        val webpResult = validator.validate(webpPath, "image/webp")
+        assertThat(webpResult.width).isEqualTo(1)
+        assertThat(webpResult.height).isEqualTo(1)
+        assertThat(webpResult.thumbHash).isNotBlank()
+        assertThat(Base64.getDecoder().decode(webpResult.thumbHash).size).isBetween(5, 32)
+
+        val plainJpegPath = tempDir.resolve("plain.jpg").also { Files.write(it, rasterBytes("jpg", 24, 16)) }
+        val plainJpegResult = validator.validate(plainJpegPath, "image/jpeg")
+        assertThat(plainJpegResult.width).isEqualTo(24)
+        assertThat(plainJpegResult.height).isEqualTo(16)
+        assertThat(plainJpegResult.thumbHash).isNotBlank()
+
+        val avifPath = tempDir.resolve("meta.avif").also { Files.write(it, minimalAvifBytes(320, 180)) }
+        val avifResult = validator.validate(avifPath, "image/avif", ImageValidationPolicy.CLOUD_PHOTO)
+        assertThat(avifResult.width).isEqualTo(320)
+        assertThat(avifResult.height).isEqualTo(180)
+        assertThat(avifResult.thumbHash).isNull()
+
+        val multiIcoPath = tempDir.resolve("meta.ico").also { Files.write(it, minimalMultiEntryIcoBytes()) }
+        val icoResult = validator.validate(multiIcoPath, "image/x-icon", ImageValidationPolicy.CLOUD_PHOTO)
+        assertThat(icoResult.width).isEqualTo(256)
+        assertThat(icoResult.height).isEqualTo(256)
+        assertThat(icoResult.thumbHash).isNull()
+    }
+
+    @Test
+    @DisplayName("EXIF orientation 5~8 JPEG는 width와 height를 교환하고 1~4는 유지하며 치수 초과 이미지는 fail-closed 거부한다")
+    fun `swaps dimensions for EXIF orientations 5 to 8 and enforces dimension limits`() {
+        val validator = ImageUploadAdmissionValidator()
+        val rawJpeg = rasterBytes("jpg", 20, 10)
+
+        for (orientation in 1..4) {
+            val rotatedPath = tempDir.resolve("orient-$orientation.jpg")
+            Files.write(rotatedPath, injectExifOrientationIntoJpeg(rawJpeg, orientation))
+            val result = validator.validate(rotatedPath, "image/jpeg")
+            assertThat(result.width).isEqualTo(20)
+            assertThat(result.height).isEqualTo(10)
+            assertThat(result.thumbHash).isNotBlank()
+        }
+
+        for (orientation in 5..8) {
+            val rotatedPath = tempDir.resolve("orient-$orientation.jpg")
+            Files.write(rotatedPath, injectExifOrientationIntoJpeg(rawJpeg, orientation))
+            val result = validator.validate(rotatedPath, "image/jpeg")
+            assertThat(result.width).isEqualTo(10)
+            assertThat(result.height).isEqualTo(20)
+            assertThat(result.thumbHash).isNotBlank()
+        }
+
+        val oversizedAvif = tempDir.resolve("oversized.avif").also { Files.write(it, minimalAvifBytes(20_000, 100)) }
+        assertThatThrownBy { validator.validate(oversizedAvif, "image/avif", ImageValidationPolicy.CLOUD_PHOTO) }
+            .isInstanceOf(AppException::class.java)
+
+        val oversizedIco = tempDir.resolve("oversized.ico").also { Files.write(it, minimalOversizedIcoCheckBytes()) }
+        assertThatThrownBy { validator.validate(oversizedIco, "image/x-icon", ImageValidationPolicy.CLOUD_PHOTO) }
+            .isInstanceOf(AppException::class.java)
+
+        val oversizedJpeg = tempDir.resolve("oversized.jpg").also { Files.write(it, rasterBytes("jpg", 4200, 100)) }
+        assertThatThrownBy { validator.validate(oversizedJpeg, "image/jpeg") }
+            .isInstanceOf(AppException::class.java)
+    }
+
+    @Test
+    @DisplayName("조작된 순환·초대형 EXIF IFD 오프셋과 잘린 APP1 마커는 fail-closed로 차단한다")
+    fun `rejects crafted looping huge EXIF IFD offsets and truncated APP1 fail closed`() {
+        val validator = ImageUploadAdmissionValidator()
+        val rawJpeg = rasterBytes("jpg", 12, 8)
+
+        val loopPayload =
+            "Exif\u0000\u0000".encodeToByteArray() +
+                byteArrayOf(
+                    0x49,
+                    0x49,
+                    0x2A,
+                    0x00,
+                    0x08,
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x01,
+                    0x00,
+                    0x12,
+                    0x01,
+                    0x03,
+                    0x00,
+                    0x01,
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x06,
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x08,
+                    0x00,
+                    0x00,
+                    0x00,
+                )
+        val hugeOffsetPayload =
+            "Exif\u0000\u0000".encodeToByteArray() +
+                byteArrayOf(
+                    0x49,
+                    0x49,
+                    0x2A,
+                    0x00,
+                    0xFF.toByte(),
+                    0xFF.toByte(),
+                    0xFF.toByte(),
+                    0xFF.toByte(),
+                )
+        val truncatedApp1 =
+            byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE1.toByte(), 0x00, 0x40, 0x45, 0x78, 0x69, 0x66)
+
+        val loopPath = tempDir.resolve("loop-exif.jpg").also { Files.write(it, injectRawApp1IntoJpeg(rawJpeg, loopPayload)) }
+        val hugePath = tempDir.resolve("huge-exif.jpg").also { Files.write(it, injectRawApp1IntoJpeg(rawJpeg, hugeOffsetPayload)) }
+        val truncPath = tempDir.resolve("trunc-app1.jpg").also { Files.write(it, truncatedApp1) }
+
+        listOf(loopPath, hugePath, truncPath).forEach { malicious ->
+            assertThatThrownBy { validator.validate(malicious, "image/jpeg") }
+                .isInstanceOf(AppException::class.java)
+        }
+    }
+
+    private fun injectExifOrientationIntoJpeg(
+        jpegBytes: ByteArray,
+        orientation: Int,
+    ): ByteArray {
+        val exifPayload =
+            "Exif\u0000\u0000".encodeToByteArray() +
+                byteArrayOf(
+                    0x49,
+                    0x49,
+                    0x2A,
+                    0x00,
+                    0x08,
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x01,
+                    0x00,
+                    0x12,
+                    0x01,
+                    0x03,
+                    0x00,
+                    0x01,
+                    0x00,
+                    0x00,
+                    0x00,
+                    orientation.toByte(),
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x00,
+                    0x00,
+                )
+        return injectRawApp1IntoJpeg(jpegBytes, exifPayload)
+    }
+
+    private fun injectRawApp1IntoJpeg(
+        jpegBytes: ByteArray,
+        app1Payload: ByteArray,
+    ): ByteArray {
+        val segmentLength = app1Payload.size + 2
+        val out = ByteArrayOutputStream()
+        out.write(jpegBytes, 0, 2)
+        out.write(0xFF)
+        out.write(0xE1)
+        out.write((segmentLength ushr 8) and 0xFF)
+        out.write(segmentLength and 0xFF)
+        out.write(app1Payload)
+        out.write(jpegBytes, 2, jpegBytes.size - 2)
+        return out.toByteArray()
+    }
+
+    private fun minimalAvifBytes(
+        width: Int,
+        height: Int,
+    ): ByteArray {
+        val ispe =
+            ByteBuffer
+                .allocate(20)
+                .putInt(20)
+                .put("ispe".toByteArray(StandardCharsets.US_ASCII))
+                .putInt(0)
+                .putInt(width)
+                .putInt(height)
+                .array()
+        val ipco =
+            ByteBuffer
+                .allocate(8 + ispe.size)
+                .putInt(8 + ispe.size)
+                .put("ipco".toByteArray())
+                .put(ispe)
+                .array()
+        val iprp =
+            ByteBuffer
+                .allocate(8 + ipco.size)
+                .putInt(8 + ipco.size)
+                .put("iprp".toByteArray())
+                .put(ipco)
+                .array()
+        val meta =
+            ByteBuffer
+                .allocate(12 + iprp.size)
+                .putInt(12 + iprp.size)
+                .put("meta".toByteArray())
+                .putInt(0)
+                .put(iprp)
+                .array()
+        val ftyp =
+            ByteBuffer
+                .allocate(24)
+                .putInt(24)
+                .put("ftyp".toByteArray(StandardCharsets.US_ASCII))
+                .put("avif".toByteArray(StandardCharsets.US_ASCII))
+                .putInt(0)
+                .put("mif1".toByteArray(StandardCharsets.US_ASCII))
+                .put("avif".toByteArray(StandardCharsets.US_ASCII))
+                .array()
+        return ftyp + meta
+    }
+
+    private fun minimalMultiEntryIcoBytes(): ByteArray {
+        val payload1 = ByteArray(16)
+        val payload2 = ByteArray(16)
+        val headerSize = 6 + 2 * 16
+        val buf = ByteBuffer.allocate(headerSize + payload1.size + payload2.size).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putShort(0)
+        buf.putShort(1)
+        buf.putShort(2)
+        // Entry 1: 16x16
+        buf
+            .put(16.toByte())
+            .put(16.toByte())
+            .put(0)
+            .put(0)
+            .putShort(1)
+            .putShort(32)
+            .putInt(payload1.size)
+            .putInt(headerSize)
+        // Entry 2: 0x0 -> 256x256
+        buf
+            .put(0)
+            .put(0)
+            .put(0)
+            .put(0)
+            .putShort(1)
+            .putShort(32)
+            .putInt(payload2.size)
+            .putInt(headerSize + payload1.size)
+        buf.put(payload1).put(payload2)
+        return buf.array()
+    }
+
+    private fun minimalOversizedIcoCheckBytes(): ByteArray {
+        // 32 images exceed MAX_ICO_IMAGES (16) -> fail closed
+        val header =
+            ByteBuffer
+                .allocate(6)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .putShort(0)
+                .putShort(1)
+                .putShort(32)
+                .array()
+        return header + ByteArray(32 * 16)
     }
 }

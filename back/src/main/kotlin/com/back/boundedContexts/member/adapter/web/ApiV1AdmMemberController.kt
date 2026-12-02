@@ -233,12 +233,16 @@ class ApiV1AdmMemberController(
                 contentType = file.contentType,
                 originalFilename = file.originalFilename,
             )
-        val key = postImageStorageService.uploadPostImage(uploadRequest)
+        val uploaded = postImageStorageService.uploadPostImage(uploadRequest)
+        val key = uploaded.key
         uploadedFileRetentionService.registerTempUploadWithCompensation(
             objectKey = key,
             contentType = file.contentType.orEmpty(),
             fileSize = file.size,
             purpose = UploadedFilePurpose.PROFILE_IMAGE,
+            width = uploaded.width,
+            height = uploaded.height,
+            thumbHash = uploaded.thumbHash,
         )
         return ProfileImageUploadResponse(UploadedFileUrlCodec.buildImageUrl(key))
     }

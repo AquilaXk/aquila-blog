@@ -955,7 +955,14 @@ class ApiV1AdmCloudControllerWebMvcTest : BaseAdmCloudControllerWebMvcTest() {
                     ),
             ),
         )
-        given(postImageStorageService.uploadPostImage(anyUploadRequest())).willReturn("post-images/key-123.webp")
+        given(postImageStorageService.uploadPostImage(anyUploadRequest())).willReturn(
+            PostImageStoragePort.UploadImageResult(
+                key = "post-images/key-123.webp",
+                width = 640,
+                height = 480,
+                thumbHash = "test-thumb-hash",
+            ),
+        )
 
         mvc
             .post("/system/api/v1/adm/cloud/files/15/promote-post-asset") {
@@ -975,6 +982,9 @@ class ApiV1AdmCloudControllerWebMvcTest : BaseAdmCloudControllerWebMvcTest() {
             contentType = "image/png",
             fileSize = 2048L,
             purpose = com.back.global.storage.domain.UploadedFilePurpose.POST_IMAGE,
+            width = 640,
+            height = 480,
+            thumbHash = "test-thumb-hash",
         )
     }
 
@@ -1281,7 +1291,14 @@ class ApiV1AdmCloudControllerWebMvcTest : BaseAdmCloudControllerWebMvcTest() {
                     ),
             ),
         )
-        given(postImageStorageService.uploadPostImage(anyUploadRequest())).willReturn("post-images/k.webp")
+        given(postImageStorageService.uploadPostImage(anyUploadRequest())).willReturn(
+            PostImageStoragePort.UploadImageResult(
+                key = "post-images/k.webp",
+                width = 1,
+                height = 1,
+                thumbHash = null,
+            ),
+        )
         val expectedUrl = UploadedFileUrlCodec.buildImageUrl("post-images/k.webp")
         mvc
             .post("/system/api/v1/adm/cloud/files/53/promote-post-asset") {

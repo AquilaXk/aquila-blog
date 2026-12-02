@@ -104,7 +104,14 @@ class ApiV1AdmMemberControllerWebMvcTest : BaseAdmMemberControllerWebMvcTest() {
         val file = MockMultipartFile("file", "profile.png", "image/png", byteArrayOf(1, 2, 3))
         val objectKey = "profile/admin avatar.png"
         val imageUrl = "http://localhost:8080/post/api/v1/images/profile/admin%20avatar.png"
-        given(postImageStoragePort.uploadPostImage(anyUploadRequest())).willReturn(objectKey)
+        given(postImageStoragePort.uploadPostImage(anyUploadRequest())).willReturn(
+            PostImageStoragePort.UploadImageResult(
+                key = objectKey,
+                width = 128,
+                height = 128,
+                thumbHash = "profile-hash",
+            ),
+        )
 
         mvc
             .perform(
@@ -117,7 +124,15 @@ class ApiV1AdmMemberControllerWebMvcTest : BaseAdmMemberControllerWebMvcTest() {
 
         then(uploadedFileRetentionService)
             .should()
-            .registerTempUploadWithCompensation(objectKey, "image/png", 3, UploadedFilePurpose.PROFILE_IMAGE)
+            .registerTempUploadWithCompensation(
+                objectKey,
+                "image/png",
+                3,
+                UploadedFilePurpose.PROFILE_IMAGE,
+                128,
+                128,
+                "profile-hash",
+            )
         then(memberUseCase).shouldHaveNoInteractions()
         then(currentMemberProfileQueryUseCase).shouldHaveNoInteractions()
     }

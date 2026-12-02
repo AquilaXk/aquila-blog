@@ -5248,6 +5248,25 @@
           }
         }
       },
+      "PostImageMetadataDto": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "thumbHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PostWithContentDto": {
         "type": "object",
         "properties": {
@@ -5413,6 +5432,12 @@
               "string",
               "null"
             ]
+          },
+          "imageMetadata": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PostImageMetadataDto"
+            }
           }
         }
       },
@@ -5455,6 +5480,20 @@
           },
           "markdown": {
             "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "thumbHash": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

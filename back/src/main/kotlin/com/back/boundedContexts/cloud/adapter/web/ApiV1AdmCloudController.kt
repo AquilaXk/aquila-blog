@@ -498,7 +498,7 @@ class ApiV1AdmCloudController(
             uploadedFileRetentionService
                 ?: throw AppException(ErrorCode.INTERNAL_ERROR, "업로드 보존 관리 서비스를 사용할 수 없습니다.")
 
-        val key =
+        val uploaded =
             cloudFileService.openContent(securityUser.id, id).storedObject.use { storedObject ->
                 val uploadRequest =
                     PostImageStoragePort.UploadImageRequest(
@@ -509,12 +509,16 @@ class ApiV1AdmCloudController(
                     )
                 storageService.uploadPostImage(uploadRequest)
             }
+        val key = uploaded.key
 
         retentionService.registerTempUploadWithCompensation(
             objectKey = key,
             contentType = file.contentType.orEmpty(),
             fileSize = file.byteSize,
             purpose = UploadedFilePurpose.POST_IMAGE,
+            width = uploaded.width,
+            height = uploaded.height,
+            thumbHash = uploaded.thumbHash,
         )
 
         val url = UploadedFileUrlCodec.buildImageUrl(key)

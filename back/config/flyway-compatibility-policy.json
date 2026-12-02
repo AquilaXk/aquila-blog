@@ -103,6 +103,10 @@
     {
       "file": "back/src/main/resources/db/migration/V20261202_05__add_post_slug_indexes_concurrently.sql",
       "class": "EXPAND_SAFE"
+    },
+    {
+      "file": "back/src/main/resources/db/migration/V20261202_06__add_uploaded_file_image_metadata.sql",
+      "class": "EXPAND_SAFE"
     }
   ],
   "cutovers": [

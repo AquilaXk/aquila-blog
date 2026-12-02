@@ -3,6 +3,8 @@ package com.back.boundedContexts.post.application.service
 import com.back.boundedContexts.post.domain.Post
 import com.back.boundedContexts.post.dto.AdjacentPostsDto
 import com.back.boundedContexts.post.dto.CachedPublicPostSeries
+import com.back.boundedContexts.post.dto.PostImageMetadataDto
+import com.back.boundedContexts.post.dto.PostPreviewExtractor
 import com.back.boundedContexts.post.dto.PostSlugResolution
 import com.back.boundedContexts.post.dto.PostSlugResolveCacheDto
 import com.back.boundedContexts.post.dto.PostWithContentDto
@@ -109,6 +111,17 @@ internal class PostPublicReadCacheSupport(
     fun getOrLoadPublicPostDetailMeta(
         id: Long,
         findPublicDetailById: (Long) -> Post?,
+    ): Pair<PublicPostDetailMetaCacheDto, Post?> =
+        getOrLoadPublicPostDetailMeta(
+            id = id,
+            findImageMetadataByPostId = { _, _ -> emptyMap() },
+            findPublicDetailById = findPublicDetailById,
+        )
+
+    fun getOrLoadPublicPostDetailMeta(
+        id: Long,
+        findImageMetadataByPostId: (Long, String?) -> Map<String, PostImageMetadataDto>,
+        findPublicDetailById: (Long) -> Post?,
     ): Pair<PublicPostDetailMetaCacheDto, Post?> {
         val cached = readCachedDetailMeta(id)
         if (cached != null) {
@@ -122,7 +135,9 @@ internal class PostPublicReadCacheSupport(
                     throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
                 }
         post.checkActorCanRead(null)
-        val loaded = PublicPostDetailMetaCacheDto.from(post)
+        val effectiveThumbnail = post.thumbnail ?: PostPreviewExtractor.extractThumbnail(post.content)
+        val imageMetadata = findImageMetadataByPostId(post.id, effectiveThumbnail)
+        val loaded = PublicPostDetailMetaCacheDto.from(post, imageMetadata)
         writeCacheValue(
             cacheName = PostQueryCacheNames.DETAIL_PUBLIC_META,
             key = id,
@@ -562,6 +577,7 @@ internal class PostPublicReadCacheSupport(
             meta.authorName.length +
             meta.authorProfileImageUrl.length +
             (meta.slug?.length ?: 0) +
+            estimateImageMetadataPayloadSize(meta.imageMetadata) +
             128
 
     private fun estimateDetailSnapshotPayloadSize(detail: PostWithContentDto): Int =
@@ -571,7 +587,13 @@ internal class PostPublicReadCacheSupport(
             (detail.slug?.length ?: 0) +
             detail.content.length +
             (detail.contentHtml?.length ?: 0) +
+            estimateImageMetadataPayloadSize(detail.imageMetadata) +
             256
+
+    private fun estimateImageMetadataPayloadSize(imageMetadata: Map<String, PostImageMetadataDto>): Int =
+        imageMetadata.entries.sumOf { (key, metadata) ->
+            key.length + (metadata.thumbHash?.length ?: 0) + 32
+        }
 
     companion object {
         private val WHITESPACE_REGEX = Regex("\\s+")

@@ -45,6 +45,7 @@ data class PostWithContentDto(
     val wordCount: Int = 0,
     val readingMinutes: Int = 0,
     val slug: String? = null,
+    val imageMetadata: Map<String, PostImageMetadataDto> = emptyMap(),
 ) {
     private constructor(
         post: Post,

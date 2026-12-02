@@ -255,6 +255,9 @@ class PostImageAdmissionValidatorTest {
         withUpload(createImage("png"), "custom-sem.png") { path ->
             val validated = customValidator.validate(path, "image/x-png")
             assertThat(validated.contentType).isEqualTo("image/png")
+            assertThat(validated.width).isEqualTo(2)
+            assertThat(validated.height).isEqualTo(2)
+            assertThat(validated.thumbHash).isNotBlank()
         }
         assertThat(normalizePostMediaContentType("image/jpg; charset=utf-8")).isEqualTo("image/jpeg")
         assertThat(normalizePostMediaContentType(null)).isNull()

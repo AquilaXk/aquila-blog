@@ -283,8 +283,8 @@ custom:
       post-sitemap-v3: ${CUSTOM__CACHE__POST_SITEMAP_TTL_SECONDS:12}
       post-wikilink-catalog-v2: ${CUSTOM__CACHE__POST_WIKILINK_CATALOG_TTL_SECONDS:12}
       post-backlinks-v2: ${CUSTOM__CACHE__POST_BACKLINKS_TTL_SECONDS:15}
-      post-detail-public-snapshot-v4: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_SNAPSHOT_TTL_SECONDS:20}
-      post-detail-public-meta-v4: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_META_TTL_SECONDS:15}
+      post-detail-public-snapshot-v5: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_SNAPSHOT_TTL_SECONDS:20}
+      post-detail-public-meta-v5: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_META_TTL_SECONDS:15}
       post-detail-public-content-v2: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_CONTENT_TTL_SECONDS:15}
       post-detail-public-negative-v1: ${CUSTOM__CACHE__POST_DETAIL_PUBLIC_NEGATIVE_TTL_SECONDS:20}
       post-adjacent-posts-v2: ${CUSTOM__CACHE__POST_ADJACENT_POSTS_TTL_SECONDS:15}

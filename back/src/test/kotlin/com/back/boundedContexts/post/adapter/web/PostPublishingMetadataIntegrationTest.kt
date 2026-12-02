@@ -624,7 +624,7 @@ class PostPublishingMetadataIntegrationTest : BaseControllerIntegrationTest() {
             )
         assertThat(editedAfterPublish.publishedAt).isEqualTo(firstPublishedAt)
 
-        val scheduledDue = Instant.now().plusSeconds(1800)
+        val scheduledDue = Instant.now().truncatedTo(ChronoUnit.MICROS).plusSeconds(1800)
         val scheduledPost =
             postFacade.write(
                 author = actor,
@@ -649,9 +649,10 @@ class PostPublishingMetadataIntegrationTest : BaseControllerIntegrationTest() {
         assertThat(publishedCount).isEqualTo(1)
 
         val releasedScheduled = postFacade.findById(scheduledPost.id).getOrThrow()
-        val expectedPublishedAt = requireNotNull(releasedScheduled.publishedAt)
-        assertThat(expectedPublishedAt).isAfterOrEqualTo(releasedScheduled.createdAt)
-        assertThat(expectedPublishedAt).isNotEqualTo(releasedScheduled.createdAt)
+        val expectedPublishedAt = requireNotNull(releasedScheduled.publishedAt).truncatedTo(ChronoUnit.MICROS)
+        val createdAtMicros = releasedScheduled.createdAt.truncatedTo(ChronoUnit.MICROS)
+        assertThat(expectedPublishedAt).isAfterOrEqualTo(createdAtMicros)
+        assertThat(expectedPublishedAt).isNotEqualTo(createdAtMicros)
 
         mvc.get("/post/api/v1/posts/${releasedScheduled.id}/series").andExpect {
             status { isOk() }
@@ -670,7 +671,8 @@ class PostPublishingMetadataIntegrationTest : BaseControllerIntegrationTest() {
                 "$.content[?(@.id == ${releasedScheduled.id})].publishedAt",
             )
         assertThat(feedPublishedAtValues).hasSize(1)
-        assertThat(Instant.parse(feedPublishedAtValues.single())).isEqualTo(expectedPublishedAt)
+        assertThat(Instant.parse(feedPublishedAtValues.single()).truncatedTo(ChronoUnit.MICROS))
+            .isEqualTo(expectedPublishedAt)
 
         val cursorRes =
             mvc
@@ -683,7 +685,8 @@ class PostPublishingMetadataIntegrationTest : BaseControllerIntegrationTest() {
                 "$.content[?(@.id == ${releasedScheduled.id})].publishedAt",
             )
         assertThat(cursorPublishedAtValues).hasSize(1)
-        assertThat(Instant.parse(cursorPublishedAtValues.single())).isEqualTo(expectedPublishedAt)
+        assertThat(Instant.parse(cursorPublishedAtValues.single()).truncatedTo(ChronoUnit.MICROS))
+            .isEqualTo(expectedPublishedAt)
 
         val admRes =
             mvc
@@ -696,6 +699,7 @@ class PostPublishingMetadataIntegrationTest : BaseControllerIntegrationTest() {
                 "$.content[?(@.id == ${releasedScheduled.id})].publishedAt",
             )
         assertThat(admPublishedAtValues).hasSize(1)
-        assertThat(Instant.parse(admPublishedAtValues.single())).isEqualTo(expectedPublishedAt)
+        assertThat(Instant.parse(admPublishedAtValues.single()).truncatedTo(ChronoUnit.MICROS))
+            .isEqualTo(expectedPublishedAt)
     }
 }

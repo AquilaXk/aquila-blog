@@ -1,0 +1,662 @@
+package com.back.boundedContexts.post.adapter.web
+
+import com.back.boundedContexts.member.application.service.ActorApplicationService
+import com.back.boundedContexts.post.application.service.PostApplicationService
+import com.back.boundedContexts.post.application.service.PostQueryCacheNames
+import com.back.boundedContexts.post.application.service.PostScheduledPublishExecutor
+import com.back.boundedContexts.post.dto.AdmPostBulkActionType
+import com.back.boundedContexts.post.dto.PostSlugResolveCacheDto
+import com.back.boundedContexts.post.dto.PostTempDraftSaveRequest
+import com.back.boundedContexts.post.model.PostSummaryMode
+import com.back.global.exception.application.AppException
+import com.back.global.exception.application.ErrorCode
+import com.back.standard.extensions.getOrThrow
+import com.back.support.BaseControllerIntegrationTest
+import jakarta.servlet.http.Cookie
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.hamcrest.Matchers
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.cache.CacheManager
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.security.test.context.support.WithUserDetails
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.util.UriUtils
+import java.net.URI
+import java.nio.charset.StandardCharsets
+import java.text.Normalizer
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
+@DisplayName("게시글 Slug 공개 조회·이력 리다이렉트·보안·캐시 무효화 통합 테스트")
+class PostSlugEndToEndIntegrationTest : BaseControllerIntegrationTest() {
+    @Autowired
+    private lateinit var postApplicationService: PostApplicationService
+
+    @Autowired
+    private lateinit var actorApplicationService: ActorApplicationService
+
+    @Autowired
+    private lateinit var postScheduledPublishExecutor: PostScheduledPublishExecutor
+
+    @Autowired
+    private lateinit var cacheManager: CacheManager
+
+    @Autowired
+    private lateinit var jdbcTemplate: JdbcTemplate
+
+    @AfterEach
+    fun clearSlugCaches() {
+        listOf(
+            PostQueryCacheNames.SLUG_RESOLVE,
+            PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT,
+            PostQueryCacheNames.DETAIL_PUBLIC_META,
+            PostQueryCacheNames.DETAIL_PUBLIC_CONTENT,
+            PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE,
+            PostQueryCacheNames.FEED,
+            PostQueryCacheNames.FEED_CURSOR_FIRST,
+            PostQueryCacheNames.EXPLORE,
+            PostQueryCacheNames.EXPLORE_CURSOR_FIRST,
+            PostQueryCacheNames.BOOTSTRAP,
+            PostQueryCacheNames.SITEMAP,
+            PostQueryCacheNames.WIKILINK_CATALOG,
+            PostQueryCacheNames.BACKLINKS,
+            PostQueryCacheNames.SERIES,
+            PostQueryCacheNames.SERIES_LIST,
+            PostQueryCacheNames.ADJACENT_POSTS,
+            PostQueryCacheNames.SEARCH,
+            PostQueryCacheNames.ITEMS,
+            PostQueryCacheNames.ADMIN_POSTS_FIRST_PAGE,
+        ).forEach { cacheManager.getCache(it)?.clear() }
+    }
+
+    @Test
+    @DisplayName("생성/조회/피드/사이트맵/위키링크/백링크/시리즈/인접글 DTO가 모두 slug를 포함하고 구 작성자 필드를 제거한다")
+    fun `public endpoints expose slug across all post DTOs without retired author fields`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val first =
+            postApplicationService.write(
+                author = admin,
+                title = "시리즈 첫 글 — Hello",
+                content = "첫 번째 글 본문 #slugtag",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                seriesName = "Slug Series",
+                seriesOrder = 1,
+            )
+        val second =
+            postApplicationService.write(
+                author = admin,
+                title = "시리즈 둘째 글",
+                content = "관련 링크 [/posts/${first.id}](/posts/${first.id}) 본문 #slugtag",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                seriesName = "Slug Series",
+                seriesOrder = 2,
+            )
+
+        assertThat(first.slug).isEqualTo("시리즈-첫-글-hello")
+        assertThat(second.slug).isEqualTo("시리즈-둘째-글")
+
+        mvc.get(URI.create("/post/api/v1/posts/slug/${UriUtils.encodePathSegment(first.slug!!, StandardCharsets.UTF_8)}")).andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(first.id) }
+            jsonPath("$.slug") { value(first.slug) }
+            jsonPath("$.authorUsername") { doesNotExist() }
+            jsonPath("$.authorProfileImageDirectUrl") { doesNotExist() }
+        }
+        mvc.get("/post/api/v1/posts/feed").andExpect {
+            status { isOk() }
+            jsonPath("$.content[?(@.id == ${first.id})].slug") { value(first.slug) }
+            jsonPath("$.content[?(@.id == ${first.id})].authorUsername") { isEmpty() }
+        }
+        mvc.get("/post/api/v1/posts/sitemap").andExpect {
+            status { isOk() }
+            jsonPath("$.items[?(@.id == ${first.id})].slug") { value(first.slug) }
+        }
+        mvc.get("/post/api/v1/posts/wikilink-catalog").andExpect {
+            status { isOk() }
+            jsonPath("$.items[?(@.id == ${first.id})].slug") { value(first.slug) }
+        }
+        mvc.get("/post/api/v1/posts/${first.id}/backlinks").andExpect {
+            status { isOk() }
+            jsonPath("$.items[?(@.id == ${second.id})].slug") { value(second.slug) }
+        }
+        mvc.get("/post/api/v1/posts/${first.id}/series").andExpect {
+            status { isOk() }
+            jsonPath("$.items[?(@.id == ${second.id})].slug") { value(second.slug) }
+        }
+        mvc.get("/post/api/v1/posts/series").andExpect {
+            status { isOk() }
+            jsonPath("$.series[?(@.seriesName == 'Slug Series')].items[0].slug") { value(first.slug) }
+        }
+        mvc.get("/post/api/v1/posts/${first.id}/adjacent").andExpect {
+            status { isOk() }
+            jsonPath("$.nextPost.slug") { value(second.slug) }
+        }
+    }
+
+    @Test
+    @DisplayName("슬러그 변경 시 이전 슬러그는 301과 UTF-8 Location·X-Canonical-Post-Slug를 반환하고 원복 시 루프 이력을 삭제한다")
+    fun `slug rename emits 301 redirect and reverting prevents redirect loops`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val post =
+            postApplicationService.write(
+                author = admin,
+                title = "Initial Slug Title",
+                content = "Body content for rename test",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "v1-alpha",
+            )
+
+        // v1-alpha -> 한글-베타
+        postApplicationService.modifyById(
+            actor = admin,
+            id = post.id,
+            title = post.title,
+            content = post.content,
+            expectedVersion = post.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "한글-베타",
+        )
+        assertThat(post.slug).isEqualTo("한글-베타")
+        clearSlugCaches()
+
+        val encodedKoreanTarget = UriUtils.encodePathSegment("한글-베타", StandardCharsets.UTF_8)
+        mvc.get("/post/api/v1/posts/slug/v1-alpha").andExpect {
+            status { isEqualTo(301) }
+            header { string(HttpHeaders.LOCATION, "/post/api/v1/posts/slug/$encodedKoreanTarget") }
+            header { string("X-Canonical-Post-Slug", encodedKoreanTarget) }
+            header { string(HttpHeaders.CACHE_CONTROL, Matchers.containsString("public, max-age=15")) }
+        }
+
+        // 한글 NFD 요청도 NFC 정규화로 200 조회된다.
+        val nfdSlug = Normalizer.normalize("한글-베타", Normalizer.Form.NFD)
+        mvc.get(URI.create("/post/api/v1/posts/slug/${UriUtils.encodePathSegment(nfdSlug, StandardCharsets.UTF_8)}")).andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(post.id) }
+            jsonPath("$.slug") { value("한글-베타") }
+        }
+
+        // 한글-베타 -> v1-alpha 원복: history의 v1-alpha 행은 삭제되고 한글-베타만 history에 남는다.
+        postApplicationService.modifyById(
+            actor = admin,
+            id = post.id,
+            title = post.title,
+            content = post.content,
+            expectedVersion = post.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "v1-alpha",
+        )
+        assertThat(post.slug).isEqualTo("v1-alpha")
+        clearSlugCaches()
+
+        val historySlugs =
+            jdbcTemplate.queryForList(
+                "SELECT slug FROM post_slug_history WHERE post_id = ?",
+                String::class.java,
+                post.id,
+            )
+        assertThat(historySlugs).containsExactly("한글-베타")
+
+        mvc.get("/post/api/v1/posts/slug/v1-alpha").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(post.id) }
+            jsonPath("$.slug") { value("v1-alpha") }
+        }
+        mvc.get(URI.create("/post/api/v1/posts/slug/$encodedKoreanTarget")).andExpect {
+            status { isEqualTo(301) }
+            header { string(HttpHeaders.LOCATION, "/post/api/v1/posts/slug/v1-alpha") }
+            header { string("X-Canonical-Post-Slug", "v1-alpha") }
+        }
+    }
+
+    @Test
+    @DisplayName("동일 제목과 history 슬러그 충돌은 -2/-3 suffix로 자동 회피하고 잘못된 명시 슬러그는 400을 반환한다")
+    @WithUserDetails("admin@test.com")
+    fun `collisions across active posts and history append suffix and invalid explicit slug fails 400`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val p1 =
+            postApplicationService.write(
+                author = admin,
+                title = "Collision Topic",
+                content = "body 1",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+            )
+        postApplicationService.modifyById(
+            actor = admin,
+            id = p1.id,
+            title = "Collision Topic",
+            content = "body 1",
+            expectedVersion = p1.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "collision-renamed",
+        )
+        // active slug "collision-renamed"와 history slug "collision-topic" 모두 충돌 대상으로 피해야 한다.
+        val p2 =
+            postApplicationService.write(
+                author = admin,
+                title = "Collision Topic",
+                content = "body 2",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+            )
+        assertThat(p2.slug).isEqualTo("collision-topic-2")
+
+        val p3 =
+            postApplicationService.write(
+                author = admin,
+                title = "Collision Topic",
+                content = "body 3",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+            )
+        assertThat(p3.slug).isEqualTo("collision-topic-3")
+
+        // 4. 명시 수정 HTTP PUT과 임시초안 explicit slug 저장·반복 no-op도 정상 동작한다.
+        val modifiedJson =
+            """
+            {
+              "title": "Collision Topic Updated",
+              "content": "body 3 updated",
+              "published": true,
+              "listed": true,
+              "version": ${p3.version ?: 0L},
+              "slug": "http-put-slug"
+            }
+            """.trimIndent()
+        mvc
+            .put("/post/api/v1/posts/${p3.id}") {
+                contentType = MediaType.APPLICATION_JSON
+                content = modifiedJson
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.data.slug") { value("http-put-slug") }
+            }
+
+        val (tempPost, _) = postApplicationService.getOrCreateTemp(admin)
+        val tempSavePayload =
+            """
+            {
+              "title": "Temp Custom",
+              "content": "Temp Content",
+              "slug": "temp-explicit-slug"
+            }
+            """.trimIndent()
+        mvc
+            .put("/post/api/v1/posts/temp/${tempPost.id}") {
+                contentType = MediaType.APPLICATION_JSON
+                content = tempSavePayload
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.data.slug") { value("temp-explicit-slug") }
+            }
+        // 같은 payload 반복 호출 시 no-op 분기 유지
+        mvc
+            .put("/post/api/v1/posts/temp/${tempPost.id}") {
+                contentType = MediaType.APPLICATION_JSON
+                content = tempSavePayload
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.data.slug") { value("temp-explicit-slug") }
+            }
+
+        listOf("admin", "12345", "bad.md", "   ").forEach { badSlug ->
+            mvc
+                .post("/post/api/v1/posts") {
+                    contentType = MediaType.APPLICATION_JSON
+                    content =
+                        """
+                        {
+                          "title": "Valid Title",
+                          "content": "Valid Body",
+                          "published": true,
+                          "listed": true,
+                          "summaryMode": "AUTO",
+                          "slug": "$badSlug"
+                        }
+                        """.trimIndent()
+                }.andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.resultCode") { value("400-1") }
+                }
+        }
+    }
+
+    @Test
+    @DisplayName("비공개·예약·삭제·잘못된 형식 슬러그는 404를 반환하고 인증 요청 200/301은 private no-store로 격리된다")
+    fun `private scheduled deleted posts return 404 and credentialed requests receive private no-store headers`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+
+        // 1. 비공개 글(과거 이력 포함)은 현재/이력 슬러그 모두 404
+        val privatePost =
+            postApplicationService.write(
+                author = admin,
+                title = "Secret Draft",
+                content = "secret body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "secret-v1",
+            )
+        postApplicationService.modifyById(
+            actor = admin,
+            id = privatePost.id,
+            title = privatePost.title,
+            content = privatePost.content,
+            published = false,
+            listed = false,
+            expectedVersion = privatePost.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "secret-v2",
+        )
+        clearSlugCaches()
+
+        mvc.get("/post/api/v1/posts/slug/secret-v2").andExpect { status { isNotFound() } }
+        mvc.get("/post/api/v1/posts/slug/secret-v1").andExpect { status { isNotFound() } }
+
+        // 2. 예약 글도 공개 전 404이며 예약 발행 후 200으로 노출된다.
+        val futureTime = Instant.now().plus(1, ChronoUnit.DAYS)
+        val scheduledPost =
+            postApplicationService.write(
+                author = admin,
+                title = "Scheduled Article",
+                content = "scheduled body",
+                published = false,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                scheduledAt = futureTime,
+                slug = "scheduled-future",
+            )
+        mvc.get("/post/api/v1/posts/slug/scheduled-future").andExpect { status { isNotFound() } }
+        scheduledPost.scheduledAt = Instant.now().minusSeconds(10)
+        postScheduledPublishExecutor.publishDuePost(scheduledPost.id, Instant.now())
+        clearSlugCaches()
+        mvc.get("/post/api/v1/posts/slug/scheduled-future").andExpect {
+            status { isOk() }
+            jsonPath("$.id") { value(scheduledPost.id) }
+        }
+
+        // 3. 잘못된 경로 형식 (숫자, 예약어, .md, 대문자)은 404
+        listOf("1234", "admin", "bad.md", "UpperCase").forEach { invalidPathSlug ->
+            mvc.get("/post/api/v1/posts/slug/$invalidPathSlug").andExpect { status { isNotFound() } }
+        }
+
+        // 4. 링크 공개(unlisted) 글은 200·301 조회 가능하며 인증 쿠키 포함 시 private no-store 격리된다.
+        val unlisted =
+            postApplicationService.write(
+                author = admin,
+                title = "Unlisted Slug",
+                content = "unlisted body",
+                published = true,
+                listed = false,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "unlisted-v1",
+            )
+        postApplicationService.modifyById(
+            actor = admin,
+            id = unlisted.id,
+            title = unlisted.title,
+            content = unlisted.content,
+            published = true,
+            listed = false,
+            expectedVersion = unlisted.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "unlisted-v2",
+        )
+        clearSlugCaches()
+
+        val first200 =
+            mvc
+                .get("/post/api/v1/posts/slug/unlisted-v2")
+                .andExpect {
+                    status { isOk() }
+                    header { exists(HttpHeaders.ETAG) }
+                }.andReturn()
+        val etag = first200.response.getHeader(HttpHeaders.ETAG)!!
+        mvc
+            .get("/post/api/v1/posts/slug/unlisted-v2") {
+                header(HttpHeaders.IF_NONE_MATCH, etag)
+            }.andExpect {
+                status { isNotModified() }
+            }
+
+        mvc
+            .get("/post/api/v1/posts/slug/unlisted-v2") {
+                header(HttpHeaders.AUTHORIZATION, "Bearer dummy-token")
+            }.andExpect {
+                status { isOk() }
+                header { string(HttpHeaders.CACHE_CONTROL, Matchers.containsString("no-store")) }
+                header { string(HttpHeaders.VARY, Matchers.containsString("Authorization")) }
+            }
+
+        mvc
+            .get("/post/api/v1/posts/slug/unlisted-v1") {
+                cookie(Cookie("accessToken", "dummy-cookie-token"))
+            }.andExpect {
+                status { isEqualTo(301) }
+                header { string(HttpHeaders.LOCATION, "/post/api/v1/posts/slug/unlisted-v2") }
+                header { string(HttpHeaders.CACHE_CONTROL, Matchers.containsString("no-store")) }
+                header { string(HttpHeaders.VARY, Matchers.containsString("Cookie")) }
+            }
+    }
+
+    @Test
+    @DisplayName("휴지통 복원 시 active slug 충돌을 자동 해소하고 영구삭제 시 slug 이력을 제거한다")
+    fun `soft delete restore deduplicates slug collision and hard delete purges slug history`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val post =
+            postApplicationService.write(
+                author = admin,
+                title = "Trash Restore Slug",
+                content = "trash body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "trash-v1",
+            )
+        postApplicationService.modifyById(
+            actor = admin,
+            id = post.id,
+            title = post.title,
+            content = post.content,
+            expectedVersion = post.version ?: 0L,
+            updatePublishingMetadata = true,
+            slug = "trash-v2",
+        )
+        postApplicationService.deleteById(post.id, admin)
+        clearSlugCaches()
+
+        mvc.get("/post/api/v1/posts/slug/trash-v2").andExpect { status { isNotFound() } }
+        mvc.get("/post/api/v1/posts/slug/trash-v1").andExpect { status { isNotFound() } }
+
+        // 삭제된 동안 새 글이 trash-v2를 점유한다.
+        val replacement =
+            postApplicationService.write(
+                author = admin,
+                title = "Replacement",
+                content = "replacement body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "trash-v2",
+            )
+        assertThat(replacement.slug).isEqualTo("trash-v2")
+
+        // 복원 시 충돌을 피해 trash-v2-2로 복구되며 history는 유지된다.
+        val restored = postApplicationService.restoreDeletedByIdForAdmin(post.id)
+        assertThat(restored.slug).isEqualTo("trash-v2-2")
+
+        // 영구삭제 시 history 테이블도 깨끗이 삭제된다.
+        postApplicationService.deleteById(restored.id, admin)
+        postApplicationService.bulkActionForAdmin(admin, listOf(restored.id), AdmPostBulkActionType.HARD_DELETE)
+        val remainingHistory =
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM post_slug_history WHERE post_id = ?",
+                Long::class.java,
+                restored.id,
+            )
+        assertThat(remainingHistory).isZero()
+    }
+
+    @Test
+    @DisplayName("임시초안 자동저장은 slug를 비워 두었다가 승격 시 제목으로 생성하고 명시 slug 지정도 검증한다")
+    fun `temp draft defers auto slug until promotion while validating explicit temp draft slug`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val (tempPost, _) = postApplicationService.getOrCreateTemp(admin)
+        assertThat(tempPost.slug).isNull()
+
+        val savedNoSlug =
+            postApplicationService.saveTempDraft(
+                admin,
+                tempPost.id,
+                PostTempDraftSaveRequest(title = "Draft Scratch", content = "scratch body", slug = null),
+            )
+        assertThat(savedNoSlug.slug).isNull()
+
+        assertThatThrownBy {
+            postApplicationService.saveTempDraft(
+                admin,
+                tempPost.id,
+                PostTempDraftSaveRequest(title = "Draft Scratch", content = "scratch body", slug = "admin"),
+            )
+        }.isInstanceOf(AppException::class.java)
+            .hasFieldOrPropertyWithValue("errorCode", ErrorCode.BAD_REQUEST)
+
+        val promoted =
+            postApplicationService.modifyById(
+                actor = admin,
+                id = tempPost.id,
+                title = "Promoted Real Title",
+                content = "real body",
+                published = true,
+                listed = true,
+                expectedVersion = savedNoSlug.version ?: 0L,
+                updatePublishingMetadata = true,
+                slug = null,
+            )
+        assertThat(promoted.slug).isEqualTo("promoted-real-title")
+
+        val maxLenTitle = "a".repeat(160)
+        val long1 =
+            postApplicationService.write(
+                author = admin,
+                title = maxLenTitle,
+                content = "long slug 1",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+            )
+        val long2 =
+            postApplicationService.write(
+                author = admin,
+                title = maxLenTitle,
+                content = "long slug 2",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+            )
+        val long3 =
+            postApplicationService.write(
+                author = admin,
+                title = maxLenTitle,
+                content = "long slug 3",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+            )
+        assertThat(long1.slug).isEqualTo(maxLenTitle)
+        assertThat(long2.slug).isEqualTo("${"a".repeat(158)}-2")
+        assertThat(long3.slug).isEqualTo("${"a".repeat(158)}-3")
+    }
+
+    @Test
+    @DisplayName("실제 커밋 후 SLUG_RESOLVE 경량 캐시는 변경·비공개 전환 시 즉시 무효화된다")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun `committed slug rename and unpublish evict lightweight slug resolve cache after commit`() {
+        val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        val slugCache = requireNotNull(cacheManager.getCache(PostQueryCacheNames.SLUG_RESOLVE))
+        val created =
+            postApplicationService.write(
+                author = admin,
+                title = "Commit Cache Slug",
+                content = "commit cache body",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "commit-slug-v1",
+            )
+        try {
+            mvc.get("/post/api/v1/posts/slug/commit-slug-v1").andExpect {
+                status { isOk() }
+                jsonPath("$.id") { value(created.id) }
+            }
+            val cachedEntry = slugCache.get("commit-slug-v1", PostSlugResolveCacheDto::class.java)
+            assertThat(cachedEntry).isNotNull
+            assertThat(cachedEntry!!.kind).isEqualTo(PostSlugResolveCacheDto.KIND_FOUND)
+            assertThat(cachedEntry.postId).isEqualTo(created.id)
+
+            postApplicationService.modifyById(
+                actor = admin,
+                id = created.id,
+                title = created.title,
+                content = created.content,
+                published = true,
+                listed = true,
+                expectedVersion = created.version ?: 0L,
+                updatePublishingMetadata = true,
+                slug = "commit-slug-v2",
+            )
+            assertThat(slugCache.get("commit-slug-v1")).isNull()
+
+            mvc.get("/post/api/v1/posts/slug/commit-slug-v1").andExpect {
+                status { isEqualTo(301) }
+                header { string(HttpHeaders.LOCATION, "/post/api/v1/posts/slug/commit-slug-v2") }
+            }
+
+            val reloaded = postApplicationService.findById(created.id)!!
+            postApplicationService.modifyById(
+                actor = admin,
+                id = reloaded.id,
+                title = reloaded.title,
+                content = reloaded.content,
+                published = false,
+                listed = false,
+                expectedVersion = reloaded.version ?: 0L,
+                updatePublishingMetadata = true,
+            )
+            assertThat(slugCache.get("commit-slug-v1")).isNull()
+            assertThat(slugCache.get("commit-slug-v2")).isNull()
+
+            mvc.get("/post/api/v1/posts/slug/commit-slug-v1").andExpect { status { isNotFound() } }
+            mvc.get("/post/api/v1/posts/slug/commit-slug-v2").andExpect { status { isNotFound() } }
+        } finally {
+            runCatching {
+                postApplicationService.deleteById(created.id, admin)
+                postApplicationService.bulkActionForAdmin(
+                    admin,
+                    listOf(created.id),
+                    AdmPostBulkActionType.HARD_DELETE,
+                )
+            }
+            clearSlugCaches()
+        }
+    }
+}

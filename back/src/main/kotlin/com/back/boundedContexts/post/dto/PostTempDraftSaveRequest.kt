@@ -40,4 +40,7 @@ data class PostTempDraftSaveRequest(
     @field:Size(max = 2048)
     @field:Schema(description = "교차 게시 정본 URL", maxLength = 2048)
     val canonicalUrl: String? = null,
+    @field:Size(max = 160)
+    @field:Schema(description = "URL 슬러그", maxLength = 160)
+    val slug: String? = null,
 )

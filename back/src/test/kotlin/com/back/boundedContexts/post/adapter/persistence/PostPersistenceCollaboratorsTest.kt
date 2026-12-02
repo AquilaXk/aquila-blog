@@ -39,6 +39,7 @@ class PostPersistenceCollaboratorsTest {
         createdAt: Instant = Instant.parse("2026-12-01T00:00:00Z").plusSeconds(id),
         modifiedAt: Instant = Instant.parse("2026-12-01T01:00:00Z").plusSeconds(id),
         publishedAt: Instant? = Instant.parse("2026-12-01T02:00:00Z").plusSeconds(id),
+        slug: String? = "slug-$id",
     ): Tuple {
         val tuple = mock(Tuple::class.java)
         `when`(tuple.get(Mockito.any<Expression<Any>>())).thenAnswer { invocation ->
@@ -51,6 +52,7 @@ class PostPersistenceCollaboratorsTest {
                 post.createdAt -> createdAt
                 post.modifiedAt -> modifiedAt
                 post.publishedAt -> publishedAt
+                post.slug -> slug
                 else -> content
             }
         }
@@ -135,8 +137,6 @@ class PostPersistenceCollaboratorsTest {
         @Suppress("UNCHECKED_CAST")
         val stringQuery = mock(JPAQuery::class.java, Mockito.RETURNS_SELF) as JPAQuery<String?>
 
-        `when`(queryFactory.select(anyObject<Expression<*>>(), anyObject<Expression<*>>(), anyObject<Expression<*>>()))
-            .thenReturn(tupleQuery)
         `when`(
             queryFactory.select(
                 anyObject<Expression<*>>(),
@@ -166,6 +166,18 @@ class PostPersistenceCollaboratorsTest {
         ).thenReturn(tupleQuery)
         `when`(
             queryFactory.select(
+                anyObject<Expression<*>>(),
+                anyObject<Expression<*>>(),
+                anyObject<Expression<*>>(),
+                anyObject<Expression<*>>(),
+                anyObject<Expression<*>>(),
+                anyObject<Expression<*>>(),
+                anyObject<Expression<*>>(),
+            ),
+        ).thenReturn(tupleQuery)
+        `when`(
+            queryFactory.select(
+                anyObject<Expression<*>>(),
                 anyObject<Expression<*>>(),
                 anyObject<Expression<*>>(),
                 anyObject<Expression<*>>(),

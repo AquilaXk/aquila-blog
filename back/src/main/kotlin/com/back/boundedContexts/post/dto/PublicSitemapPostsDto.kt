@@ -10,6 +10,7 @@ data class PublicSitemapPostItemDto(
     val createdAt: Instant,
     val modifiedAt: Instant,
     val publishedAt: Instant? = null,
+    val slug: String? = null,
 )
 
 data class PublicSitemapPostsResBody(

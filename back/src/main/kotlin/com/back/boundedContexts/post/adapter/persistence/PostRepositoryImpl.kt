@@ -483,6 +483,7 @@ class PostRepositoryImpl(
                 post.seriesName,
                 post.seriesOrder,
                 post.canonicalUrl,
+                post.slug,
                 post.author,
             ).from(post)
             .leftJoin(post.author)
@@ -514,6 +515,7 @@ class PostRepositoryImpl(
             seriesName = tuple.get(post.seriesName),
             seriesOrder = tuple.get(post.seriesOrder),
             canonicalUrl = tuple.get(post.canonicalUrl),
+            slug = tuple.get(post.slug),
         ).apply {
             loadedCreatedAt?.let { createdAt = it }
             loadedModifiedAt?.let { modifiedAt = it }

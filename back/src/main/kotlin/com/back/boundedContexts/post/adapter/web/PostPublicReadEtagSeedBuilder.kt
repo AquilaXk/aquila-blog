@@ -120,9 +120,9 @@ class PostPublicReadEtagSeedBuilder {
             writer.appendChar(',')
             writer.appendLengthPrefixedUtf8(post.authorName)
             writer.appendChar(',')
-            writer.appendLengthPrefixedUtf8(post.authorUsername)
-            writer.appendChar(',')
             writer.appendLengthPrefixedUtf8(post.authorProfileImgUrl)
+            writer.appendAscii(":slug=")
+            writer.appendNullableLengthPrefixedUtf8(post.slug)
             writer.appendAscii(":createdAt=")
             writer.appendLong(toEpochMillis(post.createdAt))
             writer.appendAscii(":publishedAt=")
@@ -193,6 +193,7 @@ class PostPublicReadEtagSeedBuilder {
             writer.appendChar('|').appendLong(item.id)
             writer.appendChar(':').appendLong(toEpochMillis(item.createdAt))
             writer.appendChar(':').appendLengthPrefixedUtf8(item.title)
+            writer.appendChar(':').appendNullableLengthPrefixedUtf8(item.slug)
         }
         return writer.finishWeakEtag()
     }
@@ -209,6 +210,7 @@ class PostPublicReadEtagSeedBuilder {
             writer.appendChar(':').appendLong(toEpochMillis(item.modifiedAt))
             writer.appendChar(':').appendLengthPrefixedUtf8(item.title)
             writer.appendChar(':').appendLengthPrefixedUtf8(item.summary)
+            writer.appendChar(':').appendNullableLengthPrefixedUtf8(item.slug)
         }
         return writer.finishWeakEtag()
     }
@@ -227,6 +229,7 @@ class PostPublicReadEtagSeedBuilder {
             writer.appendChar(':').appendLong(toEpochMillis(item.createdAt))
             writer.appendChar(':').appendLong(item.publishedAt?.let(::toEpochMillis) ?: -1L)
             writer.appendChar(':').appendLengthPrefixedUtf8(item.title)
+            writer.appendChar(':').appendNullableLengthPrefixedUtf8(item.slug)
         }
         return writer.finishWeakEtag()
     }
@@ -247,6 +250,7 @@ class PostPublicReadEtagSeedBuilder {
                 writer.appendChar(':').appendLong(item.publishedAt?.let(::toEpochMillis) ?: -1L)
                 writer.appendChar(':').appendLengthPrefixedUtf8(item.title)
                 writer.appendChar(':').appendLengthPrefixedUtf8(item.summary)
+                writer.appendChar(':').appendNullableLengthPrefixedUtf8(item.slug)
             }
         }
         return writer.finishWeakEtag()
@@ -275,9 +279,8 @@ class PostPublicReadEtagSeedBuilder {
         writer.appendAscii("|thumb=").appendNullableLengthPrefixedUtf8(detail.thumbnail)
         writer.appendAscii("|author=").appendLong(detail.authorId)
         writer.appendChar(',').appendLengthPrefixedUtf8(detail.authorName)
-        writer.appendChar(',').appendLengthPrefixedUtf8(detail.authorUsername)
         writer.appendChar(',').appendLengthPrefixedUtf8(detail.authorProfileImageUrl)
-        writer.appendChar(',').appendLengthPrefixedUtf8(detail.authorProfileImageDirectUrl)
+        writer.appendAscii("|slug=").appendNullableLengthPrefixedUtf8(detail.slug)
         writer.appendAscii("|scheduledAt=").appendLong(detail.scheduledAt?.let(::toEpochMillis) ?: -1L)
         writer.appendAscii("|series=").appendNullableLengthPrefixedUtf8(detail.seriesName)
         writer.appendChar(':').appendInt(detail.seriesOrder ?: -1)
@@ -340,6 +343,8 @@ class PostPublicReadEtagSeedBuilder {
             writer.appendLong(toEpochMillis(item.modifiedAt))
             writer.appendChar(':')
             writer.appendLong(item.publishedAt?.let(::toEpochMillis) ?: -1L)
+            writer.appendChar(':')
+            writer.appendNullableLengthPrefixedUtf8(item.slug)
         }
         return writer.finishWeakEtag()
     }
@@ -430,9 +435,9 @@ class PostPublicReadEtagSeedBuilder {
             writer.appendChar(',')
             writer.appendLengthPrefixedUtf8(post.authorName)
             writer.appendChar(',')
-            writer.appendLengthPrefixedUtf8(post.authorUsername)
-            writer.appendChar(',')
             writer.appendLengthPrefixedUtf8(post.authorProfileImgUrl)
+            writer.appendAscii(":slug=")
+            writer.appendNullableLengthPrefixedUtf8(post.slug)
             writer.appendAscii(":createdAt=")
             writer.appendLong(toEpochMillis(post.createdAt))
             writer.appendAscii(":publishedAt=")

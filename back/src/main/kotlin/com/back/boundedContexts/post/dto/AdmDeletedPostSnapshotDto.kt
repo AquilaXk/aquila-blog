@@ -7,4 +7,6 @@ data class AdmDeletedPostSnapshotDto(
     val authorId: Long,
     val published: Boolean,
     val listed: Boolean,
+    val slug: String? = null,
+    val isTempDraft: Boolean = false,
 )

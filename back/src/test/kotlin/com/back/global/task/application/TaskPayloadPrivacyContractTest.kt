@@ -1,5 +1,6 @@
 package com.back.global.task.application
 
+import com.back.boundedContexts.member.subContexts.memberActionLog.dto.MemberCreateActionLogPayload
 import com.back.boundedContexts.post.application.service.PostAttachmentObjectKeySnapshot
 import com.back.boundedContexts.post.application.service.PostRecommendationSideEffect
 import com.back.boundedContexts.post.application.service.PostWriteSideEffectPayload
@@ -219,8 +220,88 @@ class TaskPayloadPrivacyContractTest {
             assertThat(decoded.recommendationAction).isEqualTo(expectedAction)
 
             val decodedEvent = objectMapper.readValue(decoded.domainEventJson!!, PostWrittenEvent::class.java)
-            assertThat(decodedEvent.postDto.authorUsername).isEmpty()
+            assertThat(decodedEvent.postDto.id).isEqualTo(51L)
+            assertThat(decodedEvent.postDto.slug).isNull()
         }
+    }
+
+    @Test
+    fun `Wave 2 MemberCreateActionLogPayload legacy authorUsername without slug decodes cleanly into Wave 3 PostDto`() {
+        val entry =
+            entry(
+                taskType = "member.createActionLog",
+                payloadClass = MemberCreateActionLogPayload::class.java,
+                sensitivity = TaskPayloadSensitivity.PERSONAL,
+            )
+        val payloadUid = UUID.randomUUID()
+        val eventUid = UUID.randomUUID()
+        val legacyWave2PayloadJson =
+            """
+            {
+              "uid": "$payloadUid",
+              "aggregateType": "PostDto",
+              "aggregateId": 88,
+              "event": {
+                "@class": "${PostWrittenEvent::class.java.name}",
+                "uid": "$eventUid",
+                "aggregateType": "PostDto",
+                "aggregateId": 88,
+                "postDto": {
+                  "id": 88,
+                  "createdAt": "2026-08-11T00:00:00Z",
+                  "modifiedAt": "2026-08-11T00:00:00Z",
+                  "authorId": 1,
+                  "authorName": "작성자",
+                  "authorUsername": "admin",
+                  "authorProfileImgUrl": "",
+                  "title": "",
+                  "summary": "",
+                  "version": 1,
+                  "published": true,
+                  "listed": true,
+                  "likesCount": 0,
+                  "hitCount": 0
+                },
+                "actorDto": {
+                  "id": 1,
+                  "createdAt": "2026-08-11T00:00:00Z",
+                  "modifiedAt": "2026-08-11T00:00:00Z",
+                  "isAdmin": true,
+                  "name": "작성자"
+                },
+                "beforeTags": [],
+                "afterTags": ["kotlin"]
+              }
+            }
+            """.trimIndent()
+        val envelopeJson =
+            objectMapper.writeValueAsString(
+                TaskPayloadEnvelope(
+                    schemaVersion = 2,
+                    taskType = entry.taskType,
+                    sensitivity = entry.sensitivity,
+                    createdAtEpochMs = now.toEpochMilli(),
+                    expiresAtEpochMs = null,
+                    payloadJson = legacyWave2PayloadJson,
+                ),
+            )
+
+        val decoded =
+            codec.decode(
+                envelopeJson,
+                StoredTaskPayloadMetadata(
+                    uid = payloadUid,
+                    aggregateType = "PostDto",
+                    aggregateId = 88L,
+                    taskType = entry.taskType,
+                ),
+                entry,
+            ) as MemberCreateActionLogPayload
+
+        val decodedEvent = decoded.event as PostWrittenEvent
+        assertThat(decodedEvent.postDto.id).isEqualTo(88L)
+        assertThat(decodedEvent.postDto.authorName).isEqualTo("작성자")
+        assertThat(decodedEvent.postDto.slug).isNull()
     }
 
     private fun postWriteEntry(): TaskHandlerEntry =

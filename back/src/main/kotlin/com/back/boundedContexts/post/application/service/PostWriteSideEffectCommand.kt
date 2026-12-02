@@ -242,6 +242,7 @@ internal enum class PostPublicChangeImpact {
     CONTENT,
     TAG,
     SUMMARY,
+    SLUG,
 }
 
 internal sealed class PostReadCacheInvalidationScope(
@@ -306,6 +307,7 @@ internal sealed class PostReadCacheInvalidationScope(
             contentChanged: Boolean,
             tagChanged: Boolean,
             summaryChanged: Boolean,
+            slugChanged: Boolean = false,
         ): Set<PostPublicChangeImpact> =
             buildSet {
                 if (listingVisibilityChanged) add(PostPublicChangeImpact.LISTING_VISIBILITY)
@@ -313,6 +315,7 @@ internal sealed class PostReadCacheInvalidationScope(
                 if (contentChanged) add(PostPublicChangeImpact.CONTENT)
                 if (tagChanged) add(PostPublicChangeImpact.TAG)
                 if (summaryChanged) add(PostPublicChangeImpact.SUMMARY)
+                if (slugChanged) add(PostPublicChangeImpact.SLUG)
             }
 
         private fun targetsForModifiedPublicPost(impacts: Set<PostPublicChangeImpact>): Set<PostReadCacheInvalidationTarget> =
@@ -330,6 +333,7 @@ internal sealed class PostReadCacheInvalidationScope(
                         PostPublicChangeImpact.TITLE,
                         PostPublicChangeImpact.CONTENT,
                         PostPublicChangeImpact.SUMMARY,
+                        PostPublicChangeImpact.SLUG,
                         -> {
                             add(PostReadCacheInvalidationTarget.SEARCH_FIRST_PAGE)
                             add(PostReadCacheInvalidationTarget.IMPACTED_TAG_PAGES)

@@ -31,6 +31,8 @@ data class PostWriteRequest(
     val seriesOrder: Int? = null,
     @field:Size(max = 2048)
     val canonicalUrl: String? = null,
+    @field:Size(max = 160)
+    val slug: String? = null,
 )
 
 data class PostModifyRequest(
@@ -55,6 +57,8 @@ data class PostModifyRequest(
     val seriesOrder: Int? = null,
     @field:Size(max = 2048)
     val canonicalUrl: String? = null,
+    @field:Size(max = 160)
+    val slug: String? = null,
 )
 
 data class PostWriteResultDto(
@@ -70,6 +74,7 @@ data class PostWriteResultDto(
     val seriesName: String?,
     val seriesOrder: Int?,
     val canonicalUrl: String?,
+    val slug: String? = null,
 )
 
 data class PostHitResBody(

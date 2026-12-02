@@ -24,7 +24,7 @@ data class PostModifiedEvent
         val wasPublic: Boolean = true,
     ) : EventPayload {
         @JsonGetter("postDto")
-        fun getPostDtoForJson() = postDto.forEventLog()
+        fun getPostDtoForJson() = postDto.forEventLog(preserveSlug = wasPublic || postDto.published)
 
         constructor(
             uid: UUID,

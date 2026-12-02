@@ -22,8 +22,11 @@
 - Keep feed and detail ETag seeds sensitive to the displayed post (`publishedAt` 포함) and author representation.
 - On `PostPublicReadQueryService` Redis cache hits (`snapshot`, `meta+content`, `backlinks`, `adjacent`, `series`, `@Cacheable` read pages), skip DB pre-checks (`isPublicDetailReadable`) and do not acquire a `@Transactional(readOnly = true)` DB transaction before cache resolution.
 - `GET /post/api/v1/posts/{id}` serves anonymous requests with `PostPublicReadCachePolicies.DETAIL` (`public, max-age=15, s-maxage=60, stale-while-revalidate=60`), weak `ETag` (`304 Not Modified`), `Vary: Authorization, Cookie`, and `Surrogate-Key` / `Cache-Tag` headers.
-- `GET /post/api/v1/posts/{id}` enforces Fail-Closed isolation (`private, no-store, max-age=0`, `Vary: Authorization, Cookie`, no `ETag`, no `304`, no `Surrogate-Key`/`Cache-Tag`) whenever the request includes `Authorization`, auth cookies (`AuthCookieNames`), non-anonymous `SecurityContext`, or response `Authorization`/`Set-Cookie` headers.
-- author representation은 `authorId`, `authorName`, `authorUsername`, profile image URL 계열을 length-prefixed token으로 포함한다.
+- `GET /post/api/v1/posts/{id}` and `GET /post/api/v1/posts/slug/{slug}` enforce Fail-Closed isolation (`private, no-store, max-age=0`, `Vary: Authorization, Cookie`, no `ETag`, no `304`, no `Surrogate-Key`/`Cache-Tag`) whenever the request includes `Authorization`, auth cookies (`AuthCookieNames`), non-anonymous `SecurityContext`, or response `Authorization`/`Set-Cookie` headers.
+- `GET /post/api/v1/posts/slug/{slug}` resolves canonical slugs through `PostQueryCacheNames.SLUG_RESOLVE`.
+- A `Found` result delegates to `postId` detail caches.
+- A `Redirect` result returns `301 Moved Permanently` with `Location` and `X-Canonical-Post-Slug`, and non-public or missing posts return `404`.
+- author representation은 `authorId`, `authorName`, `authorProfileImgUrl` / `authorProfileImageUrl` 계열을 length-prefixed token으로 포함한다.
 - post write side effect는 DB commit 이후 task로 실행되어 read cache eviction, 첨부파일 retention 동기화, CDN purge·도메인 이벤트 발행을 분리 수행한다.
 - author nickname/profile image 변경은 `MemberPublicProfileChangedEvent`로 발행되고, post read cache는 `invalidateAuthorRepresentation`으로 clear된다.
 - Cache tag는 `PostCacheTags`에서 단일 정의하며 response header와 purge key drift를 줄인다.
@@ -34,7 +37,7 @@
 | --- | --- |
 | public post create/delete/restore/hard delete | hot read pages, search first page, impacted tag pages, public tags, detail, impacted series |
 | public post title/content/tag/listed visibility 변경 | impact에 따라 hot read pages, search, tag pages, public tags, detail, impacted series |
-| detail-only 변경 | detail snapshot/meta/content/negative cache |
+| detail-only 변경 | detail snapshot/meta/content/negative cache 및 `SLUG_RESOLVE` |
 | author public representation 변경 | admin first page, feed, explore, cursor first page, bootstrap, search, public detail snapshot/meta/content, series clear |
 | tag count 변경 | local tag count cache와 `PostQueryCacheNames.TAGS` public key |
 

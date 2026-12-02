@@ -3,6 +3,8 @@ package com.back.boundedContexts.post.application.service
 import com.back.boundedContexts.post.domain.Post
 import com.back.boundedContexts.post.dto.AdjacentPostsDto
 import com.back.boundedContexts.post.dto.CachedPublicPostSeries
+import com.back.boundedContexts.post.dto.PostSlugResolution
+import com.back.boundedContexts.post.dto.PostSlugResolveCacheDto
 import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostDetailContentCacheDto
@@ -272,6 +274,27 @@ internal class PostPublicReadCacheSupport(
             logLabel = "adjacent",
         )
 
+    fun readCachedSlugResolution(normalizedSlug: String): PostSlugResolution? =
+        readTypedCacheValue(
+            cacheName = PostQueryCacheNames.SLUG_RESOLVE,
+            key = normalizedSlug,
+            type = PostSlugResolveCacheDto::class.java,
+            logLabel = "slug-resolve",
+        )?.toResolution()
+
+    fun cacheSlugResolution(
+        normalizedSlug: String,
+        resolution: PostSlugResolution,
+    ) {
+        val entry = PostSlugResolveCacheDto.from(resolution)
+        writeCacheValue(
+            cacheName = PostQueryCacheNames.SLUG_RESOLVE,
+            key = normalizedSlug,
+            value = entry,
+            payloadBytes = 48 + (entry.targetSlug?.length ?: 0),
+        )
+    }
+
     fun cacheAdjacentPosts(
         id: Long,
         dto: AdjacentPostsDto,
@@ -537,17 +560,15 @@ internal class PostPublicReadCacheSupport(
     private fun estimateDetailMetaPayloadSize(meta: PublicPostDetailMetaCacheDto): Int =
         meta.title.length +
             meta.authorName.length +
-            meta.authorUsername.length +
             meta.authorProfileImageUrl.length +
-            meta.authorProfileImageDirectUrl.length +
+            (meta.slug?.length ?: 0) +
             128
 
     private fun estimateDetailSnapshotPayloadSize(detail: PostWithContentDto): Int =
         detail.title.length +
             detail.authorName.length +
-            detail.authorUsername.length +
             detail.authorProfileImageUrl.length +
-            detail.authorProfileImageDirectUrl.length +
+            (detail.slug?.length ?: 0) +
             detail.content.length +
             (detail.contentHtml?.length ?: 0) +
             256

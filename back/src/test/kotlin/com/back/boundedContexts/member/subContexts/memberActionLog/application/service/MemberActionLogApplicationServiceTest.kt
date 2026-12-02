@@ -106,7 +106,6 @@ class MemberActionLogApplicationServiceTest {
             modifiedAt = Instant.EPOCH,
             authorId = 8L,
             authorName = "작성자",
-            authorUsername = "author",
             authorProfileImgUrl = "",
             title = title,
             summary = "summary",

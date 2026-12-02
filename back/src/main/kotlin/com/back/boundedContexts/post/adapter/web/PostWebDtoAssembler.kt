@@ -40,5 +40,6 @@ class PostWebDtoAssembler(
             seriesName = post.seriesName,
             seriesOrder = post.seriesOrder,
             canonicalUrl = post.canonicalUrl,
+            slug = post.slug,
         )
 }

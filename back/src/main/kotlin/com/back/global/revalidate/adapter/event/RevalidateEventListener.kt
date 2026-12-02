@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
+import org.springframework.web.util.UriUtils
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
@@ -28,7 +29,12 @@ class RevalidateEventListener(
     )
     fun handle(event: PostWrittenEvent) {
         if (!event.postDto.published) return
-        enqueueRevalidatePaths(event.uid, event.aggregateType, event.aggregateId)
+        enqueueRevalidatePaths(
+            sourceEventUid = event.uid,
+            aggregateType = event.aggregateType,
+            aggregateId = event.aggregateId,
+            pathsToRevalidate = postRevalidatePaths(event.aggregateId, event.postDto.slug),
+        )
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -37,7 +43,12 @@ class RevalidateEventListener(
     )
     fun handle(event: PostModifiedEvent) {
         if (!event.wasPublic && !event.postDto.published) return
-        enqueueRevalidatePaths(event.uid, event.aggregateType, event.aggregateId)
+        enqueueRevalidatePaths(
+            sourceEventUid = event.uid,
+            aggregateType = event.aggregateType,
+            aggregateId = event.aggregateId,
+            pathsToRevalidate = postRevalidatePaths(event.aggregateId, event.postDto.slug),
+        )
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -46,7 +57,12 @@ class RevalidateEventListener(
     )
     fun handle(event: PostDeletedEvent) {
         if (!event.postDto.published) return
-        enqueueRevalidatePaths(event.uid, event.aggregateType, event.aggregateId)
+        enqueueRevalidatePaths(
+            sourceEventUid = event.uid,
+            aggregateType = event.aggregateType,
+            aggregateId = event.aggregateId,
+            pathsToRevalidate = postRevalidatePaths(event.aggregateId, event.postDto.slug),
+        )
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -70,16 +86,25 @@ class RevalidateEventListener(
         revalidateService.revalidatePathOrThrow(payload.path)
     }
 
+    private fun postRevalidatePaths(
+        aggregateId: Long,
+        slug: String?,
+    ): Set<String> =
+        linkedSetOf<String>().apply {
+            add("/")
+            add("/posts/$aggregateId")
+            val trimmedSlug = slug?.trim()?.takeIf(String::isNotEmpty)
+            if (trimmedSlug != null) {
+                add("/posts/${UriUtils.encodePathSegment(trimmedSlug, StandardCharsets.UTF_8)}")
+            }
+            add("/sitemap.xml")
+        }
+
     private fun enqueueRevalidatePaths(
         sourceEventUid: UUID,
         aggregateType: String,
         aggregateId: Long,
-        pathsToRevalidate: Set<String> =
-            linkedSetOf(
-                "/",
-                "/posts/$aggregateId",
-                "/sitemap.xml",
-            ),
+        pathsToRevalidate: Set<String>,
     ) {
         val failures = mutableListOf<Throwable>()
         pathsToRevalidate.forEach { path ->

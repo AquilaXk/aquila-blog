@@ -275,6 +275,8 @@ class PostReadCacheInvalidator(
                 }
             }
         }
+        cacheManager.getCache(PostQueryCacheNames.SLUG_RESOLVE)?.clear()
+        recordCacheEvict(PostQueryCacheNames.SLUG_RESOLVE, "clear", request.evictReason)
     }
 
     private fun evictSeriesCaches(request: PostReadCacheInvalidationRequest) {

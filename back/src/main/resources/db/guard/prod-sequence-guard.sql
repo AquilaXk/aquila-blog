@@ -90,3 +90,11 @@ SELECT
         COALESCE((SELECT MAX(id) FROM public.cloud_external_playback_token), 0) + 1,
         false
     );
+
+ALTER SEQUENCE IF EXISTS post_slug_history_seq INCREMENT BY 1;
+SELECT
+    setval(
+        'public.post_slug_history_seq',
+        COALESCE((SELECT MAX(id) FROM public.post_slug_history), 0) + 1,
+        false
+    );

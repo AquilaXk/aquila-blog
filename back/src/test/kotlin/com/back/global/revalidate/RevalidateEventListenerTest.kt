@@ -75,20 +75,75 @@ class RevalidateEventListenerTest : BaseSeededIntegrationTest() {
                     it.taskType == "global.revalidate.home" &&
                         it.aggregateId == post.id
                 }
-            if (revalidateTasks.size == 3) return@repeat
+            if (revalidateTasks.size == 4) return@repeat
             Thread.sleep(100)
         }
-        assertThat(revalidateTasks).hasSize(3)
+        assertThat(revalidateTasks).hasSize(4)
         val paths =
             revalidateTasks.map { task ->
                 val envelope = objectMapper.readValue(task.payload, TaskPayloadEnvelope::class.java)
                 objectMapper.readValue(envelope.payloadJson, RevalidateHomePayload::class.java).path
             }
-        assertThat(paths).containsExactlyInAnyOrder("/", "/posts/${post.id}", "/sitemap.xml")
+        assertThat(paths).containsExactlyInAnyOrder("/", "/posts/${post.id}", "/posts/${post.slug}", "/sitemap.xml")
         assertThat(revalidateTasks.map { it.aggregateId }).containsOnly(post.id)
         assertThat(revalidateTasks.map { it.status }).allMatch { status ->
             status in listOf(TaskStatus.PENDING, TaskStatus.PROCESSING, TaskStatus.COMPLETED)
         }
+    }
+
+    @Test
+    fun `한글 슬러그 게시글은 UTF-8 퍼센트 인코딩된 slug 경로도 revalidate 큐에 적재한다`() {
+        val testId = UUID.randomUUID().toString().take(8)
+        val author =
+            memberApplicationService.join(
+                username = "revalidate-ko-$testId",
+                password = "Abcd1234!",
+                nickname = "한글리밸작성자-$testId",
+                profileImgUrl = null,
+                email = "revalidate-ko-$testId@example.com",
+            )
+        val post =
+            postApplicationService.write(
+                author = author,
+                title = "한글 슬러그 테스트",
+                content = "content",
+                published = true,
+                listed = true,
+                summaryMode = PostSummaryMode.AUTO,
+                slug = "한글-슬러그-$testId",
+            )
+
+        val previousTaskIds = taskRepository.findAll().map { it.id }.toSet()
+        revalidateEventListener.handle(
+            PostWrittenEvent(
+                uid = UUID.randomUUID(),
+                postDto = PostDto(post),
+                actorDto = MemberDto(author),
+            ),
+        )
+
+        var revalidateTasks = emptyList<com.back.global.task.domain.Task>()
+        repeat(30) {
+            val newTasks = taskRepository.findAll().filter { task -> task.id !in previousTaskIds }
+            revalidateTasks =
+                newTasks.filter {
+                    it.taskType == "global.revalidate.home" &&
+                        it.aggregateId == post.id
+                }
+            if (revalidateTasks.size == 4) return@repeat
+            Thread.sleep(100)
+        }
+        val paths =
+            revalidateTasks.map { task ->
+                val envelope = objectMapper.readValue(task.payload, TaskPayloadEnvelope::class.java)
+                objectMapper.readValue(envelope.payloadJson, RevalidateHomePayload::class.java).path
+            }
+        val encodedSlug =
+            org.springframework.web.util.UriUtils.encodePathSegment(
+                post.slug!!,
+                java.nio.charset.StandardCharsets.UTF_8,
+            )
+        assertThat(paths).containsExactlyInAnyOrder("/", "/posts/${post.id}", "/posts/$encodedSlug", "/sitemap.xml")
     }
 
     @Test

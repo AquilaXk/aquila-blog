@@ -48,6 +48,7 @@ This project incorporates components from the following open-source projects.
   - Iterative batch backlog cleanup with safety bounds in `com.back.boundedContexts.member.subContexts.session.job.MemberSessionCleanupScheduledJob` and `com.back.boundedContexts.cloud.adapter.scheduler.CloudExternalPlaybackTokenCleanupScheduledJob`
   - Lightweight public sitemap projection (`id`, `createdAt`, `modifiedAt`) and post revision ledger (`post_revision`) snapshots & restore workflows in `com.back.boundedContexts.post`
   - Non-canonical surface host permanent `308` canonical redirect for blog paths in `deploy/homeserver/caddy/Caddyfile`
+  - Canonical unique slug normalization, `-2/-3` collision deduplication, and `post_slug_history` redirect patterns in `com.back.boundedContexts.post.domain.PostSlugPolicy` and `com.back.boundedContexts.post.adapter.persistence.PostSlugHistoryJdbcRepository`
 
 ```
 The MIT License (MIT)

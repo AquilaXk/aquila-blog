@@ -356,7 +356,10 @@ class ApiV1PostControllerTest : BaseControllerIntegrationTest() {
                 jsonPath("$.id") { value(post.id) }
                 jsonPath("$.authorId") { value(post.author.id) }
                 jsonPath("$.title") { value(post.title) }
-                jsonPath("$.authorProfileImageDirectUrl") { value(post.author.publishedProfileImageUrlVersionedOrDefault) }
+                jsonPath("$.authorProfileImageUrl") { value(post.author.publishedProfileImageUrlVersionedOrDefault) }
+                jsonPath("$.authorProfileImageDirectUrl") { doesNotExist() }
+                jsonPath("$.authorUsername") { doesNotExist() }
+                jsonPath("$.slug") { value(post.slug) }
                 jsonPath("$.published") { value(post.published) }
             }
         }

@@ -95,6 +95,11 @@ class PostRepositoryAdapter(
 
     override fun softDeleteById(id: Long): Boolean = postDeletedQueryRepository.softDeleteById(id)
 
+    override fun updateDeletedPostSlugById(
+        id: Long,
+        slug: String,
+    ) = postDeletedQueryRepository.updateDeletedPostSlugById(id, slug)
+
     override fun restoreDeletedById(id: Long): Boolean = postDeletedQueryRepository.restoreDeletedById(id)
 
     override fun hardDeleteDeletedById(id: Long): Boolean = postDeletedQueryRepository.hardDeleteDeletedById(id)

@@ -140,9 +140,7 @@ class PostReadPrewarmServiceTest {
                 modifiedAt = Instant.EPOCH,
                 authorId = 1L,
                 authorName = "author",
-                authorUsername = "author",
                 authorProfileImageUrl = "",
-                authorProfileImageDirectUrl = "",
                 title = "title",
                 content = "content",
                 contentHtml = null,
@@ -200,5 +198,8 @@ class PostReadPrewarmServiceTest {
         override fun getPostSeries(id: Long): PublicPostSeriesResBody = PublicPostSeriesResBody(null, emptyList())
 
         override fun getPublicSeriesArchive(): PublicSeriesArchiveListResBody = PublicSeriesArchiveListResBody()
+
+        override fun resolvePublicPostSlug(rawSlug: String): com.back.boundedContexts.post.dto.PostSlugResolution =
+            com.back.boundedContexts.post.dto.PostSlugResolution.NotFound
     }
 }

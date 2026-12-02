@@ -286,7 +286,6 @@ class PostWriteSideEffectHandlerTest {
             modifiedAt = Instant.EPOCH,
             authorId = 1L,
             authorName = "작성자",
-            authorUsername = "author",
             authorProfileImgUrl = "",
             title = "title",
             thumbnail = null,

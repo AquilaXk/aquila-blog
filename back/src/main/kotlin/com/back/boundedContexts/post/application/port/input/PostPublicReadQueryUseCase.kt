@@ -4,6 +4,7 @@ import com.back.boundedContexts.post.dto.AdjacentPostsDto
 import com.back.boundedContexts.post.dto.CursorFeedPageDto
 import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.PostDto
+import com.back.boundedContexts.post.dto.PostSlugResolution
 import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostSeriesResBody
@@ -105,4 +106,6 @@ interface PostPublicReadQueryUseCase {
     fun getPostSeries(id: Long): PublicPostSeriesResBody
 
     fun getPublicSeriesArchive(): PublicSeriesArchiveListResBody
+
+    fun resolvePublicPostSlug(rawSlug: String): PostSlugResolution
 }

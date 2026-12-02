@@ -1,5 +1,6 @@
 package com.back.boundedContexts.post.adapter.web
 
+import com.back.boundedContexts.post.application.support.PostCacheTags
 import com.back.boundedContexts.post.dto.AdjacentPostsDto
 import com.back.boundedContexts.post.dto.CursorFeedPageDto
 import com.back.boundedContexts.post.dto.FeedPostDto
@@ -23,6 +24,8 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
+import org.springframework.web.util.UriUtils
+import java.nio.charset.StandardCharsets
 
 @Component
 class PostPublicReadResponseFactory(
@@ -292,6 +295,39 @@ class PostPublicReadResponseFactory(
         id: Long,
         data: com.back.boundedContexts.post.dto.PublicPostSeriesResBody,
     ): String = etagSeedBuilder.buildSeriesWeakEtag(id, data)
+
+    fun respondSlugRedirect(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        targetSlug: String,
+        startedAtNanos: Long,
+    ): ResponseEntity<PostWithContentDto> {
+        val encodedSlug = UriUtils.encodePathSegment(targetSlug, StandardCharsets.UTF_8)
+        val location = "/post/api/v1/posts/slug/$encodedSlug"
+        if (hasSensitiveResponseAuthHeaders(response) ||
+            (PostPublicReadCachePolicies.DETAIL.varyOnCredentials && hasCredentialedRequestContext(request))
+        ) {
+            cacheHeaderWriter.applyPrivateNoStoreHeaders(response, varyOnCredentials = true)
+            serverTimingWriter.appendMetric(
+                response,
+                "cache-policy;desc=\"${PostPublicReadCachePolicies.DETAIL.name}-credentialed-no-store\"",
+            )
+            serverTimingWriter.appendOriginTiming(response, startedAtNanos, "slug-redirect-credentialed")
+        } else {
+            cacheHeaderWriter.applyPublicReadCacheHeaders(
+                response = response,
+                policy = PostPublicReadCachePolicies.DETAIL,
+                surrogateKeys = setOf(PostCacheTags.DETAIL),
+            )
+            serverTimingWriter.appendMetric(response, "cache-policy;desc=\"${PostPublicReadCachePolicies.DETAIL.name}\"")
+            serverTimingWriter.appendOriginTiming(response, startedAtNanos, "slug-redirect")
+        }
+        return ResponseEntity
+            .status(HttpStatus.MOVED_PERMANENTLY)
+            .header(HttpHeaders.LOCATION, location)
+            .header("X-Canonical-Post-Slug", encodedSlug)
+            .build()
+    }
 
     fun buildPostDetailWeakEtag(detail: PostWithContentDto): String = etagSeedBuilder.buildPostDetailWeakEtag(detail)
 }

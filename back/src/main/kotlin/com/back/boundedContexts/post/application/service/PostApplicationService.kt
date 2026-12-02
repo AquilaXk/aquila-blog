@@ -6,9 +6,11 @@ import com.back.boundedContexts.member.dto.MemberDto
 import com.back.boundedContexts.post.application.port.input.PostUseCase
 import com.back.boundedContexts.post.application.port.output.PostRepositoryPort
 import com.back.boundedContexts.post.application.port.output.PostRevisionRepositoryPort
+import com.back.boundedContexts.post.application.port.output.PostSlugHistoryRepositoryPort
 import com.back.boundedContexts.post.application.port.output.PostWriteRequestIdempotencyRepositoryPort
 import com.back.boundedContexts.post.application.port.output.SecureTipPort
 import com.back.boundedContexts.post.domain.Post
+import com.back.boundedContexts.post.domain.PostSlugPolicy
 import com.back.boundedContexts.post.domain.PostWriteRequestIdempotency
 import com.back.boundedContexts.post.dto.AdmDeletedPostDto
 import com.back.boundedContexts.post.dto.AdmPostBulkActionResBody
@@ -71,9 +73,11 @@ class PostApplicationService(
     private val postReadCacheInvalidator: PostReadCacheInvalidator? = null,
     private val postRevisionRepository: PostRevisionRepositoryPort? = null,
     private val clock: Clock = Clock.systemUTC(),
+    private val postSlugHistoryRepository: PostSlugHistoryRepositoryPort? = null,
 ) : PostUseCase {
     private val logger = LoggerFactory.getLogger(PostApplicationService::class.java)
     private val summaryWritePolicy = PostSummaryWritePolicy()
+    private val slugAssignmentSupport = PostSlugAssignmentSupport(postSlugHistoryRepository)
     private val sideEffectDispatcher =
         PostWriteSideEffectDispatcher(
             taskFacade = taskFacade,
@@ -103,6 +107,7 @@ class PostApplicationService(
             sideEffectDispatcher = sideEffectDispatcher,
             clock = clock,
             logger = logger,
+            postSlugHistoryRepository = postSlugHistoryRepository,
         )
     private val adminBulkApplicationService =
         PostAdminBulkApplicationService(
@@ -116,6 +121,7 @@ class PostApplicationService(
             sideEffectDispatcher = sideEffectDispatcher,
             postReadCacheInvalidator = postReadCacheInvalidator,
             clock = clock,
+            postSlugHistoryRepository = postSlugHistoryRepository,
             publishTempDraft = { actor, targetPost, targetPublished, targetListed ->
                 modify(
                     actor = actor,
@@ -165,8 +171,10 @@ class PostApplicationService(
         seriesName: String?,
         seriesOrder: Int?,
         canonicalUrl: String?,
+        slug: String?,
     ): Post {
         summaryWritePolicy.validateCreateIntent(summary, summaryMode)
+        val explicitBaseSlug = slug?.let(PostSlugPolicy::resolveBaseSlugForExplicitInput)
         val normalizedMetadata =
             PostPublishingMetadataValidator.normalizeAll(
                 published = published,
@@ -192,6 +200,7 @@ class PostApplicationService(
                     summary = summary,
                     summaryMode = summaryMode,
                     normalizedMetadata = normalizedMetadata,
+                    explicitBaseSlug = explicitBaseSlug,
                 )
             return completePostWrite(
                 post = written.post,
@@ -232,6 +241,7 @@ class PostApplicationService(
                 summary = summary,
                 summaryMode = summaryMode,
                 normalizedMetadata = normalizedMetadata,
+                explicitBaseSlug = explicitBaseSlug,
             )
 
         requestSlot.postId = written.post.id
@@ -320,6 +330,7 @@ class PostApplicationService(
         seriesOrder: Int?,
         canonicalUrl: String?,
         updatePublishingMetadata: Boolean,
+        slug: String?,
     ): Post {
         val post = postRepository.findById(id).getOrNull().getOrThrow()
         modify(
@@ -338,6 +349,7 @@ class PostApplicationService(
             seriesOrder = seriesOrder,
             canonicalUrl = canonicalUrl,
             updatePublishingMetadata = updatePublishingMetadata,
+            slug = slug,
         )
         return post
     }
@@ -359,6 +371,7 @@ class PostApplicationService(
         seriesOrder: Int?,
         canonicalUrl: String?,
         updatePublishingMetadata: Boolean,
+        slug: String?,
     ) {
         val currentVersion = post.version ?: 0L
         val wasTempDraft = postTempDraftService.isTempDraft(post)
@@ -366,6 +379,7 @@ class PostApplicationService(
             throw AppException(ErrorCode.POST_CONCURRENT_EDIT, "다른 세션에서 이미 수정되었습니다. 최신 글을 다시 불러온 뒤 수정해주세요.")
         }
         hydratePost(post)
+        val explicitBaseSlug = slug?.let(PostSlugPolicy::resolveBaseSlugForExplicitInput)
 
         val effectivePublished = published ?: post.published
         val normalizedMetadata =
@@ -400,6 +414,7 @@ class PostApplicationService(
         val thumbnail = PostPreviewExtractor.extractThumbnail(content)
         val afterTags: List<String>
         val currentAttachmentKeys: UploadedFileUrlCodec.PartitionedObjectKeys
+        val slugChanged: Boolean
         try {
             val contentHtmlTrust = contentHtml?.let(HtmlContentSanitizer::sanitizeForPersistence)
             if (contentHtmlTrust == null) {
@@ -453,6 +468,13 @@ class PostApplicationService(
                 post.isTempDraft = false
                 postTempDraftService.clearTrackedTempDraftIfMatches(post.author, post.id)
             }
+            slugChanged =
+                slugAssignmentSupport.applySlugOnModify(
+                    post = post,
+                    title = title,
+                    explicitBaseSlug = explicitBaseSlug,
+                    wasTempDraft = wasTempDraft,
+                )
             postRepository.flush()
             afterTags = postTagIndexService.syncPostTags(post)
             currentAttachmentKeys = UploadedFileUrlCodec.extractPartitionedObjectKeysFromContent(post.content)
@@ -499,6 +521,7 @@ class PostApplicationService(
                                 tagChanged = previousTags != afterTags,
                                 summaryChanged =
                                     previousSummaryText != post.summaryText || previousSummarySource != post.summarySource,
+                                slugChanged = slugChanged,
                             ),
                         )
                     } else if (wasPublished || post.published) {
@@ -539,6 +562,7 @@ class PostApplicationService(
         summary: String?,
         summaryMode: PostSummaryMode,
         normalizedMetadata: PostPublishingMetadataValidator.NormalizedMetadata,
+        explicitBaseSlug: String? = null,
     ): WrittenPostResult {
         val resolvedSummary = summaryWritePolicy.resolveForCreate(title, content, summary, summaryMode)
         val contentHtmlTrust = HtmlContentSanitizer.sanitizeForPersistence(contentHtml)
@@ -565,6 +589,8 @@ class PostApplicationService(
                 )
             }
         val savedPost = postRepository.saveAndFlush(post)
+        slugAssignmentSupport.assignSlugForCreate(savedPost, title, explicitBaseSlug)
+        postRepository.flush()
         postHydrationService.hydrateMembersPublishedProfileWorkspaces(listOf(persistenceAuthor))
         val createdTags = postTagIndexService.syncPostTags(savedPost)
         val currentAttachmentKeys = UploadedFileUrlCodec.extractPartitionedObjectKeysFromContent(savedPost.content)
@@ -936,6 +962,8 @@ class PostApplicationService(
                 canonicalUrl = request.canonicalUrl,
                 now = clock.instant(),
             )
+        val explicitBaseSlug = request.slug?.let(PostSlugPolicy::resolveBaseSlugForExplicitInput)
+        val resolvedTempSlug = slugAssignmentSupport.resolveSlugForTempDraftSave(post, explicitBaseSlug)
 
         val isSameSummary =
             resolvedSummary == null ||
@@ -945,7 +973,8 @@ class PostApplicationService(
             post.scheduledAt == normalizedMetadata.scheduledAt &&
                 post.seriesName == normalizedMetadata.seriesName &&
                 post.seriesOrder == normalizedMetadata.seriesOrder &&
-                post.canonicalUrl == normalizedMetadata.canonicalUrl
+                post.canonicalUrl == normalizedMetadata.canonicalUrl &&
+                post.slug == resolvedTempSlug
 
         val isNoOp =
             previousTitle == request.title &&
@@ -971,6 +1000,7 @@ class PostApplicationService(
             seriesOrder = normalizedMetadata.seriesOrder,
             canonicalUrl = normalizedMetadata.canonicalUrl,
         )
+        post.slug = resolvedTempSlug
         post.isTempDraft = true
         post.published = false
         post.listed = false

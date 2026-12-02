@@ -6,6 +6,7 @@ import com.back.boundedContexts.post.dto.AdjacentPostsDto
 import com.back.boundedContexts.post.dto.CursorFeedPageDto
 import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.PostDto
+import com.back.boundedContexts.post.dto.PostSlugResolution
 import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostSeriesResBody
@@ -15,6 +16,8 @@ import com.back.boundedContexts.post.dto.PublicSeriesArchiveListResBody
 import com.back.boundedContexts.post.dto.PublicSitemapPostsResBody
 import com.back.boundedContexts.post.dto.PublicWikilinkCatalogResBody
 import com.back.boundedContexts.post.dto.TagCountDto
+import com.back.global.exception.application.AppException
+import com.back.global.exception.application.ErrorCode
 import com.back.standard.dto.page.PageDto
 import com.back.standard.dto.post.type1.PostSearchSortType1
 import jakarta.servlet.http.HttpServletRequest
@@ -529,7 +532,39 @@ class ApiV1PostPublicReadController(
     ): ResponseEntity<PostWithContentDto> {
         val startedAtNanos = System.nanoTime()
         val data = postPublicReadQueryUseCase.getPublicPostDetail(id)
-        return postPublicReadResponseFactory.respondWithWeakEtag(
+        return respondPublicPostDetail(request, response, startedAtNanos, data)
+    }
+
+    @GetMapping("/slug/{slug}")
+    fun getItemBySlug(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        @PathVariable slug: String,
+    ): ResponseEntity<PostWithContentDto> {
+        val startedAtNanos = System.nanoTime()
+        return when (val resolution = postPublicReadQueryUseCase.resolvePublicPostSlug(slug)) {
+            is PostSlugResolution.Found -> {
+                val data = postPublicReadQueryUseCase.getPublicPostDetail(resolution.postId)
+                respondPublicPostDetail(request, response, startedAtNanos, data)
+            }
+            is PostSlugResolution.Redirect ->
+                postPublicReadResponseFactory.respondSlugRedirect(
+                    request = request,
+                    response = response,
+                    targetSlug = resolution.targetSlug,
+                    startedAtNanos = startedAtNanos,
+                )
+            PostSlugResolution.NotFound -> throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
+        }
+    }
+
+    private fun respondPublicPostDetail(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        startedAtNanos: Long,
+        data: PostWithContentDto,
+    ): ResponseEntity<PostWithContentDto> =
+        postPublicReadResponseFactory.respondWithWeakEtag(
             request = request,
             response = response,
             cachePolicy = PostPublicReadCachePolicies.DETAIL,
@@ -538,7 +573,6 @@ class ApiV1PostPublicReadController(
             startedAtNanos = startedAtNanos,
             body = data,
         )
-    }
 
     @GetMapping("/{id}/series")
     fun getSeries(

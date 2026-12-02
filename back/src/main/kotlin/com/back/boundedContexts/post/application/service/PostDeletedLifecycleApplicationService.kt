@@ -4,6 +4,7 @@ import com.back.boundedContexts.member.domain.shared.Member
 import com.back.boundedContexts.member.dto.MemberDto
 import com.back.boundedContexts.post.application.port.output.PostRepositoryPort
 import com.back.boundedContexts.post.application.port.output.PostRevisionRepositoryPort
+import com.back.boundedContexts.post.application.port.output.PostSlugHistoryRepositoryPort
 import com.back.boundedContexts.post.domain.Post
 import com.back.boundedContexts.post.dto.AdmDeletedPostDto
 import com.back.boundedContexts.post.dto.AdmDeletedPostSnapshotDto
@@ -36,7 +37,10 @@ internal class PostDeletedLifecycleApplicationService(
     private val sideEffectDispatcher: PostWriteSideEffectDispatcher,
     private val clock: Clock,
     private val logger: Logger,
+    private val postSlugHistoryRepository: PostSlugHistoryRepositoryPort? = null,
 ) {
+    private val slugAssignmentSupport = PostSlugAssignmentSupport(postSlugHistoryRepository)
+
     class RestoredPostResult(
         val post: Post,
         val sideEffect: QueuedPostSideEffect,
@@ -145,8 +149,14 @@ internal class PostDeletedLifecycleApplicationService(
         useBatchLookup: Boolean,
     ): List<RestoredPostResult> {
         if (snapshots.isEmpty()) return emptyList()
+        val restoredSlugsById = HashMap<Long, String>(snapshots.size)
         snapshots.forEach { snapshot ->
             val id = snapshot.id
+            val restoredSlug = slugAssignmentSupport.resolveSlugForRestore(snapshot)
+            if (restoredSlug != null && restoredSlug != snapshot.slug) {
+                postRepository.updateDeletedPostSlugById(id, restoredSlug)
+                restoredSlugsById[id] = restoredSlug
+            }
             val restored = postRepository.restoreDeletedById(id)
             if (!restored) {
                 throw AppException(ErrorCode.NOT_FOUND, "이미 복구되었거나 존재하지 않는 글입니다.")
@@ -172,6 +182,9 @@ internal class PostDeletedLifecycleApplicationService(
         val restoredPosts =
             snapshots.map { snapshot ->
                 restoredPostsById[snapshot.id]
+                    ?.also { restoredPost ->
+                        restoredSlugsById[snapshot.id]?.let { restoredPost.slug = it }
+                    }
                     ?: throw AppException(ErrorCode.NOT_FOUND, "복구된 글을 확인할 수 없습니다.")
             }
         postHydrationService.hydratePostAttrs(restoredPosts)
@@ -235,6 +248,7 @@ internal class PostDeletedLifecycleApplicationService(
         }
         postRepository.deleteImageReferencesByPostId(id)
         postRevisionRepository?.deleteByPostId(id)
+        postSlugHistoryRepository?.deleteHistoryByPostId(id)
 
         val beforeTags = postTagIndexService.extractNormalizedTags(snapshot.content)
         val wasPublic = snapshot.published && snapshot.listed
@@ -279,7 +293,6 @@ internal class PostDeletedLifecycleApplicationService(
             modifiedAt = now,
             authorId = snapshot.authorId,
             authorName = "",
-            authorUsername = "",
             authorProfileImgUrl = "",
             title = snapshot.title,
             thumbnail = null,

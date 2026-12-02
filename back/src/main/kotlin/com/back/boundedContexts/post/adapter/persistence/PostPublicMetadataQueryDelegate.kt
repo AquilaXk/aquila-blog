@@ -35,6 +35,7 @@ internal class PostPublicMetadataQueryDelegate(
                     post.createdAt,
                     post.modifiedAt,
                     post.publishedAt,
+                    post.slug,
                 ).from(post)
                 .where(
                     post.deletedAt.isNull,
@@ -56,6 +57,7 @@ internal class PostPublicMetadataQueryDelegate(
                     createdAt = createdAt,
                     modifiedAt = tuple.get(post.modifiedAt)!!,
                     publishedAt = tuple.get(post.publishedAt) ?: createdAt,
+                    slug = tuple.get(post.slug),
                 )
             }
     }
@@ -67,6 +69,7 @@ internal class PostPublicMetadataQueryDelegate(
                 post.id,
                 post.title,
                 post.createdAt,
+                post.slug,
             ).from(post)
             .where(
                 post.deletedAt.isNull,
@@ -81,6 +84,7 @@ internal class PostPublicMetadataQueryDelegate(
                     id = tuple.get(post.id)!!,
                     title = tuple.get(post.title)!!,
                     createdAt = tuple.get(post.createdAt)!!,
+                    slug = tuple.get(post.slug),
                 )
             }
     }
@@ -135,6 +139,7 @@ internal class PostPublicMetadataQueryDelegate(
                     sliceExpr,
                     post.createdAt,
                     post.modifiedAt,
+                    post.slug,
                 ).from(post)
                 .where(
                     post.deletedAt.isNull,
@@ -163,6 +168,7 @@ internal class PostPublicMetadataQueryDelegate(
                     content = tuple.get(sliceExpr)!!,
                     createdAt = tuple.get(post.createdAt)!!,
                     modifiedAt = tuple.get(post.modifiedAt)!!,
+                    slug = tuple.get(post.slug),
                 )
             }
     }
@@ -180,6 +186,7 @@ internal class PostPublicMetadataQueryDelegate(
                 post.seriesOrder,
                 post.createdAt,
                 post.publishedAt,
+                post.slug,
             ).from(post)
             .where(
                 post.deletedAt.isNull,
@@ -197,6 +204,7 @@ internal class PostPublicMetadataQueryDelegate(
                     seriesOrder = tuple.get(post.seriesOrder),
                     createdAt = createdAt,
                     publishedAt = tuple.get(post.publishedAt) ?: createdAt,
+                    slug = tuple.get(post.slug),
                 )
             }
     }
@@ -212,6 +220,7 @@ internal class PostPublicMetadataQueryDelegate(
                 post.createdAt,
                 post.modifiedAt,
                 post.publishedAt,
+                post.slug,
             ).from(post)
             .where(
                 post.deletedAt.isNull,
@@ -234,6 +243,7 @@ internal class PostPublicMetadataQueryDelegate(
                     createdAt = createdAt,
                     modifiedAt = tuple.get(post.modifiedAt)!!,
                     publishedAt = tuple.get(post.publishedAt) ?: createdAt,
+                    slug = tuple.get(post.slug),
                 )
             }
 
@@ -339,6 +349,7 @@ internal class PostPublicMetadataQueryDelegate(
                 backlinkContentPrefixExpr,
                 post.createdAt,
                 post.modifiedAt,
+                post.slug,
             ).from(post)
             .where(
                 post.deletedAt.isNull,
@@ -358,6 +369,7 @@ internal class PostPublicMetadataQueryDelegate(
                     content = tuple.get(backlinkContentPrefixExpr)!!,
                     createdAt = tuple.get(post.createdAt)!!,
                     modifiedAt = tuple.get(post.modifiedAt)!!,
+                    slug = tuple.get(post.slug),
                 )
             }
     }

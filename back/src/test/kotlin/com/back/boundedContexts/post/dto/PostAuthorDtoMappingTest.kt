@@ -30,14 +30,17 @@ class PostAuthorDtoMappingTest {
     }
 
     @Test
-    @DisplayName("feed DTO는 authorUsername에 login_id 대신 nickname을 마스킹한다")
-    fun mapsFeedAuthorUsernameToNicknameMask() {
-        val post = postByAuthor(username = "aquila-login", nickname = "아퀼라")
+    @DisplayName("feed DTO는 authorName에 login_id 대신 nickname을 사용하고 slug를 매핑한다")
+    fun mapsFeedAuthorNameAndSlug() {
+        val post =
+            postByAuthor(username = "aquila-login", nickname = "아퀼라").apply {
+                slug = "author-mapping"
+            }
 
         val dto = FeedPostDto.from(post)
 
         assertThat(dto.authorName).isEqualTo("아퀼라")
-        assertThat(dto.authorUsername).isEqualTo("아퀼라")
+        assertThat(dto.slug).isEqualTo("author-mapping")
         assertThat(dto.summary).isEqualTo("저장된 canonical 요약")
         assertThat(dto.summarySource).isEqualTo(PostSummarySource.EXTRACTED)
     }
@@ -73,7 +76,6 @@ class PostAuthorDtoMappingTest {
             }
 
         assertThat(dto.authorName).isEqualTo("아퀼라")
-        assertThat(dto.authorUsername).isEqualTo("아퀼라")
         assertThat(dto.summary).isEqualTo("저장된 canonical 요약")
         assertThat(dto.thumbnail).isNull()
         assertThat(dto.tags).isEmpty()
@@ -85,14 +87,17 @@ class PostAuthorDtoMappingTest {
     }
 
     @Test
-    @DisplayName("detail DTO는 authorUsername에 login_id 대신 nickname을 마스킹한다")
-    fun mapsDetailAuthorUsernameToNicknameMask() {
-        val post = postByAuthor(username = "aquila-login", nickname = "아퀼라")
+    @DisplayName("detail DTO는 authorName에 login_id 대신 nickname을 사용하고 slug를 매핑한다")
+    fun mapsDetailAuthorNameAndSlug() {
+        val post =
+            postByAuthor(username = "aquila-login", nickname = "아퀼라").apply {
+                slug = "detail-mapping"
+            }
 
         val dto = PostWithContentDto(post)
 
         assertThat(dto.authorName).isEqualTo("아퀼라")
-        assertThat(dto.authorUsername).isEqualTo("아퀼라")
+        assertThat(dto.slug).isEqualTo("detail-mapping")
         assertThat(dto.summary).isEqualTo("저장된 canonical 요약")
     }
 
@@ -131,7 +136,7 @@ class PostAuthorDtoMappingTest {
     }
 
     @Test
-    @DisplayName("action log DTO는 canonical summary 원문을 제거한다")
+    @DisplayName("action log DTO는 canonical summary 원문을 제거하고 비공개 글의 slug도 제거한다")
     fun removesCanonicalSummaryFromEventLogDto() {
         val eventLogDto =
             PostDto(
@@ -140,7 +145,6 @@ class PostAuthorDtoMappingTest {
                 modifiedAt = Instant.EPOCH,
                 authorId = 2L,
                 authorName = "작성자",
-                authorUsername = "author",
                 authorProfileImgUrl = "",
                 title = "제목 원문",
                 summary = "요약 원문",
@@ -149,15 +153,39 @@ class PostAuthorDtoMappingTest {
                 listed = true,
                 likesCount = 0,
                 hitCount = 0,
+                slug = "public-slug",
             ).forEventLog()
 
         assertThat(eventLogDto.title).isEmpty()
         assertThat(eventLogDto.summary).isEmpty()
+        assertThat(eventLogDto.slug).isEqualTo("public-slug")
+
+        val privateEventLogDto =
+            PostDto(
+                id = 2L,
+                createdAt = Instant.EPOCH,
+                modifiedAt = Instant.EPOCH,
+                authorId = 2L,
+                authorName = "작성자",
+                authorProfileImgUrl = "",
+                title = "비밀 제목",
+                summary = "비밀 요약",
+                version = 0L,
+                published = false,
+                listed = false,
+                likesCount = 0,
+                hitCount = 0,
+                slug = "secret-slug",
+            ).forEventLog()
+
+        assertThat(privateEventLogDto.title).isEmpty()
+        assertThat(privateEventLogDto.summary).isEmpty()
+        assertThat(privateEventLogDto.slug).isNull()
     }
 
     @Test
-    @DisplayName("Wave 3 호환: FeedPostDto와 PostDto는 authorUsername이 생략된 JSON도 빈 문자열로 역직렬화한다")
-    fun deserializesFeedAndPostDtosWithDefaultAuthorUsernameWhenOmitted() {
+    @DisplayName("Wave 3 호환: FeedPostDto/PostDto/PostWithContentDto는 레거시 authorUsername 및 slug 생략 JSON을 무시하고 역직렬화한다")
+    fun deserializesFeedAndPostDtosWithLegacyFieldsWhenOmittedSlug() {
         val mapper = jacksonObjectMapper()
         val feedJson =
             """
@@ -167,6 +195,7 @@ class PostAuthorDtoMappingTest {
               "modifiedAt": "2026-01-01T00:01:00Z",
               "authorId": 2,
               "authorName": "작성자",
+              "authorUsername": "legacy-author",
               "authorProfileImgUrl": "",
               "title": "제목",
               "summary": "요약",
@@ -187,6 +216,7 @@ class PostAuthorDtoMappingTest {
               "modifiedAt": "2026-01-01T00:01:00Z",
               "authorId": 2,
               "authorName": "작성자",
+              "authorUsername": "legacy-author",
               "authorProfileImgUrl": "",
               "title": "제목",
               "summary": "요약",
@@ -197,12 +227,50 @@ class PostAuthorDtoMappingTest {
               "hitCount": 10
             }
             """.trimIndent()
+        val detailJson =
+            """
+            {
+              "id": 1,
+              "createdAt": "2026-01-01T00:00:00Z",
+              "modifiedAt": "2026-01-01T00:01:00Z",
+              "authorId": 2,
+              "authorName": "작성자",
+              "authorUsername": "legacy-author",
+              "authorProfileImageUrl": "",
+              "authorProfileImageDirectUrl": "https://legacy.example.com/profile.webp",
+              "title": "제목",
+              "content": "본문",
+              "contentHtml": null,
+              "version": 0,
+              "published": true,
+              "listed": true,
+              "likesCount": 3,
+              "hitCount": 10
+            }
+            """.trimIndent()
 
-        val feedDto = mapper.readValue(feedJson, FeedPostDto::class.java)
-        val postDto = mapper.readValue(postJson, PostDto::class.java)
+        val feedDto =
+            mapper
+                .readerFor(FeedPostDto::class.java)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue<FeedPostDto>(feedJson)
+        val postDto =
+            mapper
+                .readerFor(PostDto::class.java)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue<PostDto>(postJson)
+        val detailDto =
+            mapper
+                .readerFor(PostWithContentDto::class.java)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue<PostWithContentDto>(detailJson)
 
-        assertThat(feedDto.authorUsername).isEmpty()
-        assertThat(postDto.authorUsername).isEmpty()
+        assertThat(feedDto.authorName).isEqualTo("작성자")
+        assertThat(feedDto.slug).isNull()
+        assertThat(postDto.authorName).isEqualTo("작성자")
+        assertThat(postDto.slug).isNull()
+        assertThat(detailDto.authorName).isEqualTo("작성자")
+        assertThat(detailDto.slug).isNull()
     }
 
     @Test
@@ -215,6 +283,8 @@ class PostAuthorDtoMappingTest {
               "id": 10,
               "authorId": 1,
               "authorName": "작성자",
+              "authorUsername": "legacy-author",
+              "authorProfileImageDirectUrl": "https://legacy.example.com/profile.webp",
               "title": "제목",
               "retiredLegacyField": "old-meta-value"
             }
@@ -225,6 +295,8 @@ class PostAuthorDtoMappingTest {
               "id": 10,
               "authorId": 1,
               "authorName": "작성자",
+              "authorUsername": "legacy-author",
+              "authorProfileImageDirectUrl": "https://legacy.example.com/profile.webp",
               "title": "제목",
               "content": "본문",
               "retiredLegacyField": "old-snapshot-value"
@@ -243,9 +315,9 @@ class PostAuthorDtoMappingTest {
                 .readValue<PublicPostDetailSnapshotCacheDto>(snapshotJson)
 
         assertThat(meta.id).isEqualTo(10L)
-        assertThat(meta.authorUsername).isEmpty()
+        assertThat(meta.slug).isNull()
         assertThat(snapshot.id).isEqualTo(10L)
-        assertThat(snapshot.authorUsername).isEmpty()
+        assertThat(snapshot.slug).isNull()
     }
 
     private fun postByAuthor(

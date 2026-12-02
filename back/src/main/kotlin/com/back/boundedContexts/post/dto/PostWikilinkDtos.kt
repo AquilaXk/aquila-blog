@@ -9,6 +9,7 @@ data class PublicWikilinkCatalogItemDto
         val id: Long,
         val title: String,
         val createdAt: Instant,
+        val slug: String? = null,
     )
 
 data class PublicWikilinkCatalogResBody
@@ -25,6 +26,7 @@ data class PublicPostBacklinkItemDto
         val summary: String = "",
         val createdAt: Instant,
         val modifiedAt: Instant,
+        val slug: String? = null,
     )
 
 data class PublicPostBacklinksResBody
@@ -40,4 +42,5 @@ data class PublicBacklinkCandidateProjection(
     val content: String,
     val createdAt: Instant,
     val modifiedAt: Instant,
+    val slug: String? = null,
 )

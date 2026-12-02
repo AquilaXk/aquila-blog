@@ -358,21 +358,21 @@ class PostPublicReadResponseFactoryTest {
         val expectedPageSeed =
             "search|page=2|size=10|sort=CREATED_AT|kw=kotlin|tag=spring|total=22|pages=3|" +
                 "items=1:1767225600000:11:13:content=7:Title 1,null,9:Summary 1,9:EXTRACTED:" +
-                "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
+                "author=1:1,6:Author,31:https://example.com/profile.png:slug=null:" +
                 "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend|" +
                 "2:1767312000000:11:13:content=7:Title 2,null,9:Summary 2,9:EXTRACTED:" +
-                "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
+                "author=1:1,6:Author,31:https://example.com/profile.png:slug=null:" +
                 "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend"
         val expectedCursorItem =
             "1:1767225600000:11:13:content=7:Title 1,null,9:Summary 1,9:EXTRACTED:" +
-                "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
+                "author=1:1,6:Author,31:https://example.com/profile.png:slug=null:" +
                 "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend"
         val expectedCursorSeed =
             "feed-cursor|size=10|sort=CREATED_AT|cursor=cursor-1|tag=backend|hasNext=true|nextCursor=next-1|items=$expectedCursorItem"
         val expectedRelatedSeed =
             "related-author|authorId=3|excludePostId=0|limit=4|" +
                 "items=2:1767312000000:11:13:content=7:Title 2,null,9:Summary 2,9:EXTRACTED:" +
-                "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
+                "author=1:1,6:Author,31:https://example.com/profile.png:slug=null:" +
                 "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend"
 
         assertThat(pageWeakEtag).isEqualTo(etagSupport.toWeakEtag(expectedPageSeed))
@@ -519,11 +519,11 @@ class PostPublicReadResponseFactoryTest {
     }
 
     @Test
-    @DisplayName("Weak ETag builder는 작성자 표현 필드 변경을 공개 read 표현 변경으로 반영한다")
+    @DisplayName("Weak ETag builder는 작성자 표현 및 slug 필드 변경을 공개 read 표현 변경으로 반영한다")
     fun buildWeakEtagsWithAuthorRepresentationFields() {
         val basePost = feedPost(id = 1L, modifiedAt = Instant.parse("2026-01-01T00:00:00Z"))
         val renamedPost = basePost.copy(authorName = "Renamed Author")
-        val usernameChangedPost = basePost.copy(authorUsername = "renamed-author")
+        val slugChangedPost = basePost.copy(slug = "custom-slug")
         val profileChangedPost = basePost.copy(authorProfileImgUrl = "https://example.com/profile-v2.png")
 
         val baseFeedEtag = responseFactory.buildFeedPageWeakEtag("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(basePost))
@@ -531,7 +531,7 @@ class PostPublicReadResponseFactoryTest {
         assertThat(responseFactory.buildFeedPageWeakEtag("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(renamedPost)))
             .isNotEqualTo(baseFeedEtag)
         assertThat(
-            responseFactory.buildFeedPageWeakEtag("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(usernameChangedPost)),
+            responseFactory.buildFeedPageWeakEtag("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(slugChangedPost)),
         ).isNotEqualTo(baseFeedEtag)
         assertThat(
             responseFactory.buildFeedPageWeakEtag("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(profileChangedPost)),
@@ -678,7 +678,6 @@ class PostPublicReadResponseFactoryTest {
                 thumbnail = null,
                 summary = "요약 텍스트 — 특수문자 포함",
                 authorName = "작성자 이름",
-                authorUsername = "aquila",
                 authorProfileImgUrl = "https://cdn.example.com/p.webp?v=1",
                 likesCount = 1234,
                 hitCount = 56789,
@@ -698,8 +697,8 @@ class PostPublicReadResponseFactoryTest {
             "99:1794619425678:1234:56789:" +
                 "content=${unicodePost.title.length}:${unicodePost.title}," +
                 "null,${unicodePost.summary.length}:${unicodePost.summary},9:EXTRACTED:" +
-                "author=1:1,${unicodePost.authorName.length}:${unicodePost.authorName},6:aquila," +
-                "${unicodePost.authorProfileImgUrl.length}:${unicodePost.authorProfileImgUrl}:" +
+                "author=1:1,${unicodePost.authorName.length}:${unicodePost.authorName}," +
+                "${unicodePost.authorProfileImgUrl.length}:${unicodePost.authorProfileImgUrl}:slug=null:" +
                 "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:" +
                 "tags=1:6:kotlin:category=1:7:backend"
 
@@ -886,9 +885,7 @@ class PostPublicReadResponseFactoryTest {
                 modifiedAt = publishedAt,
                 authorId = 1L,
                 authorName = "Author",
-                authorUsername = "author",
                 authorProfileImageUrl = "https://cdn.example.com/p.webp",
-                authorProfileImageDirectUrl = "https://cdn.example.com/p.webp",
                 title = "Detail Title",
                 content = "Detail Content",
                 contentHtml = "<p>Detail Content</p>",
@@ -1071,7 +1068,6 @@ class PostPublicReadResponseFactoryTest {
             modifiedAt = modifiedAt,
             authorId = 1L,
             authorName = "Author",
-            authorUsername = "author",
             authorProfileImgUrl = "https://example.com/profile.png",
             title = "Title $id",
             thumbnail = null,

@@ -601,6 +601,7 @@ class PostApplicationServiceDeleteResilienceTest {
             then(cacheManager).should().getCache(PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE)
             then(cacheManager).should().getCache(PostQueryCacheNames.ADJACENT_POSTS)
             then(cacheManager).should().getCache(PostQueryCacheNames.BACKLINKS)
+            then(cacheManager).should().getCache(PostQueryCacheNames.SLUG_RESOLVE)
         }
         then(cacheManager).should().getCache(PostQueryCacheNames.ADMIN_POSTS_FIRST_PAGE)
         then(cacheManager).shouldHaveNoMoreInteractions()

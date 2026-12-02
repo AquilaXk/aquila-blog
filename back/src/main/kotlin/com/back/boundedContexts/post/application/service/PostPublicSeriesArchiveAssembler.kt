@@ -81,6 +81,7 @@ internal class PostPublicSeriesArchiveAssembler {
                     createdAt = row.createdAt,
                     modifiedAt = row.modifiedAt,
                     publishedAt = row.publishedAt,
+                    slug = row.slug,
                 )
             }
         val topTags =

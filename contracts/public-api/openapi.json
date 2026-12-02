@@ -2343,6 +2343,36 @@
         }
       }
     },
+    "/post/api/v1/posts/slug/{slug}": {
+      "get": {
+        "tags": [
+          "api-v-1-post-public-read-controller"
+        ],
+        "operationId": "getItemBySlug",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostWithContentDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/post/api/v1/posts/sitemap": {
       "get": {
         "tags": [
@@ -3958,6 +3988,14 @@
             ],
             "maxLength": 2048,
             "minLength": 0
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160,
+            "minLength": 0
           }
         },
         "required": [
@@ -4026,6 +4064,12 @@
             "format": "int32"
           },
           "canonicalUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slug": {
             "type": [
               "string",
               "null"
@@ -4165,6 +4209,15 @@
             ],
             "description": "교차 게시 정본 URL",
             "maxLength": 2048,
+            "minLength": 0
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "URL 슬러그",
+            "maxLength": 160,
             "minLength": 0
           }
         }
@@ -5021,6 +5074,14 @@
             ],
             "maxLength": 2048,
             "minLength": 0
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160,
+            "minLength": 0
           }
         },
         "required": [
@@ -5049,9 +5110,6 @@
             "format": "int64"
           },
           "authorName": {
-            "type": "string"
-          },
-          "authorUsername": {
             "type": "string"
           },
           "authorProfileImgUrl": {
@@ -5144,6 +5202,12 @@
               "string",
               "null"
             ]
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -5206,13 +5270,7 @@
           "authorName": {
             "type": "string"
           },
-          "authorUsername": {
-            "type": "string"
-          },
           "authorProfileImageUrl": {
-            "type": "string"
-          },
-          "authorProfileImageDirectUrl": {
             "type": "string"
           },
           "title": {
@@ -5349,6 +5407,12 @@
           "readingMinutes": {
             "type": "integer",
             "format": "int32"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6603,6 +6667,12 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6626,6 +6696,12 @@
           "modifiedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6694,9 +6770,6 @@
           "authorName": {
             "type": "string"
           },
-          "authorUsername": {
-            "type": "string"
-          },
           "authorProfileImgUrl": {
             "type": "string"
           },
@@ -6753,6 +6826,12 @@
               "string",
               "null"
             ]
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -6773,6 +6852,12 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6820,6 +6905,12 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -6905,6 +6996,12 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

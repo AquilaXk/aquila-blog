@@ -310,6 +310,7 @@ class OpenApiContractExportTest : BaseControllerIntegrationTest() {
             "MIRROR_FORCE_DISABLE",
         )
         assertThat(openApiNode.path("paths").has("/post/api/v1/posts/sitemap")).isTrue()
+        assertThat(openApiNode.path("paths").has("/post/api/v1/posts/slug/{slug}")).isTrue()
         assertThat(openApiNode.path("paths").has("/post/api/v1/posts/series")).isTrue()
         assertThat(openApiNode.path("paths").has("/post/api/v1/posts/search/facets")).isTrue()
         assertThat(openApiNode.path("paths").has("/post/api/v1/posts/wikilink-catalog")).isTrue()
@@ -345,6 +346,22 @@ class OpenApiContractExportTest : BaseControllerIntegrationTest() {
             assertThat(props.has("seriesName")).describedAs("%s.seriesName", schemaName).isTrue()
             assertThat(props.has("seriesOrder")).describedAs("%s.seriesOrder", schemaName).isTrue()
             assertThat(props.has("canonicalUrl")).describedAs("%s.canonicalUrl", schemaName).isTrue()
+            assertThat(props.has("slug")).describedAs("%s.slug", schemaName).isTrue()
+            assertThat(props.has("authorUsername")).describedAs("%s.authorUsername", schemaName).isFalse()
+            assertThat(props.has("authorProfileImageDirectUrl")).describedAs("%s.authorProfileImageDirectUrl", schemaName).isFalse()
+        }
+        listOf(
+            "FeedPostDto",
+            "PublicSitemapPostItemDto",
+            "PublicWikilinkCatalogItemDto",
+            "PublicPostBacklinkItemDto",
+            "PublicSeriesPostItemDto",
+            "PublicSeriesArchiveItemDto",
+        ).forEach { schemaName ->
+            val props = schemas.path(schemaName).path("properties")
+            assertThat(props.has("slug")).describedAs("%s.slug", schemaName).isTrue()
+            assertThat(props.has("authorUsername")).describedAs("%s.authorUsername", schemaName).isFalse()
+            assertThat(props.has("authorProfileImageDirectUrl")).describedAs("%s.authorProfileImageDirectUrl", schemaName).isFalse()
         }
 
         val outputPath = Path.of("build/openapi/openapi.json")

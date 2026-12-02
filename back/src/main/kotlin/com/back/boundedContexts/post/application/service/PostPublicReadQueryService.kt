@@ -2,11 +2,14 @@ package com.back.boundedContexts.post.application.service
 
 import com.back.boundedContexts.post.application.port.input.PostPublicReadQueryUseCase
 import com.back.boundedContexts.post.application.port.input.PostUseCase
+import com.back.boundedContexts.post.application.port.output.PostSlugHistoryRepositoryPort
+import com.back.boundedContexts.post.domain.PostSlugPolicy
 import com.back.boundedContexts.post.dto.AdjacentPostsDto
 import com.back.boundedContexts.post.dto.CachedPublicPostSeries
 import com.back.boundedContexts.post.dto.CursorFeedPageDto
 import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.PostDto
+import com.back.boundedContexts.post.dto.PostSlugResolution
 import com.back.boundedContexts.post.dto.PostWithContentDto
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicPostBacklinkItemDto
@@ -52,6 +55,7 @@ class PostPublicReadQueryService(
     @Value("\${custom.post.read.detail-snapshot-cache-max-chars:180000}") detailSnapshotCacheMaxChars: Int,
     clock: Clock,
     private val transactionManager: PlatformTransactionManager? = null,
+    private val postSlugHistoryRepository: PostSlugHistoryRepositoryPort? = null,
 ) : PostPublicReadQueryUseCase {
     private val logger = LoggerFactory.getLogger(PostPublicReadQueryService::class.java)
     private val cursorCodec =
@@ -615,6 +619,7 @@ class PostPublicReadQueryService(
                                     summary = resolvedSummary,
                                     createdAt = candidate.createdAt,
                                     modifiedAt = candidate.modifiedAt,
+                                    slug = candidate.slug,
                                 )
                         }
                     }
@@ -775,6 +780,28 @@ class PostPublicReadQueryService(
                 }
             }
         }
+
+    override fun resolvePublicPostSlug(rawSlug: String): PostSlugResolution {
+        val normalizedSlug = PostSlugPolicy.normalizeRequestSlug(rawSlug)
+        if (!PostSlugPolicy.isValidCanonicalSlug(normalizedSlug)) {
+            return PostSlugResolution.NotFound
+        }
+        return runReadQuery("slug_resolve", "slug=${normalizedSlug.take(40)}") {
+            postReadBulkheadService.withDetailPermit {
+                cacheSupport.readCachedSlugResolution(normalizedSlug)?.let { cached ->
+                    return@withDetailPermit cached
+                }
+                val resolved =
+                    executeReadOnlyTransaction {
+                        cacheSupport.readCachedSlugResolution(normalizedSlug)
+                            ?: postSlugHistoryRepository?.resolvePublicSlug(normalizedSlug)
+                            ?: PostSlugResolution.NotFound
+                    }
+                cacheSupport.cacheSlugResolution(normalizedSlug, resolved)
+                resolved
+            }
+        }
+    }
 
     private fun <T> runReadQuery(
         endpoint: String,

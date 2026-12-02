@@ -2,9 +2,11 @@ package com.back.boundedContexts.post.dto
 
 import com.back.boundedContexts.post.domain.Post
 import com.back.boundedContexts.post.model.PostSummarySource
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class FeedPostDto(
     val id: Long,
     val createdAt: Instant,
@@ -12,7 +14,6 @@ data class FeedPostDto(
     val publishedAt: Instant? = null,
     val authorId: Long,
     val authorName: String,
-    val authorUsername: String = "",
     val authorProfileImgUrl: String,
     val title: String,
     val thumbnail: String? = null,
@@ -27,6 +28,7 @@ data class FeedPostDto(
     val likesCount: Int,
     val hitCount: Int,
     val highlightSnippet: String? = null,
+    val slug: String? = null,
 ) {
     companion object {
         fun from(
@@ -47,7 +49,6 @@ data class FeedPostDto(
                 publishedAt = post.publishedAt ?: if (post.published) post.createdAt else null,
                 authorId = post.author.id,
                 authorName = post.author.name,
-                authorUsername = post.author.name,
                 authorProfileImgUrl = post.author.publishedProfileImageUrlVersionedOrDefault,
                 title = post.title,
                 thumbnail = thumbnail,
@@ -59,6 +60,7 @@ data class FeedPostDto(
                 listed = post.listed,
                 likesCount = post.likesCount,
                 hitCount = post.hitCount,
+                slug = post.slug,
             )
         }
 

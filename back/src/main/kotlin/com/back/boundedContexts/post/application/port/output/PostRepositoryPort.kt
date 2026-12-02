@@ -118,6 +118,11 @@ interface PostRepositoryPort {
 
     fun softDeleteById(id: Long): Boolean
 
+    fun updateDeletedPostSlugById(
+        id: Long,
+        slug: String,
+    )
+
     fun restoreDeletedById(id: Long): Boolean
 
     fun hardDeleteDeletedById(id: Long): Boolean

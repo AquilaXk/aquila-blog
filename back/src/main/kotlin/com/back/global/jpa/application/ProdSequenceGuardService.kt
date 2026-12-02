@@ -221,6 +221,10 @@ class ProdSequenceGuardService(
                     SequenceTarget("cloud_external_playback_token", "cloud_external_playback_token_seq", 1),
                 "pk_cloud_external_playback_token" to
                     SequenceTarget("cloud_external_playback_token", "cloud_external_playback_token_seq", 1),
+                "post_slug_history_pkey" to
+                    SequenceTarget("post_slug_history", "post_slug_history_seq", 1),
+                "pk_post_slug_history" to
+                    SequenceTarget("post_slug_history", "post_slug_history_seq", 1),
             )
     }
 }

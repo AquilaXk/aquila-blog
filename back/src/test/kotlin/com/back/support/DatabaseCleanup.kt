@@ -63,6 +63,7 @@ class DatabaseCleanup(
                 member_action_log,
                 post_like,
                 post_attr,
+                post_slug_history,
                 post_revision,
                 post,
                 member_attr,

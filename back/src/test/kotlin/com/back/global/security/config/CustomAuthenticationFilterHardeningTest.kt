@@ -99,8 +99,20 @@ class CustomAuthenticationFilterHardeningTest {
             SecurityContextHolder.clearContext()
         }
 
+        val slugPostRequest = MockHttpServletRequest("GET", "/post/api/v1/posts/slug/hello-world")
+        val slugPostResponse = MockHttpServletResponse()
+        fixture.givenPublicRequest(slugPostRequest)
+        fixture.givenClientIp(slugPostRequest, "203.0.113.10")
+        try {
+            filter.doFilter(slugPostRequest, slugPostResponse, MockFilterChain())
+            assertThat(slugPostResponse.status).isEqualTo(HttpServletResponse.SC_OK)
+        } finally {
+            SecurityContextHolder.clearContext()
+        }
+
         val mediaRequests =
             listOf(
+                MockHttpServletRequest("GET", "/post/api/v1/posts/slug/bad/nested"),
                 MockHttpServletRequest("GET", "/post/api/v1/images/2026/04/temp.png"),
                 MockHttpServletRequest("HEAD", "/post/api/v1/images/2026/04/temp.png"),
                 MockHttpServletRequest("GET", "/post/api/v1/files/2026/04/report.pdf"),
@@ -120,7 +132,7 @@ class CustomAuthenticationFilterHardeningTest {
             }
         }
 
-        verify(fixture.memberSessionUseCase, org.mockito.Mockito.times(1))
+        verify(fixture.memberSessionUseCase, org.mockito.Mockito.times(2))
             .rotateRefreshToken(sessionKey, refreshToken)
     }
 

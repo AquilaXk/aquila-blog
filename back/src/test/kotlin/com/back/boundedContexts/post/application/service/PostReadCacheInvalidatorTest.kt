@@ -698,5 +698,6 @@ class PostReadCacheInvalidatorTest {
             PostQueryCacheNames.ADJACENT_POSTS,
             PostQueryCacheNames.SERIES,
             PostQueryCacheNames.SERIES_LIST,
+            PostQueryCacheNames.SLUG_RESOLVE,
         )
 }

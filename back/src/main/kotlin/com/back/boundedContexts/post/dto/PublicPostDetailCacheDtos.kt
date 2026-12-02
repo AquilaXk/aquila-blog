@@ -18,9 +18,7 @@ data class PublicPostDetailMetaCacheDto(
     var modifiedAt: Instant = Instant.EPOCH,
     var authorId: Long = 0L,
     var authorName: String = "",
-    var authorUsername: String = "",
     var authorProfileImageUrl: String = "",
-    var authorProfileImageDirectUrl: String = "",
     var title: String = "",
     var version: Long = 0L,
     var published: Boolean = false,
@@ -39,6 +37,7 @@ data class PublicPostDetailMetaCacheDto(
     var category: List<String> = emptyList(),
     var wordCount: Int = 0,
     var readingMinutes: Int = 0,
+    var slug: String? = null,
 ) {
     fun merge(content: PublicPostDetailContentCacheDto): PostWithContentDto {
         val contentHtmlTrust = content.verifyContentHtmlTrust()
@@ -48,9 +47,7 @@ data class PublicPostDetailMetaCacheDto(
             modifiedAt = modifiedAt,
             authorId = authorId,
             authorName = authorName,
-            authorUsername = authorUsername,
             authorProfileImageUrl = authorProfileImageUrl,
-            authorProfileImageDirectUrl = authorProfileImageDirectUrl,
             title = title,
             content = content.content,
             contentHtml = contentHtmlTrust.contentHtml,
@@ -74,6 +71,7 @@ data class PublicPostDetailMetaCacheDto(
             category = category,
             wordCount = wordCount,
             readingMinutes = readingMinutes,
+            slug = slug,
         )
     }
 
@@ -88,9 +86,7 @@ data class PublicPostDetailMetaCacheDto(
                 modifiedAt = post.modifiedAt,
                 authorId = post.author.id,
                 authorName = post.author.name,
-                authorUsername = post.author.name,
                 authorProfileImageUrl = authorProfileImageUrl,
-                authorProfileImageDirectUrl = authorProfileImageUrl,
                 title = post.title,
                 version = post.version ?: 0L,
                 published = post.published,
@@ -109,6 +105,7 @@ data class PublicPostDetailMetaCacheDto(
                 category = meta.categories,
                 wordCount = metrics.wordCount,
                 readingMinutes = metrics.readingMinutes,
+                slug = post.slug,
             )
         }
     }
@@ -148,9 +145,7 @@ data class PublicPostDetailSnapshotCacheDto(
     var modifiedAt: Instant = Instant.EPOCH,
     var authorId: Long = 0L,
     var authorName: String = "",
-    var authorUsername: String = "",
     var authorProfileImageUrl: String = "",
-    var authorProfileImageDirectUrl: String = "",
     var title: String = "",
     var content: String = "",
     var contentHtml: String? = null,
@@ -174,6 +169,7 @@ data class PublicPostDetailSnapshotCacheDto(
     var category: List<String> = emptyList(),
     var wordCount: Int = 0,
     var readingMinutes: Int = 0,
+    var slug: String? = null,
 ) {
     fun toPostWithContentDto(): PostWithContentDto {
         val contentHtmlTrust =
@@ -189,9 +185,7 @@ data class PublicPostDetailSnapshotCacheDto(
             modifiedAt = modifiedAt,
             authorId = authorId,
             authorName = authorName,
-            authorUsername = authorUsername,
             authorProfileImageUrl = authorProfileImageUrl,
-            authorProfileImageDirectUrl = authorProfileImageDirectUrl,
             title = title,
             content = content,
             contentHtml = contentHtmlTrust.contentHtml,
@@ -215,6 +209,7 @@ data class PublicPostDetailSnapshotCacheDto(
             category = category,
             wordCount = wordCount,
             readingMinutes = readingMinutes,
+            slug = slug,
         )
     }
 
@@ -226,9 +221,7 @@ data class PublicPostDetailSnapshotCacheDto(
                 modifiedAt = detail.modifiedAt,
                 authorId = detail.authorId,
                 authorName = detail.authorName,
-                authorUsername = detail.authorUsername,
                 authorProfileImageUrl = detail.authorProfileImageUrl,
-                authorProfileImageDirectUrl = detail.authorProfileImageDirectUrl,
                 title = detail.title,
                 content = detail.content,
                 contentHtml = detail.contentHtml,
@@ -252,6 +245,7 @@ data class PublicPostDetailSnapshotCacheDto(
                 category = detail.category,
                 wordCount = detail.wordCount,
                 readingMinutes = detail.readingMinutes,
+                slug = detail.slug,
             )
     }
 }

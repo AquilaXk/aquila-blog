@@ -68,7 +68,7 @@ class PostDeletedQueryRepository(
             jdbcTemplate
                 .query(
                     """
-                    select id, title, content, author_id, published, listed
+                    select id, title, content, author_id, published, listed, slug, is_temp_draft
                     from post
                     where id in ($placeholders)
                       and deleted_at is not null
@@ -81,6 +81,8 @@ class PostDeletedQueryRepository(
                             authorId = rs.getLong("author_id"),
                             published = rs.getBoolean("published"),
                             listed = rs.getBoolean("listed"),
+                            slug = rs.getString("slug"),
+                            isTempDraft = rs.getBoolean("is_temp_draft"),
                         )
                     },
                     *batch.toTypedArray(),
@@ -207,6 +209,23 @@ class PostDeletedQueryRepository(
                 id,
             )
         return updatedRows > 0
+    }
+
+    fun updateDeletedPostSlugById(
+        id: Long,
+        slug: String,
+    ) {
+        jdbcTemplate.update(
+            """
+            update post
+            set slug = ?,
+                modified_at = now()
+            where id = ?
+              and deleted_at is not null
+            """.trimIndent(),
+            slug,
+            id,
+        )
     }
 
     fun restoreDeletedById(id: Long): Boolean {

@@ -25,6 +25,7 @@ class PostSecurityConfigurer : PublicApiRouteContributor {
             PublicApiRouteSpec("/post/api/*/posts/search/facets", HttpMethod.GET),
             PublicApiRouteSpec("/post/api/*/posts/series", HttpMethod.GET),
             PublicApiRouteSpec("/post/api/*/posts/sitemap", HttpMethod.GET),
+            PublicApiRouteSpec("/post/api/*/posts/slug/{slug}", HttpMethod.GET),
             PublicApiRouteSpec("/post/api/*/posts/tags", HttpMethod.GET),
             PublicApiRouteSpec("/post/api/*/posts/wikilink-catalog", HttpMethod.GET),
             PublicApiRouteSpec("/post/api/*/posts/{id:\\d+}", HttpMethod.GET),

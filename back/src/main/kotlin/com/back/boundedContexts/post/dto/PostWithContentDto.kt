@@ -5,18 +5,18 @@ import com.back.boundedContexts.post.model.PostSummarySource
 import com.back.global.security.application.ContentHtmlTrustResult
 import com.back.global.security.application.ContentHtmlTrustState
 import com.back.global.security.application.HtmlContentSanitizer
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class PostWithContentDto(
     val id: Long,
     val createdAt: Instant,
     val modifiedAt: Instant,
     val authorId: Long,
     val authorName: String,
-    val authorUsername: String,
     val authorProfileImageUrl: String,
-    val authorProfileImageDirectUrl: String,
     val title: String,
     val content: String,
     val contentHtml: String?,
@@ -44,6 +44,7 @@ data class PostWithContentDto(
     val category: List<String> = emptyList(),
     val wordCount: Int = 0,
     val readingMinutes: Int = 0,
+    val slug: String? = null,
 ) {
     private constructor(
         post: Post,
@@ -56,8 +57,6 @@ data class PostWithContentDto(
         post.modifiedAt,
         post.author.id,
         post.author.name,
-        post.author.name,
-        post.author.publishedProfileImageUrlVersionedOrDefault,
         post.author.publishedProfileImageUrlVersionedOrDefault,
         post.title,
         post.content,
@@ -83,6 +82,7 @@ data class PostWithContentDto(
         category = meta.categories,
         wordCount = metrics.wordCount,
         readingMinutes = metrics.readingMinutes,
+        slug = post.slug,
     )
 
     constructor(post: Post) : this(

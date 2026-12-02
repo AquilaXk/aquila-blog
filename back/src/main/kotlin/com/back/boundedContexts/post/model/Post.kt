@@ -114,6 +114,13 @@ import java.time.Instant
     WHERE deleted_at IS NULL AND is_temp_draft = TRUE AND published = FALSE
     """,
 )
+@AfterDDL(
+    """
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_post_slug_active
+    ON post (slug)
+    WHERE deleted_at IS NULL AND slug IS NOT NULL
+    """,
+)
 class Post(
     @field:Id
     @field:SequenceGenerator(name = "post_seq_gen", sequenceName = "post_seq", allocationSize = 50)
@@ -174,6 +181,8 @@ class Post(
     var seriesOrder: Int? = null,
     @field:Column(name = "canonical_url", length = 2048)
     var canonicalUrl: String? = null,
+    @field:Column(name = "slug", length = 160)
+    var slug: String? = null,
 ) : BaseTime(id),
     PostHasHit,
     PostHasLikes,

@@ -2356,8 +2356,8 @@ prewarm_public_read_cache() {
     -H "Host: ${web_domain}" || true)"
   latest_public_routes="$(
     printf '%s' "${sitemap_body}" |
-      grep -oE '<loc>https?://[^<]+/posts/[0-9]+</loc>' |
-      sed -E 's#<loc>https?://[^/]+(/posts/[0-9]+)</loc>#\1#' |
+      grep -oE '<loc>https?://[^<]+/posts/[^<]+</loc>' |
+      sed -E 's#<loc>https?://[^/]+(/posts/[^<]+)</loc>#\1#' |
       awk '!seen[$0]++' |
       head -n "${PREWARM_PUBLIC_ROUTE_POST_LIMIT}" || true
   )"

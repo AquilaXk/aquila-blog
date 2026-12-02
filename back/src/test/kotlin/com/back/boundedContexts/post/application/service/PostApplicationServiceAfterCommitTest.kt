@@ -563,7 +563,7 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
     @Test
     @DisplayName(
         "Spring 코덱과 PostWriteSideEffectHandler는 모든 recommendationAction을 " +
-            "post_attr 변경 없이 no-op 처리하고 authorUsername 생략 이벤트를 발행한다",
+            "post_attr 변경 없이 no-op 처리하고 legacy authorUsername 생략 이벤트를 발행한다",
     )
     fun handlerProcessesAllRecommendationActionsWithoutTouchingPostAttrAndSupportsWave3Event() {
         val admin = actorApplicationService.findByEmail("admin@test.com")!!
@@ -676,8 +676,8 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
             postWriteSideEffectHandler.handle(decoded)
 
             val published = publishedEvents().filterIsInstance<PostWrittenEvent>().single()
-            assertThat(published.postDto.authorUsername).isEmpty()
             assertThat(published.postDto.id).isEqualTo(post.id)
+            assertThat(published.postDto.slug).isNull()
         }
 
         val featureAttrCount =

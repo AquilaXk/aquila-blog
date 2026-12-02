@@ -14,6 +14,7 @@
 /post/api/v1/posts/search/facets
 /post/api/v1/posts/series
 /post/api/v1/posts/sitemap
+/post/api/v1/posts/slug/*
 /post/api/v1/posts/tags
 /post/api/v1/posts/wikilink-catalog
 /system/api/v1/public/cloud/files/*/playback

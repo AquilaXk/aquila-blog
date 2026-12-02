@@ -21,9 +21,11 @@ import java.nio.file.Path
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
+import java.text.Normalizer
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @Testcontainers(disabledWithoutDocker = true)
@@ -59,6 +61,7 @@ class FlywayTestcontainersIntegrationTest {
         postgres.createConnection("").use { conn ->
             assertTrue(hasTable(conn, "member"))
             assertTrue(hasTable(conn, "post"))
+            assertTrue(hasTable(conn, "post_slug_history"))
             assertTrue(hasTable(conn, "post_revision"))
             assertTrue(hasTable(conn, "task"))
             assertTrue(hasTable(conn, "uploaded_file"))
@@ -222,6 +225,7 @@ class FlywayTestcontainersIntegrationTest {
                 .configure()
                 .dataSource(cleanupJdbcUrl, postgres.username, postgres.password)
                 .locations("classpath:db/migration-test")
+                .target("20261202.03")
                 .baselineOnMigrate(true)
                 .validateOnMigrate(true)
                 .load()
@@ -241,6 +245,194 @@ class FlywayTestcontainersIntegrationTest {
                 }
             }
         }
+    }
+
+    @Test
+    @Order(5)
+    fun `slug migrations backfill deterministic deduplicated slugs and build concurrent indexes`(
+        @TempDir concurrentDir: Path,
+    ) {
+        val v4File = "V20261202_04__add_post_slug_and_history.sql"
+        val prodV4Sql = Files.readString(Path.of("src/main/resources/db/migration/$v4File"))
+        val testV4Sql = Files.readString(Path.of("src/main/resources/db/migration-test/$v4File"))
+        assertEquals(prodV4Sql, testV4Sql, "Expected prod and test slug backfill migrations to stay identical")
+
+        val slugDbName = "blog_testcontainers_slug"
+        postgres.createConnection("").use { adminConn ->
+            adminConn.autoCommit = true
+            adminConn.createStatement().use { stmt ->
+                stmt.execute("DROP DATABASE IF EXISTS $slugDbName")
+                stmt.execute("CREATE DATABASE $slugDbName")
+            }
+        }
+        val slugJdbcUrl = postgres.jdbcUrl.replace("/blog_testcontainers", "/$slugDbName")
+        Flyway
+            .configure()
+            .dataSource(slugJdbcUrl, postgres.username, postgres.password)
+            .locations("classpath:db/migration-test")
+            .target("20261202.03")
+            .baselineOnMigrate(true)
+            .validateOnMigrate(true)
+            .load()
+            .migrate()
+
+        val nfdKoreanTitle = Normalizer.normalize("한글 NFD 테스트", Normalizer.Form.NFD)
+        val longTitle = "a".repeat(170)
+        val rows =
+            listOf(
+                Triple(1L, "Hello World!", false),
+                Triple(2L, "Hello World!", false),
+                Triple(3L, "Hello-World-2", false),
+                Triple(4L, "한글 슬러그 테스트", false),
+                Triple(5L, nfdKoreanTitle, false),
+                Triple(6L, "123456", false),
+                Triple(7L, "admin", false),
+                Triple(8L, "sitemap", false),
+                Triple(9L, "post-10", false),
+                Triple(10L, "!!!???", false),
+                Triple(11L, longTitle, false),
+                Triple(12L, longTitle, false),
+                Triple(13L, "Hello World!", true),
+                Triple(14L, "Soft Deleted", true),
+            )
+        openConnection(slugJdbcUrl).use { conn ->
+            conn.autoCommit = false
+            conn.createStatement().use { stmt ->
+                stmt.execute(
+                    "INSERT INTO member (id, login_id, nickname, api_key) VALUES (1, 'slug-tester', 'tester', 'slug-key')",
+                )
+            }
+            conn
+                .prepareStatement(
+                    "INSERT INTO post (id, author_id, title, content, deleted_at) VALUES (?, 1, ?, 'body', CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END)",
+                ).use { ps ->
+                    rows.forEach { (id, title, deleted) ->
+                        ps.setLong(1, id)
+                        ps.setString(2, title)
+                        ps.setBoolean(3, deleted)
+                        ps.addBatch()
+                    }
+                    ps.executeBatch()
+                }
+            conn.commit()
+        }
+
+        val v5FileName = "V20261202_05__add_post_slug_indexes_concurrently.sql"
+        val testMigrationDir = Path.of("src/main/resources/db/migration-test")
+        Files.list(testMigrationDir).use { stream ->
+            stream
+                .filter { path ->
+                    val name = path.fileName.toString()
+                    name.endsWith(".sql") &&
+                        !name.startsWith("V20261202_04__") &&
+                        !name.startsWith("V20261202_05__")
+                }.forEach { source ->
+                    Files.copy(source, concurrentDir.resolve(source.fileName))
+                }
+        }
+        val migrationSourceDir = Path.of("src/main/resources/db/migration")
+        Files.copy(migrationSourceDir.resolve(v4File), concurrentDir.resolve(v4File))
+        Files.copy(migrationSourceDir.resolve(v5FileName), concurrentDir.resolve(v5FileName))
+        Files.copy(
+            migrationSourceDir.resolve("$v5FileName.conf"),
+            concurrentDir.resolve("$v5FileName.conf"),
+        )
+
+        val transactionalLock = readProdTransactionalLock()
+        val hikariConfig =
+            HikariConfig().apply {
+                jdbcUrl = slugJdbcUrl
+                username = postgres.username
+                password = postgres.password
+                isAutoCommit = false
+                maximumPoolSize = 4
+            }
+
+        HikariDataSource(hikariConfig).use { dataSource ->
+            val flywayConfig =
+                Flyway
+                    .configure()
+                    .dataSource(dataSource)
+                    .locations("filesystem:$concurrentDir")
+                    .baselineOnMigrate(true)
+                    .validateOnMigrate(true)
+                    .apply {
+                        getConfigurationExtension(PostgreSQLConfigurationExtension::class.java)
+                            .isTransactionalLock = transactionalLock
+                    }
+            val result =
+                assertTimeoutPreemptively(
+                    Duration.ofSeconds(10),
+                    ThrowingSupplier {
+                        flywayConfig.load().migrate()
+                    },
+                )
+            assertEquals(2, result.migrationsExecuted)
+            assertEquals("20261202.05", result.targetSchemaVersion)
+        }
+
+        val slugsById = mutableMapOf<Long, String?>()
+        openConnection(slugJdbcUrl).use { conn ->
+            conn.createStatement().use { stmt ->
+                stmt.executeQuery("SELECT id, slug FROM post ORDER BY id ASC").use { rs ->
+                    while (rs.next()) {
+                        slugsById[rs.getLong("id")] = rs.getString("slug")
+                    }
+                }
+            }
+            listOf(
+                "ux_post_slug_active",
+                "ux_post_slug_history_slug",
+                "idx_post_slug_history_post_id",
+            ).forEach { indexName ->
+                val (indisvalid, indisready) = indexState(conn, indexName)
+                assertTrue(indisvalid, "Expected index $indexName to be indisvalid=true")
+                assertTrue(indisready, "Expected index $indexName to be indisready=true")
+            }
+
+            conn.autoCommit = false
+            conn.createStatement().use { stmt ->
+                stmt.execute("INSERT INTO post_slug_history (post_id, slug) VALUES (1, 'old-hello-world')")
+                val duplicateActiveFailed =
+                    try {
+                        stmt.execute("INSERT INTO post (id, author_id, title, content, slug) VALUES (99, 1, 'dup', 'body', 'hello-world')")
+                        false
+                    } catch (_: SQLException) {
+                        true
+                    }
+                assertTrue(duplicateActiveFailed, "Expected ux_post_slug_active to reject duplicate active slug")
+            }
+            conn.rollback()
+
+            conn.autoCommit = false
+            conn.createStatement().use { stmt ->
+                stmt.execute("INSERT INTO post_slug_history (post_id, slug) VALUES (1, 'history-cascade-check')")
+                val duplicateHistoryFailed =
+                    try {
+                        stmt.execute("INSERT INTO post_slug_history (post_id, slug) VALUES (2, 'history-cascade-check')")
+                        false
+                    } catch (_: SQLException) {
+                        true
+                    }
+                assertTrue(duplicateHistoryFailed, "Expected ux_post_slug_history_slug to reject duplicate history slug")
+            }
+            conn.rollback()
+        }
+
+        assertEquals("hello-world", slugsById[1L])
+        assertEquals("hello-world-2", slugsById[2L])
+        assertEquals("hello-world-2-2", slugsById[3L])
+        assertEquals("한글-슬러그-테스트", slugsById[4L])
+        assertEquals("한글-nfd-테스트", slugsById[5L])
+        assertEquals("post-6", slugsById[6L])
+        assertEquals("post-7", slugsById[7L])
+        assertEquals("post-8", slugsById[8L])
+        assertEquals("post-10", slugsById[9L])
+        assertEquals("post-10-2", slugsById[10L])
+        assertEquals("a".repeat(160), slugsById[11L])
+        assertEquals("a".repeat(158) + "-2", slugsById[12L])
+        assertNull(slugsById[13L])
+        assertNull(slugsById[14L])
     }
 
     private fun hasTable(

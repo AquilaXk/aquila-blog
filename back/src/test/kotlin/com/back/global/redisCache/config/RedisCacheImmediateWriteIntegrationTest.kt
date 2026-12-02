@@ -77,8 +77,8 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
     }
 
     @Test
-    @DisplayName("Wave 3 호환: Redis GenericJacksonJsonRedisSerializer는 authorUsername 생략과 알 수 없는 필드를 복원한다")
-    fun `redis polymorphic serializer supports Wave 3 omitted authorUsername and unknown cache fields`() {
+    @DisplayName("Wave 3 호환: Redis GenericJacksonJsonRedisSerializer는 slug 포함 DTO 및 레거시 알 수 없는 필드를 복원한다")
+    fun `redis polymorphic serializer supports Wave 3 slug DTOs and unknown legacy cache fields`() {
         val metaCache = cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_META) ?: error("meta cache missing")
         val snapshotCache = cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT) ?: error("snapshot cache missing")
         val feedCache = cacheManager.getCache(PostQueryCacheNames.FEED) ?: error("feed cache missing")
@@ -86,6 +86,7 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
         val bootstrapCache = cacheManager.getCache(PostQueryCacheNames.BOOTSTRAP) ?: error("bootstrap cache missing")
         val adjacentCache = cacheManager.getCache(PostQueryCacheNames.ADJACENT_POSTS) ?: error("adjacent cache missing")
         val itemsCache = cacheManager.getCache(PostQueryCacheNames.ITEMS) ?: error("items cache missing")
+        val slugResolveCache = cacheManager.getCache(PostQueryCacheNames.SLUG_RESOLVE) ?: error("slug resolve cache missing")
 
         val sampleFeed =
             FeedPostDto(
@@ -95,7 +96,6 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
                 publishedAt = Instant.parse("2026-01-01T00:00:00Z"),
                 authorId = 1L,
                 authorName = "작성자",
-                authorUsername = "작성자",
                 authorProfileImgUrl = "",
                 title = "제목",
                 summary = "요약",
@@ -106,6 +106,7 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
                 listed = true,
                 likesCount = 1,
                 hitCount = 2,
+                slug = "wave3-feed-slug",
             )
         val samplePost =
             PostDto(
@@ -114,7 +115,6 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
                 modifiedAt = Instant.parse("2026-01-01T00:01:00Z"),
                 authorId = 1L,
                 authorName = "작성자",
-                authorUsername = "작성자",
                 authorProfileImgUrl = "",
                 title = "제목",
                 summary = "요약",
@@ -123,23 +123,24 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
                 listed = true,
                 likesCount = 1,
                 hitCount = 2,
+                slug = "wave3-post-slug",
             )
         val sampleMeta =
             PublicPostDetailMetaCacheDto(
                 id = 703L,
                 authorId = 1L,
                 authorName = "작성자",
-                authorUsername = "작성자",
                 title = "메타 제목",
+                slug = "wave3-meta-slug",
             )
         val sampleSnapshot =
             PublicPostDetailSnapshotCacheDto(
                 id = 704L,
                 authorId = 1L,
                 authorName = "작성자",
-                authorUsername = "작성자",
                 title = "스냅샷 제목",
                 content = "본문",
+                slug = "wave3-snapshot-slug",
             )
 
         val keyMeta = "wave3-meta-${System.nanoTime()}"
@@ -149,6 +150,9 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
         val keyBootstrap = "wave3-bootstrap-${System.nanoTime()}"
         val keyAdjacent = "wave3-adjacent-${System.nanoTime()}"
         val keyItems = "wave3-items-${System.nanoTime()}"
+        val keySlugFound = "wave3-found-${System.nanoTime()}"
+        val keySlugRedirect = "wave3-redirect-${System.nanoTime()}"
+        val keySlugNotFound = "wave3-not-found-${System.nanoTime()}"
 
         metaCache.put(keyMeta, sampleMeta)
         snapshotCache.put(keySnapshot, sampleSnapshot)
@@ -163,6 +167,27 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
         )
         adjacentCache.put(keyAdjacent, AdjacentPostsDto(previousPost = sampleFeed, nextPost = null))
         itemsCache.put(keyItems, PageDto(content = listOf(samplePost), pageable = PageableDto()))
+        slugResolveCache.put(
+            keySlugFound,
+            com.back.boundedContexts.post.dto.PostSlugResolveCacheDto
+                .from(
+                    com.back.boundedContexts.post.dto.PostSlugResolution
+                        .Found(704L),
+                ),
+        )
+        slugResolveCache.put(
+            keySlugRedirect,
+            com.back.boundedContexts.post.dto.PostSlugResolveCacheDto
+                .from(
+                    com.back.boundedContexts.post.dto.PostSlugResolution
+                        .Redirect("대상-슬러그"),
+                ),
+        )
+        slugResolveCache.put(
+            keySlugNotFound,
+            com.back.boundedContexts.post.dto.PostSlugResolveCacheDto
+                .from(com.back.boundedContexts.post.dto.PostSlugResolution.NotFound),
+        )
 
         try {
             redisConnectionFactory.connection.use { conn ->
@@ -179,36 +204,35 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
                             "Expected cached bytes for $cacheName::$key"
                         }
                     val json = String(existing, StandardCharsets.UTF_8)
-                    assertThat(json).contains("\"authorUsername\":\"작성자\"")
+                    assertThat(json).doesNotContain("\"authorUsername\"")
+                    assertThat(json).doesNotContain("\"authorProfileImageDirectUrl\"")
                     val updated = transform(json)
-                    assertThat(updated).doesNotContain("\"authorUsername\"")
                     stringCommands.set(rawKey, updated.toByteArray(StandardCharsets.UTF_8))
                 }
 
                 rewriteRawJson(PostQueryCacheNames.DETAIL_PUBLIC_META, keyMeta) { json ->
-                    val withoutAuthor = json.replace("\"authorUsername\":\"작성자\",", "")
-                    val endBrace = withoutAuthor.lastIndexOf('}')
-                    withoutAuthor.substring(0, endBrace) + ",\"retiredLegacyField\":\"old-meta\"}"
+                    val endBrace = json.lastIndexOf('}')
+                    json.substring(0, endBrace) + ",\"authorUsername\":\"작성자\",\"retiredLegacyField\":\"old-meta\"}"
                 }
                 rewriteRawJson(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, keySnapshot) { json ->
-                    val withoutAuthor = json.replace("\"authorUsername\":\"작성자\",", "")
-                    val endBrace = withoutAuthor.lastIndexOf('}')
-                    withoutAuthor.substring(0, endBrace) + ",\"retiredLegacyField\":\"old-snapshot\"}"
+                    val endBrace = json.lastIndexOf('}')
+                    json.substring(0, endBrace) +
+                        ",\"authorUsername\":\"작성자\",\"authorProfileImageDirectUrl\":\"https://legacy\",\"retiredLegacyField\":\"old-snapshot\"}"
                 }
                 rewriteRawJson(PostQueryCacheNames.FEED, keyFeed) { json ->
-                    json.replace("\"authorUsername\":\"작성자\",", "")
+                    json.replace("\"authorName\":\"작성자\",", "\"authorName\":\"작성자\",\"authorUsername\":\"작성자\",")
                 }
                 rewriteRawJson(PostQueryCacheNames.FEED_CURSOR_FIRST, keyFeedCursor) { json ->
-                    json.replace("\"authorUsername\":\"작성자\",", "")
+                    json.replace("\"authorName\":\"작성자\",", "\"authorName\":\"작성자\",\"authorUsername\":\"작성자\",")
                 }
                 rewriteRawJson(PostQueryCacheNames.BOOTSTRAP, keyBootstrap) { json ->
-                    json.replace("\"authorUsername\":\"작성자\",", "")
+                    json.replace("\"authorName\":\"작성자\",", "\"authorName\":\"작성자\",\"authorUsername\":\"작성자\",")
                 }
                 rewriteRawJson(PostQueryCacheNames.ADJACENT_POSTS, keyAdjacent) { json ->
-                    json.replace("\"authorUsername\":\"작성자\",", "")
+                    json.replace("\"authorName\":\"작성자\",", "\"authorName\":\"작성자\",\"authorUsername\":\"작성자\",")
                 }
                 rewriteRawJson(PostQueryCacheNames.ITEMS, keyItems) { json ->
-                    json.replace("\"authorUsername\":\"작성자\",", "")
+                    json.replace("\"authorName\":\"작성자\",", "\"authorName\":\"작성자\",\"authorUsername\":\"작성자\",")
                 }
             }
 
@@ -222,19 +246,19 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
 
             assertThat(restoredMeta).isNotNull
             assertThat(restoredMeta!!.id).isEqualTo(703L)
-            assertThat(restoredMeta.authorUsername).isEmpty()
+            assertThat(restoredMeta.slug).isEqualTo("wave3-meta-slug")
 
             assertThat(restoredSnapshot).isNotNull
             assertThat(restoredSnapshot!!.id).isEqualTo(704L)
-            assertThat(restoredSnapshot.authorUsername).isEmpty()
+            assertThat(restoredSnapshot.slug).isEqualTo("wave3-snapshot-slug")
 
             assertThat(restoredFeed).isNotNull
             val restoredFeedItem = restoredFeed!!.content.single() as FeedPostDto
             assertThat(restoredFeedItem.id).isEqualTo(701L)
-            assertThat(restoredFeedItem.authorUsername).isEmpty()
+            assertThat(restoredFeedItem.slug).isEqualTo("wave3-feed-slug")
 
             assertThat(restoredFeedCursor).isNotNull
-            assertThat(restoredFeedCursor!!.content.single().authorUsername).isEmpty()
+            assertThat(restoredFeedCursor!!.content.single().slug).isEqualTo("wave3-feed-slug")
 
             assertThat(restoredBootstrap).isNotNull
             val restoredBootstrapFeedItem =
@@ -242,15 +266,37 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
                     .feed
                     .content
                     .single()
-            assertThat(restoredBootstrapFeedItem.authorUsername).isEmpty()
+            assertThat(restoredBootstrapFeedItem.slug).isEqualTo("wave3-feed-slug")
 
             assertThat(restoredAdjacent).isNotNull
-            assertThat(restoredAdjacent!!.previousPost?.authorUsername).isEmpty()
+            assertThat(restoredAdjacent!!.previousPost?.slug).isEqualTo("wave3-feed-slug")
 
             assertThat(restoredItems).isNotNull
             val restoredPostItem = restoredItems!!.content.single() as PostDto
             assertThat(restoredPostItem.id).isEqualTo(702L)
-            assertThat(restoredPostItem.authorUsername).isEmpty()
+            assertThat(restoredPostItem.slug).isEqualTo("wave3-post-slug")
+
+            assertThat(
+                slugResolveCache
+                    .get(keySlugFound, com.back.boundedContexts.post.dto.PostSlugResolveCacheDto::class.java)
+                    ?.toResolution(),
+            ).isEqualTo(
+                com.back.boundedContexts.post.dto.PostSlugResolution
+                    .Found(704L),
+            )
+            assertThat(
+                slugResolveCache
+                    .get(keySlugRedirect, com.back.boundedContexts.post.dto.PostSlugResolveCacheDto::class.java)
+                    ?.toResolution(),
+            ).isEqualTo(
+                com.back.boundedContexts.post.dto.PostSlugResolution
+                    .Redirect("대상-슬러그"),
+            )
+            assertThat(
+                slugResolveCache
+                    .get(keySlugNotFound, com.back.boundedContexts.post.dto.PostSlugResolveCacheDto::class.java)
+                    ?.toResolution(),
+            ).isEqualTo(com.back.boundedContexts.post.dto.PostSlugResolution.NotFound)
         } finally {
             metaCache.evict(keyMeta)
             snapshotCache.evict(keySnapshot)
@@ -259,6 +305,9 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
             bootstrapCache.evict(keyBootstrap)
             adjacentCache.evict(keyAdjacent)
             itemsCache.evict(keyItems)
+            slugResolveCache.evict(keySlugFound)
+            slugResolveCache.evict(keySlugRedirect)
+            slugResolveCache.evict(keySlugNotFound)
         }
     }
 

@@ -41,6 +41,7 @@ interface PostUseCase {
         seriesName: String? = null,
         seriesOrder: Int? = null,
         canonicalUrl: String? = null,
+        slug: String? = null,
     ): Post
 
     fun findById(id: Long): Post?
@@ -73,6 +74,7 @@ interface PostUseCase {
         seriesOrder: Int? = null,
         canonicalUrl: String? = null,
         updatePublishingMetadata: Boolean = false,
+        slug: String? = null,
     )
 
     fun modifyById(
@@ -91,6 +93,7 @@ interface PostUseCase {
         seriesOrder: Int? = null,
         canonicalUrl: String? = null,
         updatePublishingMetadata: Boolean = false,
+        slug: String? = null,
     ): Post = error("modifyById not implemented")
 
     fun delete(

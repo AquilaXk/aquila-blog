@@ -200,7 +200,7 @@ class CustomAuthenticationFilter(
         private const val MAX_PATH_LENGTH = 512
         private const val FORBIDDEN_QUERY_PARAM_MESSAGE = "쿼리 파라미터로 인증 토큰을 전달할 수 없습니다."
         private val LOG_CONTROL_CHAR_REGEX = Regex("[\\x00-\\x1F\\x7F]")
-        private val DUAL_ACCESS_POST_DETAIL_PATH_REGEX = Regex("^/post/api/[^/]+/posts/\\d+$")
+        private val DUAL_ACCESS_POST_DETAIL_PATH_REGEX = Regex("^/post/api/[^/]+/posts/(?:\\d+|slug/[^/]+)$")
         private val MEDIA_READ_PATH_REGEX = Regex("^/post/api/[^/]+/(?:images|files)/.*$")
         private val FORBIDDEN_QUERY_PARAM_NAMES =
             setOf(

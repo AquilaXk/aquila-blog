@@ -8,6 +8,7 @@ data class PublicSeriesPostItemDto(
     val seriesOrder: Int?,
     val createdAt: Instant,
     val publishedAt: Instant? = null,
+    val slug: String? = null,
 )
 
 data class PublicPostSeriesResBody(
@@ -28,6 +29,7 @@ data class PublicSeriesArchiveRowProjection(
     val createdAt: Instant,
     val modifiedAt: Instant,
     val publishedAt: Instant?,
+    val slug: String? = null,
 )
 
 data class PublicSeriesArchiveItemDto(
@@ -38,6 +40,7 @@ data class PublicSeriesArchiveItemDto(
     val createdAt: Instant,
     val modifiedAt: Instant,
     val publishedAt: Instant? = null,
+    val slug: String? = null,
 )
 
 data class PublicSeriesArchiveGroupDto(

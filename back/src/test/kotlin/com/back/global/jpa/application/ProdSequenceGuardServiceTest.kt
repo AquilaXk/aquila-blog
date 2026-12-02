@@ -136,4 +136,29 @@ class ProdSequenceGuardServiceTest {
         assertThat(repaired).isFalse()
         verifyNoInteractions(jdbcTemplate)
     }
+
+    @Test
+    @DisplayName("post_slug_history PK 충돌이면 allocation size 1 기준으로 post_slug_history_seq를 보정한다")
+    fun repairPostSlugHistorySequenceWhenPrimaryKeyConflict() {
+        val jdbcTemplate = mock(JdbcTemplate::class.java)
+        val service = ProdSequenceGuardService(jdbcTemplate, sequenceGuardOnStartup = false)
+
+        assertThat(
+            service.repairIfSequenceDrift(
+                DataIntegrityViolationException("duplicate key value violates unique constraint \"pk_post_slug_history\""),
+            ),
+        ).isTrue()
+        assertThat(
+            service.repairIfSequenceDrift(
+                DataIntegrityViolationException("duplicate key value violates unique constraint \"post_slug_history_pkey\""),
+            ),
+        ).isTrue()
+
+        verify(jdbcTemplate, org.mockito.Mockito.times(2)).execute(
+            "ALTER SEQUENCE IF EXISTS public.post_slug_history_seq INCREMENT BY 1",
+        )
+        verify(jdbcTemplate, org.mockito.Mockito.times(2)).execute(
+            "SELECT setval('public.post_slug_history_seq', COALESCE((SELECT MAX(id) FROM public.post_slug_history), 0) + 1, false)",
+        )
+    }
 }

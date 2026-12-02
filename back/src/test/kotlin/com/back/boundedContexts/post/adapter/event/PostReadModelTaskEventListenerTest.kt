@@ -170,7 +170,6 @@ class PostReadModelTaskEventListenerTest {
                     modifiedAt = Instant.EPOCH,
                     authorId = 1L,
                     authorName = "author",
-                    authorUsername = "author",
                     authorProfileImgUrl = "",
                     title = "title",
                     summary = "summary",

@@ -3,6 +3,7 @@ package com.back.boundedContexts.post.application.service
 import com.back.boundedContexts.member.domain.shared.Member
 import com.back.boundedContexts.member.dto.MemberDto
 import com.back.boundedContexts.post.application.port.output.PostRepositoryPort
+import com.back.boundedContexts.post.application.port.output.PostSlugHistoryRepositoryPort
 import com.back.boundedContexts.post.domain.Post
 import com.back.boundedContexts.post.dto.AdmPostBulkActionResBody
 import com.back.boundedContexts.post.dto.AdmPostBulkActionType
@@ -28,8 +29,11 @@ internal class PostAdminBulkApplicationService(
     private val sideEffectDispatcher: PostWriteSideEffectDispatcher,
     private val postReadCacheInvalidator: PostReadCacheInvalidator?,
     private val clock: Clock,
+    private val postSlugHistoryRepository: PostSlugHistoryRepositoryPort? = null,
     private val publishTempDraft: (actor: Member, post: Post, published: Boolean, listed: Boolean) -> Unit,
 ) {
+    private val slugAssignmentSupport = PostSlugAssignmentSupport(postSlugHistoryRepository)
+
     private class BulkVisibilityChange(
         val post: Post,
         val wasPublished: Boolean,
@@ -187,6 +191,9 @@ internal class PostAdminBulkApplicationService(
         )
         if (!wasPublished && targetPublished && post.publishedAt == null) {
             post.publishedAt = clock.instant()
+        }
+        if (targetPublished) {
+            slugAssignmentSupport.ensureSlugBeforePublish(post)
         }
         postRepository.save(post)
         val isPublic = post.published && post.listed

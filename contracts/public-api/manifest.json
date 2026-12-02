@@ -4,7 +4,7 @@
   "artifacts": {
     "openapi": {
       "path": "openapi.json",
-      "sha256": "3c7cad7e0e24d9840220941ba1c0429fcfd4a3a6d614c580e684881bb96130fb"
+      "sha256": "e5846b6f8b73434a4cac15aaf3cb56f86cbb11a9f6932a32a52021d8682217e5"
     },
     "errorCodes": {
       "path": "error-codes.json",

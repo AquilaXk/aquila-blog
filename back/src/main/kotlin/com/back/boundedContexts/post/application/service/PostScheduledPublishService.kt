@@ -4,6 +4,7 @@ import com.back.boundedContexts.member.dto.MemberDto
 import com.back.boundedContexts.post.application.port.input.PostScheduledPublishUseCase
 import com.back.boundedContexts.post.application.port.output.PostRepositoryPort
 import com.back.boundedContexts.post.application.port.output.PostRevisionRepositoryPort
+import com.back.boundedContexts.post.application.port.output.PostSlugHistoryRepositoryPort
 import com.back.boundedContexts.post.dto.PostDto
 import com.back.boundedContexts.post.event.PostWrittenEvent
 import com.back.global.storage.application.UploadedFileUrlCodec
@@ -29,8 +30,10 @@ class PostScheduledPublishExecutor(
     private val objectMapper: ObjectMapper,
     private val postReadCacheInvalidator: PostReadCacheInvalidator? = null,
     private val postRevisionRepository: PostRevisionRepositoryPort? = null,
+    private val postSlugHistoryRepository: PostSlugHistoryRepositoryPort? = null,
 ) {
     private val logger = LoggerFactory.getLogger(PostScheduledPublishExecutor::class.java)
+    private val slugAssignmentSupport = PostSlugAssignmentSupport(postSlugHistoryRepository)
 
     @Transactional
     fun publishDuePost(
@@ -52,6 +55,7 @@ class PostScheduledPublishExecutor(
         if (post.publishedAt == null) {
             post.publishedAt = now
         }
+        slugAssignmentSupport.ensureSlugBeforePublish(post)
         postRepository.flush()
 
         val afterTags = postTagIndexService.syncPostTags(post)

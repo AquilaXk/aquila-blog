@@ -5,8 +5,10 @@ import com.back.boundedContexts.post.model.PostSummarySource
 import com.back.standard.dto.page.PageDto
 import com.back.standard.dto.page.PagedResult
 import com.fasterxml.jackson.annotation.JsonCreator
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import java.time.Instant
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class PostDto
     @JsonCreator
     constructor(
@@ -15,7 +17,6 @@ data class PostDto
         val modifiedAt: Instant,
         val authorId: Long,
         val authorName: String,
-        val authorUsername: String = "",
         val authorProfileImgUrl: String,
         val title: String,
         val thumbnail: String? = null,
@@ -34,6 +35,7 @@ data class PostDto
         val seriesName: String? = null,
         val seriesOrder: Int? = null,
         val canonicalUrl: String? = null,
+        val slug: String? = null,
     ) {
         constructor(post: Post) : this(
             post,
@@ -50,7 +52,6 @@ data class PostDto
             post.createdAt,
             post.modifiedAt,
             post.author.id,
-            post.author.name,
             post.author.name,
             post.author.publishedProfileImageUrlVersionedOrDefault,
             post.title,
@@ -70,6 +71,7 @@ data class PostDto
             seriesName = post.seriesName,
             seriesOrder = post.seriesOrder,
             canonicalUrl = post.canonicalUrl,
+            slug = post.slug,
         )
 
         private constructor(
@@ -77,7 +79,7 @@ data class PostDto
             thumbnail: String?,
         ) : this(post, thumbnail, PostMetaExtractor.extract(post.content))
 
-        fun forEventLog() = copy(title = "", summary = "")
+        fun forEventLog(preserveSlug: Boolean = published) = copy(title = "", summary = "", slug = if (preserveSlug) slug else null)
 
         companion object {
             fun toAdminPageDto(

@@ -366,3 +366,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+
+---
+
+## 15. Infrastructure Runtime Container Images
+
+- **PostgreSQL Official Image + PGroonga Debian Packages**:
+  - **Sources**: `https://github.com/docker-library/postgres`, `https://github.com/pgroonga/pgroonga` (`https://packages.groonga.org/debian/`)
+  - **Licenses**: PostgreSQL License / MIT (`docker-library/postgres`), PostgreSQL License / LGPL-2.1 (`pgroonga` / `libgroonga`)
+  - **Usage**: Base image and Debian extension packages in `deploy/images/postgres-pgroonga/Dockerfile`
+- **PGSTY SILO / MC Standalone Container Images**:
+  - **Sources**: `https://github.com/pgsty/silo`, `https://github.com/pgsty/mc`
+  - **License**: GNU AGPL-3.0-or-later (standalone runtime containers; not linked into application source)
+  - **Usage**: Digest-pinned standalone object-storage server and client mirror builds in `deploy/images/minio/Dockerfile` and `deploy/images/minio-mc/Dockerfile`

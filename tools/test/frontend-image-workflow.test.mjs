@@ -66,12 +66,40 @@ function runWorkflowGate(stepName, responses, options = {}) {
   const gh = path.join(directory, "gh")
   const sleep = path.join(directory, "sleep")
   const calls = path.join(directory, "calls")
-  const responseFile = path.join(directory, "responses")
+  const recentFile = path.join(directory, "recent-responses")
+  const indexedFile = path.join(directory, "indexed-responses")
+  const recentResponses = Array.isArray(responses) ? responses : (responses.recent ?? [""])
+  const indexedResponses = Array.isArray(responses)
+    ? (options.indexedResponses ?? responses.map(() => ""))
+    : (responses.indexed ?? [""])
   writeFileSync(calls, "")
-  writeFileSync(responseFile, responses.join("\n"))
+  writeFileSync(recentFile, recentResponses.join("\n"))
+  writeFileSync(indexedFile, indexedResponses.join("\n"))
   writeFileSync(
     gh,
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\nif [ "\${PAGINATED_SUCCESS_FIXTURE}" = "true" ]; then\n  for id in {1..50}; do printf 'terminal:%s\\n' "$id"; done\n  if [[ " $* " == *" --paginate "* ]]; then printf 'success:51\\n'; fi\n  exit 0\nfi\nresponse="$(head -n 1 "${responseFile}")"\ntail -n +2 "${responseFile}" > "${responseFile}.next"\nmv "${responseFile}.next" "${responseFile}"\ncase "$response" in\n  error) exit 1 ;;\n  *) printf '%s\\n' "$response" ;;\nesac\n`,
+    `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "${calls}"
+if [ "\${PAGINATED_SUCCESS_FIXTURE}" = "true" ]; then
+  if [[ " $* " == *" --paginate "* ]]; then
+    for id in {1..50}; do printf 'terminal:%s\\n' "$id"; done
+    printf 'success:51\\n'
+  else
+    for id in {1..50}; do printf 'terminal:%s\\n' "$id"; done
+  fi
+  exit 0
+fi
+target_file="${recentFile}"
+if [[ " $* " == *"head_sha="* ]]; then
+  target_file="${indexedFile}"
+fi
+response="$(head -n 1 "\${target_file}")"
+tail -n +2 "\${target_file}" > "\${target_file}.next"
+mv "\${target_file}.next" "\${target_file}"
+case "$response" in
+  error) exit 1 ;;
+  *) printf '%s\\n' "$response" ;;
+esac
+`,
   )
   writeFileSync(sleep, `#!/usr/bin/env bash\nprintf 'sleep %s\\n' "$*" >> "${calls}"\n`)
   chmodSync(gh, 0o755)
@@ -82,7 +110,7 @@ function runWorkflowGate(stepName, responses, options = {}) {
       ...process.env,
       GITHUB_EVENT_NAME: "repository_dispatch",
       GITHUB_REPOSITORY: "AquilaXk/aquila-blog",
-      DEPLOY_SHA: "a".repeat(40),
+      DEPLOY_SHA: options.deploySha ?? "a".repeat(40),
       ALLOW_DEPLOY_WITHOUT_CI_SUCCESS: "false",
       ALLOW_DEPLOY_WITHOUT_SECURITY_SUCCESS: "false",
       SECURITY_CALLER_ADMISSION: "",
@@ -96,12 +124,12 @@ function runWorkflowGate(stepName, responses, options = {}) {
   return { ...result, callLog }
 }
 
-function gateJq(stepName) {
+function gateJq(stepName, deploySha = "a".repeat(40)) {
   const step = Object.values(deployDocument().jobs).flatMap((job) => job.steps || []).find((item) => item.name === stepName)
   assert.ok(step, `${stepName} step must exist`)
-  const match = step.run.match(/--jq '([\s\S]*?)'\n/)
-  assert.ok(match, `${stepName} must define a jq selector`)
-  return match[1]
+  const match = step.run.match(/RUN_STATE_JQ='([\s\S]*?)'\n/)
+  assert.ok(match, `${stepName} must define a RUN_STATE_JQ selector`)
+  return match[1].replaceAll(`"'"\${DEPLOY_SHA}"'"`, `"${deploySha}"`)
 }
 
 const dockerSeparator = String.raw`(?:\s+|[ \t]*\\\r?\n[ \t]*)`
@@ -310,7 +338,7 @@ test("Security gate fails immediately when matching runs are terminal non-succes
   const result = runWorkflowGate("Require successful Security for deploy SHA", ["terminal:2"])
 
   assert.notEqual(result.status, 0)
-  assert.equal(result.callLog.filter((call) => call.startsWith("api ")).length, 1)
+  assert.equal(result.callLog.filter((call) => call.startsWith("api ")).length, 2)
   assert.deepEqual(result.callLog.filter((call) => call.startsWith("sleep ")), [])
 })
 
@@ -322,13 +350,16 @@ test("CI gate fails immediately when the workflow API errors", () => {
   assert.deepEqual(result.callLog.filter((call) => call.startsWith("sleep ")), [])
 })
 
-test("dispatch gate selectors classify every nonterminal workflow run as active", () => {
+test("dispatch gate selectors classify every nonterminal workflow run as active and reject other SHAs", () => {
+  const deploySha = "a".repeat(40)
+  const otherSha = "b".repeat(40)
   const input = JSON.stringify({
     workflow_runs: [
-      { id: 1, event: "push", head_branch: "main", status: "completed", conclusion: "failure" },
-      { id: 2, event: "push", head_branch: "main", status: "requested" },
-      { id: 3, event: "push", head_branch: "main", status: "waiting" },
-      { id: 4, event: "push", head_branch: "main", status: "pending" },
+      { id: 1, head_sha: deploySha, event: "push", head_branch: "main", status: "completed", conclusion: "failure" },
+      { id: 2, head_sha: deploySha, event: "push", head_branch: "main", status: "requested" },
+      { id: 3, head_sha: deploySha, event: "push", head_branch: "main", status: "waiting" },
+      { id: 4, head_sha: deploySha, event: "push", head_branch: "main", status: "pending" },
+      { id: 5, head_sha: otherSha, event: "push", head_branch: "main", status: "completed", conclusion: "success" },
     ],
   })
   for (const stepName of [
@@ -336,7 +367,7 @@ test("dispatch gate selectors classify every nonterminal workflow run as active"
     "Require successful Security for deploy SHA",
     "Require successful automatic Security delivery for dispatch SHA",
   ]) {
-    const result = spawnSync("jq", ["-r", gateJq(stepName)], { encoding: "utf8", input })
+    const result = spawnSync("jq", ["-r", gateJq(stepName, deploySha)], { encoding: "utf8", input })
     assert.ifError(result.error)
     assert.equal(result.status, 0, result.stderr)
     assert.deepEqual(result.stdout.trim().split("\n"), ["terminal:1", "active:2", "active:3", "active:4"])
@@ -347,7 +378,7 @@ test("Security gate fails closed after its bounded wait", () => {
   const result = runWorkflowGate("Require successful Security for deploy SHA", Array(60).fill(""))
 
   assert.notEqual(result.status, 0)
-  assert.equal(result.callLog.filter((call) => call.startsWith("api ")).length, 60)
+  assert.equal(result.callLog.filter((call) => call.startsWith("api ")).length, 120)
   assert.equal(result.callLog.filter((call) => call.startsWith("sleep ")).length, 59)
 })
 
@@ -362,13 +393,14 @@ test("reusable Deploy keeps dispatches on an isolated workflow queue", () => {
 
 test("dispatch waits for the exact Platform Security delivery to succeed", () => {
   const result = runWorkflowGate("Require successful automatic Security delivery for dispatch SHA", ["active:1", "success:1"])
+  const expectedJq = `.workflow_runs[] | select(.event == "push" and .head_branch == "main") | select(.head_sha == "${"a".repeat(40)}") | if (.status == "completed" and .conclusion == "success") then "success:\\(.id)" elif .status != "completed" then "active:\\(.id)" elif .status == "completed" then "terminal:\\(.id)" else empty end`
 
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.callLog.filter((call) => call.startsWith("api ")).length, 2)
   assert.deepEqual(result.callLog.filter((call) => call.startsWith("sleep ")), ["sleep 30"])
   assert.deepEqual(result.callLog.filter((call) => call.startsWith("api ")), [
-    `api repos/AquilaXk/aquila-blog/actions/workflows/security.yml/runs?head_sha=${"a".repeat(40)}&per_page=50 --paginate --jq .workflow_runs[] | select(.event == "push" and .head_branch == "main") | if (.status == "completed" and .conclusion == "success") then "success:\\(.id)" elif .status != "completed" then "active:\\(.id)" elif .status == "completed" then "terminal:\\(.id)" else empty end`,
-    `api repos/AquilaXk/aquila-blog/actions/workflows/security.yml/runs?head_sha=${"a".repeat(40)}&per_page=50 --paginate --jq .workflow_runs[] | select(.event == "push" and .head_branch == "main") | if (.status == "completed" and .conclusion == "success") then "success:\\(.id)" elif .status != "completed" then "active:\\(.id)" elif .status == "completed" then "terminal:\\(.id)" else empty end`,
+    `api repos/AquilaXk/aquila-blog/actions/workflows/security.yml/runs?per_page=100 --jq ${expectedJq}`,
+    `api repos/AquilaXk/aquila-blog/actions/workflows/security.yml/runs?per_page=100 --jq ${expectedJq}`,
   ])
 })
 
@@ -382,8 +414,9 @@ test("dispatch gates paginate past terminal first pages to find the exact workfl
     const apiCalls = result.callLog.filter((call) => call.startsWith("api "))
 
     assert.equal(result.status, 0, result.stderr)
-    assert.equal(apiCalls.length, 1)
-    assert.match(apiCalls[0], /--paginate/)
+    assert.equal(apiCalls.length, 2)
+    assert.match(apiCalls[0], /runs\?per_page=100/)
+    assert.match(apiCalls[1], /head_sha=.*--paginate/)
     assert.deepEqual(result.callLog.filter((call) => call.startsWith("sleep ")), [])
   }
 })
@@ -392,14 +425,15 @@ test("dispatch fails immediately when the exact Security delivery is terminal no
   const result = runWorkflowGate("Require successful automatic Security delivery for dispatch SHA", ["terminal:1"])
 
   assert.notEqual(result.status, 0)
-  assert.equal(result.callLog.filter((call) => call.startsWith("api ")).length, 1)
+  assert.equal(result.callLog.filter((call) => call.startsWith("api ")).length, 2)
   assert.deepEqual(result.callLog.filter((call) => call.startsWith("sleep ")), [])
 })
 
 for (const [label, responses, expectedApiCalls, expectedSleeps] of [
-  ["terminal-only rows", ["terminal:1"], 1, 0],
-  ["API failure", ["error"], 1, 0],
-  ["bounded timeout", Array(60).fill(""), 60, 59],
+  ["terminal-only rows", ["terminal:1"], 2, 0],
+  ["API failure on recent timeline", ["error"], 1, 0],
+  ["API failure on indexed fallback", { recent: [""], indexed: ["error"] }, 2, 0],
+  ["bounded timeout", Array(60).fill(""), 120, 59],
 ]) {
   test(`dispatch automatic Security delivery gate fails closed on ${label}`, () => {
     const result = runWorkflowGate("Require successful automatic Security delivery for dispatch SHA", responses)
@@ -410,23 +444,45 @@ for (const [label, responses, expectedApiCalls, expectedSleeps] of [
   })
 }
 
-test("dispatch gates query only their exact workflow paths", () => {
+test("dispatch gates reject malformed DEPLOY_SHA before calling the GitHub API", () => {
+  for (const stepName of [
+    "Require successful CI for deployment SHA",
+    "Require successful Security for deploy SHA",
+    "Require successful automatic Security delivery for dispatch SHA",
+  ]) {
+    for (const badSha of ["", "A".repeat(40), "a".repeat(39), `${"a".repeat(39)}"`]) {
+      const result = runWorkflowGate(stepName, ["success:1"], { deploySha: badSha })
+      assert.notEqual(result.status, 0, `${stepName} must reject ${badSha}`)
+      assert.deepEqual(result.callLog, [])
+    }
+  }
+})
+
+test("dispatch gates query only their exact workflow paths on both recent and indexed lookups", () => {
+  const expectedJq = `.workflow_runs[] | select(.event == "push" and .head_branch == "main") | select(.head_sha == "${"a".repeat(40)}") | if (.status == "completed" and .conclusion == "success") then "success:\\(.id)" elif .status != "completed" then "active:\\(.id)" elif .status == "completed" then "terminal:\\(.id)" else empty end`
   for (const [stepName, workflowPath] of [
     ["Require successful CI for deployment SHA", "ci.yml"],
     ["Require successful Security for deploy SHA", "security.yml"],
   ]) {
-    const result = runWorkflowGate(stepName, ["success:3"])
-    assert.equal(result.status, 0, result.stderr)
-    const apiCalls = result.callLog.filter((call) => call.startsWith("api "))
-    assert.deepEqual(apiCalls, [
-      `api repos/AquilaXk/aquila-blog/actions/workflows/${workflowPath}/runs?head_sha=${"a".repeat(40)}&per_page=50 --paginate --jq .workflow_runs[] | select(.event == "push" and .head_branch == "main") | if (.status == "completed" and .conclusion == "success") then "success:\\(.id)" elif .status != "completed" then "active:\\(.id)" elif .status == "completed" then "terminal:\\(.id)" else empty end`,
+    const recentResult = runWorkflowGate(stepName, ["success:3"])
+    assert.equal(recentResult.status, 0, recentResult.stderr)
+    assert.deepEqual(recentResult.callLog.filter((call) => call.startsWith("api ")), [
+      `api repos/AquilaXk/aquila-blog/actions/workflows/${workflowPath}/runs?per_page=100 --jq ${expectedJq}`,
+    ])
+
+    const fallbackResult = runWorkflowGate(stepName, { recent: [""], indexed: ["success:3"] })
+    assert.equal(fallbackResult.status, 0, fallbackResult.stderr)
+    assert.deepEqual(fallbackResult.callLog.filter((call) => call.startsWith("api ")), [
+      `api repos/AquilaXk/aquila-blog/actions/workflows/${workflowPath}/runs?per_page=100 --jq ${expectedJq}`,
+      `api repos/AquilaXk/aquila-blog/actions/workflows/${workflowPath}/runs?head_sha=${"a".repeat(40)}&per_page=50 --paginate --jq ${expectedJq}`,
     ])
   }
 
-  const dispatchResult = runWorkflowGate("Require successful automatic Security delivery for dispatch SHA", ["success:3"])
+  const dispatchResult = runWorkflowGate("Require successful automatic Security delivery for dispatch SHA", { recent: [""], indexed: ["success:3"] })
   assert.equal(dispatchResult.status, 0, dispatchResult.stderr)
   assert.deepEqual(dispatchResult.callLog.filter((call) => call.startsWith("api ")), [
-    `api repos/AquilaXk/aquila-blog/actions/workflows/security.yml/runs?head_sha=${"a".repeat(40)}&per_page=50 --paginate --jq .workflow_runs[] | select(.event == "push" and .head_branch == "main") | if (.status == "completed" and .conclusion == "success") then "success:\\(.id)" elif .status != "completed" then "active:\\(.id)" elif .status == "completed" then "terminal:\\(.id)" else empty end`,
+    `api repos/AquilaXk/aquila-blog/actions/workflows/security.yml/runs?per_page=100 --jq ${expectedJq}`,
+    `api repos/AquilaXk/aquila-blog/actions/workflows/security.yml/runs?head_sha=${"a".repeat(40)}&per_page=50 --paginate --jq ${expectedJq}`,
   ])
 })
 

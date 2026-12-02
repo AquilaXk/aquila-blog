@@ -53,13 +53,15 @@ DB refresh source under that gate.
 
 ## Infrastructure runtime image remediation plan
 
-Homeserver runtime images outside `back/Dockerfile` still carry upstream OS and Go findings (Trivy `0.77.0` baseline on `2026-12-02`):
+Homeserver runtime images outside `back/Dockerfile` carried upstream OS and Go findings on the Trivy `0.77.0` baseline (`2026-12-02`). First-party Dockerfiles now live under `deploy/images/` with a manual `workflow_dispatch` builder in `.github/workflows/infra-images.yml` (`push=false` by default).
 
-| Image | Pin owner | Baseline (`CRITICAL` / `HIGH`, fixed) | Remediation plan |
-| --- | --- | --- | --- |
-| `ghcr.io/aquilaxk/minio` | `HOME_SERVER_ENV` (`MINIO_IMAGE`) | `3` / `52` (`3` / `51` fixed) | Rebuild with the latest patched Go toolchain and base OS image, publish a digest-pinned image to GHCR, and update `HOME_SERVER_ENV`. |
-| `ghcr.io/aquilaxk/minio-mc` | `deploy/env/env.contract.json`, `deploy/homeserver/minio_service_identity.sh`, `HOME_SERVER_ENV` (`MINIO_MC_IMAGE`) | `0` / `12` (`0` / `12` fixed) | Rebuild with the latest patched Go toolchain and base OS image. Update the digest allowlist and run `minio-service-account-integration.test.sh`. |
-| `jangka512/pgj` | `HOME_SERVER_ENV` (`DB_IMAGE`), test compose, Testcontainers | `26` / `380` (`25` / `292` fixed) | Replace this image with a first-party `postgres:16-bookworm` build adding `pgroonga` and `pg_stat_statements`. Verify Flyway and restore drills before swapping `DB_IMAGE`. |
+Live `jangka512/pgj@sha256:a8bfcb8e5c64805429cd1406d0840ba1c13f70830e73d9f5e4a63cd7c1b62da7` runs PostgreSQL `18.1` on Debian 13 (`trixie`) with `PGDATA=/var/lib/postgresql/18/docker`. The replacement image uses `postgres:18` (Debian `trixie`) rather than `postgres:16-bookworm` so the live volume and glibc collations stay compatible in place.
+
+| Image | Pin owner | Baseline (`CRIT` / `HIGH`, fixed) | Candidate (`deploy/images/*`, Trivy `0.77.0`) | Remaining cutover (QA approval required) |
+| --- | --- | --- | --- | --- |
+| `ghcr.io/aquilaxk/minio` | `HOME_SERVER_ENV` (`MINIO_IMAGE`) | `3` / `52` (`3` / `51` fixed) | `0` / `1` (`0` / `0` fixed; `pgsty/silo:RELEASE.2026-11-12T00-00-00Z`, Go `1.27.4`, UBI `9.9`) | Publish multi-arch digest via `infra-images.yml` (`push=true`), verify `minio-service-account-integration.test.sh`, and update `HOME_SERVER_ENV`. |
+| `ghcr.io/aquilaxk/minio-mc` | `deploy/env/env.contract.json`, `deploy/homeserver/minio_service_identity.sh`, `HOME_SERVER_ENV` (`MINIO_MC_IMAGE`) | `0` / `12` (`0` / `12` fixed) | `0` / `0` (`0` / `0` fixed; `pgsty/mc:RELEASE.2026-11-12T00-00-00Z`, Go `1.27.4`, UBI `9.9`) | Publish multi-arch digest via `infra-images.yml` (`push=true`), update digest allowlists, run `minio-service-account-integration.test.sh`, and update `HOME_SERVER_ENV`. |
+| `ghcr.io/aquilaxk/postgres-pgroonga` (replaces `jangka512/pgj`) | `HOME_SERVER_ENV` (`DB_IMAGE`), test compose, Testcontainers | `26` / `380` (`25` / `292` fixed) | `1` / `79` (`0` / `0` fixed; `postgres:18` Debian `13.8`, PGroonga `4.1.0-1`, `setpriv` wrapper replacing stale Go `gosu`) | Publish multi-arch digest via `infra-images.yml` (`push=true`), run Flyway and restore drills against the published digest, and swap `DB_IMAGE`. |
 
 `back/Dockerfile` no longer uses `jangka512/pgj` in its build stage, because `bootJar -x test` compiles without PostgreSQL or Redis.
 

@@ -442,6 +442,10 @@ case "${1:-}" in
     fi
     case "${1:-}" in
       pg_isready)
+        if [[ " $* " != *" -h 127.0.0.1 "* || " $* " != *" -p 5432 "* ]]; then
+          echo "pg_isready must probe TCP 127.0.0.1:5432 instead of initdb's Unix socket: $*" >&2
+          exit 1
+        fi
         exit 0
         ;;
       psql)
@@ -455,6 +459,17 @@ case "${1:-}" in
           shift
         done
         case "${sql}" in
+          "SELECT 1;")
+            if [[ -n "${FAKE_POSTGRES_READINESS_FAIL_COUNT_FILE:-}" && -f "${FAKE_POSTGRES_READINESS_FAIL_COUNT_FILE}" ]]; then
+              remaining="$(cat "${FAKE_POSTGRES_READINESS_FAIL_COUNT_FILE}")"
+              if [[ "${remaining}" =~ ^[1-9][0-9]*$ ]]; then
+                printf '%s\n' "$((remaining - 1))" > "${FAKE_POSTGRES_READINESS_FAIL_COUNT_FILE}"
+                echo "psql: error: FATAL:  database \"restore_drill\" does not exist" >&2
+                exit 2
+              fi
+            fi
+            echo "1"
+            ;;
           *"WITH latest(member_id)"*)
             echo "${FAKE_PRIVACY_MISSING_LATEST_TOMBSTONES:-0}"
             ;;
@@ -532,6 +547,9 @@ exec "${REAL_TAR}" "$@"
 SH
 chmod +x "${UNSAFE_ARCHIVE_BIN_DIR}/tar"
 
+POSTGRES_READINESS_FAIL_COUNT_FILE="${WORK_DIR}/postgres-readiness-fail-count"
+printf '2\n' > "${POSTGRES_READINESS_FAIL_COUNT_FILE}"
+
 PATH="${FAKE_BIN_DIR}:${PATH}" \
 REAL_DOCKER="${REAL_DOCKER}" \
 REAL_DF="${REAL_DF}" \
@@ -539,12 +557,18 @@ MINIO_LIVE_CONTAINER="${MINIO_LIVE_CONTAINER}" \
 FAKE_MINIO_LARGE_INVENTORY=1 \
 FAKE_MINIO_NO_CURL=1 \
 FAKE_FAST_SLEEP=1 \
+FAKE_POSTGRES_READINESS_FAIL_COUNT_FILE="${POSTGRES_READINESS_FAIL_COUNT_FILE}" \
 FAKE_EXPECT_CURRENT_DB=custom_restore_prod \
 AQUILA_RESTORE_DRILL_DEPLOY_DIR="${DEPLOY_DIR}" \
 AQUILA_RESTORE_DRILL_ARTIFACT_DIR="${ARTIFACT_DIR}" \
 AQUILA_RESTORE_DRILL_TIMESTAMP="20260102-030405" \
 AQUILA_RESTORE_DRILL_NOW_EPOCH="1767323045" \
   "${DRILL_SCRIPT}" >/dev/null
+
+[[ "$(cat "${POSTGRES_READINESS_FAIL_COUNT_FILE}")" == "0" ]] || {
+  echo "wait_for_postgres must retry psql readiness probe until POSTGRES_DB accepts queries" >&2
+  exit 1
+}
 
 grep -q '^STATUS=success$' "${ARTIFACT_DIR}/restore-drill-result.env"
 grep -q '^BACKUP_SET_ID=20260101-010203$' "${ARTIFACT_DIR}/restore-drill-result.env"
@@ -794,7 +818,8 @@ docker run --detach \
 
 privacy_db_ready=false
 for _ in {1..30}; do
-  if docker exec "${PRIVACY_DB_CONTAINER}" pg_isready -U postgres -d postgres >/dev/null 2>&1; then
+  if docker exec "${PRIVACY_DB_CONTAINER}" pg_isready -h 127.0.0.1 -p 5432 -U postgres -d postgres >/dev/null 2>&1 \
+    && docker exec "${PRIVACY_DB_CONTAINER}" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "SELECT 1;" >/dev/null 2>&1; then
     privacy_db_ready=true
     break
   fi

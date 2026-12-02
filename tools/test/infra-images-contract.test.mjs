@@ -1,0 +1,347 @@
+import assert from "node:assert/strict"
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { spawnSync } from "node:child_process"
+import test from "node:test"
+
+const repoRoot = path.resolve(import.meta.dirname, "../..")
+const imagesDir = path.join(repoRoot, "deploy/images")
+const workflowPath = path.join(repoRoot, ".github/workflows/infra-images.yml")
+const gosuWrapperPath = path.join(imagesDir, "postgres-pgroonga/gosu-setpriv.sh")
+const createExtraDbsPath = path.join(imagesDir, "postgres-pgroonga/00-create-extra-databases.sh")
+
+function parseWorkflow(filePath) {
+  const result = spawnSync(
+    "ruby",
+    ["-e", 'require "yaml"; require "json"; doc = YAML.load_file(ARGV[0]); doc["on"] = doc.delete(true) if doc.key?(true); puts JSON.generate(doc)', filePath],
+    { encoding: "utf8" },
+  )
+  assert.ifError(result.error)
+  assert.equal(result.status, 0, result.stderr)
+  return JSON.parse(result.stdout)
+}
+
+test("infrastructure Dockerfiles pin every external FROM image by sha256 digest", () => {
+  for (const name of ["postgres-pgroonga", "minio", "minio-mc"]) {
+    const dockerfile = readFileSync(path.join(imagesDir, name, "Dockerfile"), "utf8")
+    const fromRefs = [...dockerfile.matchAll(/^FROM\s+([^\s]+)(?:\s+AS\s+\S+)?$/gim)].map((m) => m[1])
+    assert.ok(fromRefs.length >= 1, `${name} must declare at least one FROM`)
+    for (const ref of fromRefs) {
+      assert.match(ref, /@sha256:[a-f0-9]{64}$/, `${name} FROM must be pinned by sha256 digest: ${ref}`)
+      assert.doesNotMatch(ref, /:latest(?:@|$)/, `${name} FROM must not reference :latest`)
+    }
+  }
+})
+
+test("postgres-pgroonga Dockerfile preserves PG 18 trixie parity, verifies apt sources, and replaces stale Go gosu", () => {
+  const dockerfile = readFileSync(path.join(imagesDir, "postgres-pgroonga/Dockerfile"), "utf8")
+  assert.match(dockerfile, /^FROM postgres:18@sha256:[a-f0-9]{64}$/m)
+  assert.match(dockerfile, /^SHELL \["\/bin\/bash", "-o", "pipefail", "-c"\]$/m)
+  assert.match(dockerfile, /GROONGA_APT_SOURCE_SHA256=[a-f0-9]{64}/)
+  assert.match(dockerfile, /ARROW_APT_SOURCE_SHA256=[a-f0-9]{64}/)
+  assert.equal([...dockerfile.matchAll(/curl -fsSL --retry \d+ --retry-all-errors --retry-max-time \d+/g)].length, 2)
+  assert.match(dockerfile, /sha256sum --check -/)
+  assert.match(dockerfile, /apt-get upgrade -y --no-install-recommends/)
+  assert.match(dockerfile, /rm -f \/usr\/local\/bin\/gosu/)
+  assert.match(dockerfile, /COPY --chmod=0755 gosu-setpriv\.sh \/usr\/local\/bin\/gosu/)
+  assert.match(dockerfile, /COPY --chmod=0755 00-create-extra-databases\.sh \/docker-entrypoint-initdb\.d\/00-create-extra-databases\.sh/)
+  assert.match(dockerfile, /^HEALTHCHECK --interval=30s --timeout=5s --retries=3 \\\n\s+CMD pg_isready -h 127\.0\.0\.1 -p 5432 /m)
+  assert.match(dockerfile, /shared_preload_libraries=pg_stat_statements,auto_explain/)
+})
+
+test("gosu-setpriv wrapper resolves user, group, :group, numeric specs, HOME fallback, and rejects option injection", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "aquila-gosu-wrapper-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const mockBin = path.join(dir, "bin")
+  const captureFile = path.join(dir, "captured")
+  spawnSync("mkdir", ["-p", mockBin])
+
+  writeFileSync(
+    path.join(mockBin, "id"),
+    `#!/bin/sh
+case "$1:$2:$3" in
+  -u::) echo 0 ;;
+  -g::) echo 0 ;;
+  -u:--:postgres) echo 999 ;;
+  -g:--:postgres) echo 999 ;;
+  *) echo "unexpected id args: $*" >&2; exit 1 ;;
+esac
+`,
+  )
+  writeFileSync(
+    path.join(mockBin, "getent"),
+    `#!/bin/sh
+case "$1:$2:$3" in
+  passwd:--:0) echo "root:x:0:0:root:/root:/bin/bash" ;;
+  passwd:--:999) echo "postgres:x:999:999::/var/lib/postgresql:/bin/bash" ;;
+  group:--:postgres) echo "postgres:x:999:" ;;
+  group:--:staff) echo "staff:x:500:" ;;
+  *) exit 2 ;;
+esac
+`,
+  )
+  writeFileSync(
+    path.join(mockBin, "setpriv"),
+    `#!/bin/sh
+printf 'HOME=%s ARGS=%s\n' "\${HOME:-}" "$*" > "${captureFile}"
+`,
+  )
+  for (const name of ["id", "getent", "setpriv"]) chmodSync(path.join(mockBin, name), 0o755)
+
+  const run = (args) =>
+    spawnSync("sh", [gosuWrapperPath, ...args], {
+      encoding: "utf8",
+      env: { PATH: `${mockBin}:/usr/bin:/bin`, HOME: "/root" },
+    })
+
+  const userOnly = run(["postgres", "postgres", "-V"])
+  assert.equal(userOnly.status, 0, userOnly.stderr)
+  assert.equal(
+    readFileSync(captureFile, "utf8").trim(),
+    "HOME=/var/lib/postgresql ARGS=--reuid=999 --regid=999 --init-groups -- postgres -V",
+  )
+
+  const userGroup = run(["postgres:staff", "echo", "ok"])
+  assert.equal(userGroup.status, 0, userGroup.stderr)
+  assert.equal(
+    readFileSync(captureFile, "utf8").trim(),
+    "HOME=/var/lib/postgresql ARGS=--reuid=999 --regid=500 --clear-groups -- echo ok",
+  )
+
+  const numericPair = run(["999:500", "true"])
+  assert.equal(numericPair.status, 0, numericPair.stderr)
+  assert.equal(
+    readFileSync(captureFile, "utf8").trim(),
+    "HOME=/var/lib/postgresql ARGS=--reuid=999 --regid=500 --clear-groups -- true",
+  )
+
+  const unmappedNumericUser = run(["1000", "true"])
+  assert.equal(unmappedNumericUser.status, 0, unmappedNumericUser.stderr)
+  assert.equal(
+    readFileSync(captureFile, "utf8").trim(),
+    "HOME=/ ARGS=--reuid=1000 --regid=0 --clear-groups -- true",
+  )
+
+  const unmappedNumericPair = run(["1000:1000", "true"])
+  assert.equal(unmappedNumericPair.status, 0, unmappedNumericPair.stderr)
+  assert.equal(
+    readFileSync(captureFile, "utf8").trim(),
+    "HOME=/ ARGS=--reuid=1000 --regid=1000 --clear-groups -- true",
+  )
+
+  const groupOnly = run([":staff", "true"])
+  assert.equal(groupOnly.status, 0, groupOnly.stderr)
+  assert.equal(
+    readFileSync(captureFile, "utf8").trim(),
+    "HOME=/root ARGS=--reuid=0 --regid=500 --clear-groups -- true",
+  )
+
+  const tooFewArgs = run(["postgres"])
+  assert.equal(tooFewArgs.status, 2)
+
+  for (const emptySpec of ["", ":"]) {
+    const rejected = run([emptySpec, "true"])
+    assert.equal(rejected.status, 2, `must reject empty user spec: ${JSON.stringify(emptySpec)}`)
+  }
+
+  for (const badSpec of ["postgres:missing_group", "-u", "postgres:-g"]) {
+    const rejected = run([badSpec, "true"])
+    assert.notEqual(rejected.status, 0, `must fail closed on invalid spec: ${badSpec}`)
+  }
+})
+
+test("00-create-extra-databases.sh creates valid extra databases idempotently and rejects unsafe identifiers fail-closed", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "aquila-extra-dbs-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const mockBin = path.join(dir, "bin")
+  const logFile = path.join(dir, "psql.log")
+  spawnSync("mkdir", ["-p", mockBin])
+
+  writeFileSync(
+    path.join(mockBin, "psql"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+sql=""
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "-c" ] || [ "$1" = "-tAc" ]; then
+    shift
+    sql="$1"
+    break
+  fi
+  shift
+done
+printf '%s\n' "$sql" >> "${logFile}"
+case "$sql" in
+  *"datname = 'existing_db'"*) echo "1" ;;
+  *"SELECT 1 FROM pg_database"*) echo "" ;;
+  *) ;;
+esac
+`,
+  )
+  chmodSync(path.join(mockBin, "psql"), 0o755)
+
+  const run = (databases, extraEnv = {}) => {
+    writeFileSync(logFile, "")
+    const result = spawnSync("bash", [createExtraDbsPath], {
+      encoding: "utf8",
+      env: {
+        PATH: `${mockBin}:/usr/bin:/bin`,
+        POSTGRES_USER: "postgres",
+        POSTGRES_DB: "default_db",
+        POSTGRES_DATABASES: databases,
+        ...extraEnv,
+      },
+    })
+    return { ...result, queries: readFileSync(logFile, "utf8").trim().split("\n").filter(Boolean) }
+  }
+
+  const empty = run("")
+  assert.equal(empty.status, 0, empty.stderr)
+  assert.deepEqual(empty.queries, [])
+
+  const defaultsOnly = run("postgres, default_db,  ")
+  assert.equal(defaultsOnly.status, 0, defaultsOnly.stderr)
+  assert.deepEqual(defaultsOnly.queries, [])
+
+  const mixed = run("postgres, default_db, existing_db, blog_prod,  ")
+  assert.equal(mixed.status, 0, mixed.stderr)
+  assert.deepEqual(mixed.queries, [
+    "SELECT 1 FROM pg_database WHERE datname = 'existing_db';",
+    "SELECT 1 FROM pg_database WHERE datname = 'blog_prod';",
+    'CREATE DATABASE "blog_prod";',
+  ])
+
+  for (const unsafe of [
+    "bad;DROP TABLE post",
+    "bad-name",
+    "1leading_digit",
+    "a".repeat(64),
+    "quote'db",
+    "blog_prod\nbad;DROP TABLE post",
+    "blog_prod\nsecond_db",
+    "blog_prod\rsecond_db",
+    "blog_prod, bad;DROP TABLE post",
+  ]) {
+    const rejected = run(unsafe)
+    assert.notEqual(rejected.status, 0, `must reject unsafe identifier: ${JSON.stringify(unsafe)}`)
+    assert.deepEqual(rejected.queries, [], `must reject before running psql: ${JSON.stringify(unsafe)}`)
+  }
+})
+
+test("infra-images workflow is strictly manual dispatch, scans both arches before push, keeps release tags aligned, and attests published digests", () => {
+  const workflow = parseWorkflow(workflowPath)
+  const source = readFileSync(workflowPath, "utf8")
+
+  assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"])
+  assert.equal(workflow.on.workflow_dispatch.inputs.push.default, false)
+  assert.deepEqual(workflow.permissions, {})
+
+  const steps = workflow.jobs["build-and-scan"].steps
+  for (const step of steps) {
+    if (!step.uses) continue
+    assert.match(step.uses, /@[a-f0-9]{40}$/, `action must be pinned by full commit SHA: ${step.uses}`)
+  }
+
+  const qemuStep = steps.find((step) => step.name === "Set up QEMU")
+  assert.ok(qemuStep)
+  assert.equal(qemuStep.if, "steps.select.outputs.enabled == 'true'")
+
+  const guardStep = steps.find((step) => step.name === "Guard GHCR publish branch boundary")
+  const loginStep = steps.find((step) => step.name === "Log in to GitHub Container Registry")
+  const amd64Build = steps.find((step) => step.name === "Build linux/amd64 image for scan")
+  const arm64Build = steps.find((step) => step.name === "Build linux/arm64 image for scan")
+  const scanStep = steps.find((step) => step.name === "Scan linux/amd64 and linux/arm64 images")
+  const pushStep = steps.find((step) => step.name === "Build and push multi-arch image")
+  const validateDigestStep = steps.find((step) => step.name === "Validate pushed digest and write summary")
+  const postPushReport = steps.find((step) => step.name === "Generate SPDX SBOM and vulnerability report for published digest")
+  const attestProvenance = steps.find((step) => step.name === "Attest image provenance")
+  const attestSbom = steps.find((step) => step.name === "Attest image SPDX SBOM")
+  const attestVuln = steps.find((step) => step.name === "Attest image vulnerability scan")
+  assert.ok(
+    guardStep &&
+      loginStep &&
+      amd64Build &&
+      arm64Build &&
+      scanStep &&
+      pushStep &&
+      validateDigestStep &&
+      postPushReport &&
+      attestProvenance &&
+      attestSbom &&
+      attestVuln,
+  )
+  assert.equal(amd64Build.with.platforms, "linux/amd64")
+  assert.equal(arm64Build.with.platforms, "linux/arm64")
+  for (const [buildStep, arch] of [
+    [amd64Build, "amd64"],
+    [arm64Build, "arm64"],
+  ]) {
+    assert.equal(buildStep.with.outputs, `type=docker,dest=\${{ runner.temp }}/infra-${arch}.tar`)
+    assert.equal(buildStep.with.push, false)
+    assert.equal(buildStep.with.provenance, false)
+    assert.equal(buildStep.with.sbom, false)
+  }
+  const usesDockerExporter = (stepWith) => {
+    if (!stepWith) return false
+    if (stepWith.load === true) return true
+    const rawOutputs = Array.isArray(stepWith.outputs)
+      ? stepWith.outputs
+      : typeof stepWith.outputs === "string"
+        ? stepWith.outputs.split(/\r?\n/)
+        : []
+    return rawOutputs.some((entry) => /(^|,)\s*type\s*=\s*docker(\s*,|\s*$)/.test(String(entry)))
+  }
+  for (const [jobName, job] of Object.entries(workflow.jobs)) {
+    for (const step of job.steps ?? []) {
+      if (usesDockerExporter(step.with)) {
+        assert.equal(step.with.provenance, false, `${jobName}/${step.name} must disable provenance for docker exporter`)
+        assert.equal(step.with.sbom, false, `${jobName}/${step.name} must disable sbom for docker exporter`)
+        assert.notEqual(step.with.push, true, `${jobName}/${step.name} must not push when using docker exporter`)
+        assert.equal(
+          String(step.with.platforms ?? "").includes(","),
+          false,
+          `${jobName}/${step.name} must target a single platform for docker exporter`,
+        )
+      }
+    }
+  }
+  for (const publishStep of [guardStep, loginStep, pushStep, validateDigestStep, postPushReport, attestProvenance, attestSbom, attestVuln]) {
+    assert.equal(
+      publishStep.if,
+      "steps.select.outputs.enabled == 'true' && inputs.push == true",
+      `${publishStep.name} must require explicit push=true`,
+    )
+  }
+  assert.ok(steps.indexOf(guardStep) < steps.indexOf(loginStep))
+  assert.ok(steps.indexOf(guardStep) < steps.indexOf(pushStep))
+  assert.ok(steps.indexOf(scanStep) < steps.indexOf(pushStep))
+  assert.ok(steps.indexOf(pushStep) < steps.indexOf(postPushReport))
+  assert.equal(postPushReport.env.IMAGE_REF, "${{ matrix.image }}@${{ steps.push.outputs.digest }}")
+  assert.equal(attestSbom.with["predicate-type"], "https://spdx.dev/Document/v2.3")
+  assert.equal(attestSbom.with["predicate-path"], "${{ runner.temp }}/infra-image.spdx.json")
+  assert.equal(attestVuln.with["predicate-type"], "https://cosign.sigstore.dev/attestation/vuln/v1")
+  assert.equal(attestVuln.with["predicate-path"], "${{ runner.temp }}/infra-image-vulnerability.json")
+
+  const matrixEntries = new Map(workflow.jobs["build-and-scan"].strategy.matrix.include.map((entry) => [entry.key, entry]))
+  const pgDockerfile = readFileSync(path.join(imagesDir, "postgres-pgroonga/Dockerfile"), "utf8")
+  const pgroongaVersion = pgDockerfile.match(/^ARG PGROONGA_VERSION=([0-9]+\.[0-9]+\.[0-9]+)-\d+$/m)?.[1]
+  assert.ok(pgroongaVersion, "postgres-pgroonga Dockerfile must pin ARG PGROONGA_VERSION")
+  assert.equal(matrixEntries.get("postgres-pgroonga").release_tag, `18-pgroonga-${pgroongaVersion}`)
+
+  for (const [key, upstreamRepo] of [
+    ["minio", "pgsty/silo"],
+    ["minio-mc", "pgsty/mc"],
+  ]) {
+    const dockerfile = readFileSync(path.join(imagesDir, key, "Dockerfile"), "utf8")
+    const releaseTag = matrixEntries.get(key).release_tag
+    assert.match(dockerfile, new RegExp(`^FROM ${upstreamRepo}:${releaseTag.replaceAll(".", "\\.")}@sha256:[a-f0-9]{64}$`, "m"))
+    assert.match(dockerfile, new RegExp(`org\\.opencontainers\\.image\\.version="${releaseTag.replaceAll(".", "\\.")}"`))
+  }
+
+  assert.match(source, /TRIVY_VERSION:\s*"0\.77\.0"/)
+  assert.match(source, /TRIVY_SHA256:\s*"c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"/)
+  assert.match(source, /--ignore-unfixed[\s\S]*--exit-code 1/)
+  assert.doesNotMatch(source, /:latest\b/)
+  assert.match(source, /GITHUB_REF.*refs\/heads\/main/)
+})

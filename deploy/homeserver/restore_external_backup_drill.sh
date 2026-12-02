@@ -472,7 +472,10 @@ wait_for_minio() {
 wait_for_postgres() {
   local attempt
   for attempt in $(seq 1 60); do
-    if docker exec "${POSTGRES_CONTAINER}" pg_isready -U postgres -d "${POSTGRES_DB}" >/dev/null 2>&1; then
+    # Require TCP readiness plus a live query against POSTGRES_DB so initdb's
+    # temporary Unix-socket bootstrap server cannot satisfy readiness early.
+    if docker exec "${POSTGRES_CONTAINER}" pg_isready -h 127.0.0.1 -p 5432 -U postgres -d "${POSTGRES_DB}" >/dev/null 2>&1 \
+      && docker exec "${POSTGRES_CONTAINER}" psql -U postgres -d "${POSTGRES_DB}" -At -v ON_ERROR_STOP=1 -c "SELECT 1;" >/dev/null 2>&1; then
       return 0
     fi
     sleep 1

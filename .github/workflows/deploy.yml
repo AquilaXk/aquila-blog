@@ -232,21 +232,38 @@ jobs:
             exit 0
           fi
 
-          if [ -z "${DEPLOY_SHA}" ]; then
-            echo "deploy sha is empty; cannot verify CI success" >&2
+          if [[ ! "${DEPLOY_SHA}" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "deploy sha is invalid; cannot verify CI success" >&2
             exit 1
           fi
 
+          RUN_STATE_JQ='.workflow_runs[] | select(.event == "push" and .head_branch == "main") | select(.head_sha == "'"${DEPLOY_SHA}"'") | if (.status == "completed" and .conclusion == "success") then "success:\(.id)" elif .status != "completed" then "active:\(.id)" elif .status == "completed" then "terminal:\(.id)" else empty end'
+
           for ATTEMPT in $(seq 1 60); do
+            # Read the unfiltered recent timeline first because GitHub's head_sha index can lag.
             RUN_STATES="$(
               gh api \
-                "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${DEPLOY_SHA}&per_page=50" \
-                --paginate \
-                --jq '.workflow_runs[] | select(.event == "push" and .head_branch == "main") | if (.status == "completed" and .conclusion == "success") then "success:\(.id)" elif .status != "completed" then "active:\(.id)" elif .status == "completed" then "terminal:\(.id)" else empty end'
+                "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?per_page=100" \
+                --jq "${RUN_STATE_JQ}"
             )" || {
               echo "CI workflow API lookup failed for deploy_sha=${DEPLOY_SHA}" >&2
               exit 1
             }
+
+            if ! printf '%s\n' "${RUN_STATES}" | grep -qx 'success:.*' && ! printf '%s\n' "${RUN_STATES}" | grep -qx 'active:.*'; then
+              INDEXED_RUN_STATES="$(
+                gh api \
+                  "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${DEPLOY_SHA}&per_page=50" \
+                  --paginate \
+                  --jq "${RUN_STATE_JQ}"
+              )" || {
+                echo "CI workflow API lookup failed for deploy_sha=${DEPLOY_SHA}" >&2
+                exit 1
+              }
+              if [ -n "${INDEXED_RUN_STATES}" ]; then
+                RUN_STATES="$(printf '%s\n%s\n' "${RUN_STATES}" "${INDEXED_RUN_STATES}")"
+              fi
+            fi
 
             SUCCESS_RUN_ID="$(printf '%s\n' "${RUN_STATES}" | sed -n 's/^success://p' | head -n 1)"
             if [ -n "${SUCCESS_RUN_ID}" ]; then
@@ -284,21 +301,38 @@ jobs:
             exit 0
           fi
 
-          if [ -z "${DEPLOY_SHA}" ]; then
-            echo "deploy sha is empty; cannot verify Security success" >&2
+          if [[ ! "${DEPLOY_SHA}" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "deploy sha is invalid; cannot verify Security success" >&2
             exit 1
           fi
 
+          RUN_STATE_JQ='.workflow_runs[] | select(.event == "push" and .head_branch == "main") | select(.head_sha == "'"${DEPLOY_SHA}"'") | if (.status == "completed" and .conclusion == "success") then "success:\(.id)" elif .status != "completed" then "active:\(.id)" elif .status == "completed" then "terminal:\(.id)" else empty end'
+
           for ATTEMPT in $(seq 1 60); do
+            # Read the unfiltered recent timeline first because GitHub's head_sha index can lag.
             RUN_STATES="$(
               gh api \
-                "repos/${GITHUB_REPOSITORY}/actions/workflows/security.yml/runs?head_sha=${DEPLOY_SHA}&per_page=50" \
-                --paginate \
-                --jq '.workflow_runs[] | select(.event == "push" and .head_branch == "main") | if (.status == "completed" and .conclusion == "success") then "success:\(.id)" elif .status != "completed" then "active:\(.id)" elif .status == "completed" then "terminal:\(.id)" else empty end'
+                "repos/${GITHUB_REPOSITORY}/actions/workflows/security.yml/runs?per_page=100" \
+                --jq "${RUN_STATE_JQ}"
             )" || {
               echo "Security workflow API lookup failed for deploy_sha=${DEPLOY_SHA}" >&2
               exit 1
             }
+
+            if ! printf '%s\n' "${RUN_STATES}" | grep -qx 'success:.*' && ! printf '%s\n' "${RUN_STATES}" | grep -qx 'active:.*'; then
+              INDEXED_RUN_STATES="$(
+                gh api \
+                  "repos/${GITHUB_REPOSITORY}/actions/workflows/security.yml/runs?head_sha=${DEPLOY_SHA}&per_page=50" \
+                  --paginate \
+                  --jq "${RUN_STATE_JQ}"
+              )" || {
+                echo "Security workflow API lookup failed for deploy_sha=${DEPLOY_SHA}" >&2
+                exit 1
+              }
+              if [ -n "${INDEXED_RUN_STATES}" ]; then
+                RUN_STATES="$(printf '%s\n%s\n' "${RUN_STATES}" "${INDEXED_RUN_STATES}")"
+              fi
+            fi
 
             SUCCESS_RUN_ID="$(printf '%s\n' "${RUN_STATES}" | sed -n 's/^success://p' | head -n 1)"
             if [ -n "${SUCCESS_RUN_ID}" ]; then
@@ -324,21 +358,38 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "${DEPLOY_SHA}" ]; then
-            echo "deploy sha is empty; cannot verify automatic Security delivery" >&2
+          if [[ ! "${DEPLOY_SHA}" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "deploy sha is invalid; cannot verify automatic Security delivery" >&2
             exit 1
           fi
 
+          RUN_STATE_JQ='.workflow_runs[] | select(.event == "push" and .head_branch == "main") | select(.head_sha == "'"${DEPLOY_SHA}"'") | if (.status == "completed" and .conclusion == "success") then "success:\(.id)" elif .status != "completed" then "active:\(.id)" elif .status == "completed" then "terminal:\(.id)" else empty end'
+
           for ATTEMPT in $(seq 1 60); do
+            # Read the unfiltered recent timeline first because GitHub's head_sha index can lag.
             RUN_STATES="$(
               gh api \
-                "repos/${GITHUB_REPOSITORY}/actions/workflows/security.yml/runs?head_sha=${DEPLOY_SHA}&per_page=50" \
-                --paginate \
-                --jq '.workflow_runs[] | select(.event == "push" and .head_branch == "main") | if (.status == "completed" and .conclusion == "success") then "success:\(.id)" elif .status != "completed" then "active:\(.id)" elif .status == "completed" then "terminal:\(.id)" else empty end'
+                "repos/${GITHUB_REPOSITORY}/actions/workflows/security.yml/runs?per_page=100" \
+                --jq "${RUN_STATE_JQ}"
             )" || {
               echo "automatic Security delivery API lookup failed for deploy_sha=${DEPLOY_SHA}" >&2
               exit 1
             }
+
+            if ! printf '%s\n' "${RUN_STATES}" | grep -qx 'success:.*' && ! printf '%s\n' "${RUN_STATES}" | grep -qx 'active:.*'; then
+              INDEXED_RUN_STATES="$(
+                gh api \
+                  "repos/${GITHUB_REPOSITORY}/actions/workflows/security.yml/runs?head_sha=${DEPLOY_SHA}&per_page=50" \
+                  --paginate \
+                  --jq "${RUN_STATE_JQ}"
+              )" || {
+                echo "automatic Security delivery API lookup failed for deploy_sha=${DEPLOY_SHA}" >&2
+                exit 1
+              }
+              if [ -n "${INDEXED_RUN_STATES}" ]; then
+                RUN_STATES="$(printf '%s\n%s\n' "${RUN_STATES}" "${INDEXED_RUN_STATES}")"
+              fi
+            fi
 
             SUCCESS_RUN_ID="$(printf '%s\n' "${RUN_STATES}" | sed -n 's/^success://p' | head -n 1)"
             if [ -n "${SUCCESS_RUN_ID}" ]; then

@@ -10,7 +10,10 @@ import com.back.boundedContexts.post.event.PostModifiedEvent
 import com.back.boundedContexts.post.event.PostWrittenEvent
 import com.back.boundedContexts.post.model.PostSummaryMode
 import com.back.global.task.adapter.persistence.TaskRepository
+import com.back.global.task.application.StoredTaskPayloadMetadata
+import com.back.global.task.application.TaskHandlerRegistry
 import com.back.global.task.application.TaskPayloadEnvelope
+import com.back.global.task.application.TaskPayloadEnvelopeCodec
 import com.back.global.task.model.Task
 import com.back.support.BasePostApplicationServiceAfterCommitIntegrationTest
 import org.assertj.core.api.Assertions.assertThat
@@ -24,11 +27,14 @@ import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.verifyNoInteractions
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.ObjectMapper
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -58,6 +64,15 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
 
     @Autowired
     private lateinit var objectMapper: ObjectMapper
+
+    @Autowired
+    private lateinit var taskPayloadEnvelopeCodec: TaskPayloadEnvelopeCodec
+
+    @Autowired
+    private lateinit var taskHandlerRegistry: TaskHandlerRegistry
+
+    @Autowired
+    private lateinit var jdbcTemplate: JdbcTemplate
 
     @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
@@ -543,6 +558,148 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
         assertThat(reloaded.hitCount).isEqualTo(11)
         assertThat(reloaded.likesCount).isEqualTo(7)
         assertThat(publishedEvents()).hasAtLeastOneElementOfType(PostModifiedEvent::class.java)
+    }
+
+    @Test
+    @DisplayName(
+        "Spring 코덱과 PostWriteSideEffectHandler는 모든 recommendationAction을 " +
+            "post_attr 변경 없이 no-op 처리하고 authorUsername 생략 이벤트를 발행한다",
+    )
+    fun handlerProcessesAllRecommendationActionsWithoutTouchingPostAttrAndSupportsWave3Event() {
+        val admin = actorApplicationService.findByEmail("admin@test.com")!!
+        val post =
+            requireNotNull(
+                transactionTemplate.execute {
+                    postApplicationService.write(
+                        author = admin,
+                        title = "handler noop integration",
+                        content = "handler noop content",
+                        published = true,
+                        listed = true,
+                        summaryMode = PostSummaryMode.AUTO,
+                    )
+                },
+            )
+        transactionTemplate.executeWithoutResult {
+            postAttrRepository.incrementIntValue(post, HIT_COUNT, 17)
+            postAttrRepository.incrementIntValue(post, LIKES_COUNT, 5)
+        }
+        val postAttrCountBefore =
+            requireNotNull(
+                jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM post_attr WHERE subject_id = ?",
+                    Long::class.java,
+                    post.id,
+                ),
+            )
+        val entry = requireNotNull(taskHandlerRegistry.getEntry(PostWriteSideEffectPayload.TASK_TYPE))
+        val emptyKeys = PostAttachmentObjectKeySnapshot.fromContents(null, null, null)
+
+        PostRecommendationSideEffect.entries.forEach { action ->
+            clearSideEffectMocks()
+            val payloadUid = UUID.randomUUID()
+            val eventUid = UUID.randomUUID()
+            val domainEventJson =
+                """
+                {
+                  "@class": "${PostWrittenEvent::class.java.name}",
+                  "uid": "$eventUid",
+                  "aggregateType": "PostDto",
+                  "aggregateId": ${post.id},
+                  "postDto": {
+                    "id": ${post.id},
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "modifiedAt": "2026-01-01T00:00:00Z",
+                    "authorId": ${admin.id},
+                    "authorName": "${admin.name}",
+                    "authorProfileImgUrl": "",
+                    "title": "",
+                    "summary": "",
+                    "version": 0,
+                    "published": true,
+                    "listed": true,
+                    "likesCount": 5,
+                    "hitCount": 17
+                  },
+                  "actorDto": {
+                    "id": ${admin.id},
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "modifiedAt": "2026-01-01T00:00:00Z",
+                    "isAdmin": true,
+                    "name": "${admin.name}"
+                  },
+                  "beforeTags": [],
+                  "afterTags": ["kotlin"]
+                }
+                """.trimIndent()
+            val innerPayloadJson =
+                objectMapper.writeValueAsString(
+                    linkedMapOf<String, Any?>(
+                        "uid" to payloadUid,
+                        "aggregateType" to "Post",
+                        "aggregateId" to post.id,
+                        "postId" to post.id,
+                        "attachmentKeys" to emptyKeys,
+                        "beforeTags" to emptyList<String>(),
+                        "afterTags" to listOf("kotlin"),
+                        "cacheInvalidationTargets" to emptyList<String>(),
+                        "evictReason" to "noop-check-${action.name}",
+                        "recommendationAction" to action.name,
+                        "domainEventType" to PostWrittenEvent::class.java.name,
+                        "domainEventJson" to domainEventJson,
+                    ),
+                )
+            val envelopeJson =
+                objectMapper.writeValueAsString(
+                    TaskPayloadEnvelope(
+                        schemaVersion = 2,
+                        taskType = entry.taskType,
+                        sensitivity = entry.sensitivity,
+                        createdAtEpochMs = Instant.now().toEpochMilli(),
+                        expiresAtEpochMs = null,
+                        payloadJson = innerPayloadJson,
+                    ),
+                )
+            val decoded =
+                taskPayloadEnvelopeCodec.decode(
+                    envelopeJson,
+                    StoredTaskPayloadMetadata(
+                        uid = payloadUid,
+                        aggregateType = "Post",
+                        aggregateId = post.id,
+                        taskType = entry.taskType,
+                    ),
+                    entry,
+                ) as PostWriteSideEffectPayload
+
+            assertThat(decoded.recommendationAction).isEqualTo(action)
+            postWriteSideEffectHandler.handle(decoded)
+
+            val published = publishedEvents().filterIsInstance<PostWrittenEvent>().single()
+            assertThat(published.postDto.authorUsername).isEmpty()
+            assertThat(published.postDto.id).isEqualTo(post.id)
+        }
+
+        val featureAttrCount =
+            requireNotNull(
+                jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM post_attr WHERE name = 'recommendFeatureStoreV1'",
+                    Long::class.java,
+                ),
+            )
+        val postAttrCountAfter =
+            requireNotNull(
+                jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM post_attr WHERE subject_id = ?",
+                    Long::class.java,
+                    post.id,
+                ),
+            )
+        val reloaded = requireNotNull(transactionTemplate.execute { postApplicationService.findById(post.id) })
+        assertThat(featureAttrCount).isZero()
+        assertThat(postAttrCountAfter).isEqualTo(postAttrCountBefore)
+        assertThat(reloaded.hitCount).isEqualTo(17)
+        assertThat(reloaded.likesCount).isEqualTo(5)
     }
 
     @Test

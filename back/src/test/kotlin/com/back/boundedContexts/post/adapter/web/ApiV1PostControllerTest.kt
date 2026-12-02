@@ -1027,6 +1027,14 @@ class ApiV1PostControllerTest : BaseControllerIntegrationTest() {
                     true,
                     true,
                 )
+            val middleEngagementPost =
+                writePost(
+                    actor,
+                    "explore-middle-$stamp",
+                    "중간 시점에 작성된 글",
+                    true,
+                    true,
+                )
             val newerPost =
                 writePost(
                     actor,
@@ -1038,11 +1046,17 @@ class ApiV1PostControllerTest : BaseControllerIntegrationTest() {
 
             entityManager.flush()
             jdbcTemplate.update(
-                "update post set created_at = created_at - interval '1 day', published_at = coalesce(published_at, created_at) - interval '1 day' where id = ?",
+                "update post set created_at = created_at - interval '2 day', published_at = coalesce(published_at, created_at) - interval '2 day' where id = ?",
                 olderHighEngagementPost.id,
+            )
+            jdbcTemplate.update(
+                "update post set created_at = created_at - interval '1 day', published_at = coalesce(published_at, created_at) - interval '1 day' where id = ?",
+                middleEngagementPost.id,
             )
             setPostCounterAttr(olderHighEngagementPost.id, "hitCount", "hit_count_attr_id", 500)
             setPostCounterAttr(olderHighEngagementPost.id, "likesCount", "likes_count_attr_id", 100)
+            setPostCounterAttr(middleEngagementPost.id, "hitCount", "hit_count_attr_id", 200)
+            setPostCounterAttr(middleEngagementPost.id, "likesCount", "likes_count_attr_id", 50)
             entityManager.clear()
             cacheManager.getCache(PostQueryCacheNames.EXPLORE)?.clear()
 
@@ -1063,8 +1077,27 @@ class ApiV1PostControllerTest : BaseControllerIntegrationTest() {
                     .contentAsString
 
             val returnedIds = JsonPath.read<List<Number>>(responseBody, "$.content[*].id").map { it.toLong() }
-            assertThat(returnedIds).contains(newerPost.id, olderHighEngagementPost.id)
-            assertThat(returnedIds.indexOf(newerPost.id)).isLessThan(returnedIds.indexOf(olderHighEngagementPost.id))
+            assertThat(returnedIds).contains(newerPost.id, middleEngagementPost.id, olderHighEngagementPost.id)
+            assertThat(returnedIds.indexOf(newerPost.id)).isLessThan(returnedIds.indexOf(middleEngagementPost.id))
+            assertThat(returnedIds.indexOf(middleEngagementPost.id)).isLessThan(returnedIds.indexOf(olderHighEngagementPost.id))
+
+            val quickSearchResponseBody =
+                mvc
+                    .get("/post/api/v1/posts/explore") {
+                        param("kw", "")
+                        param("sort", "CREATED_AT")
+                    }.andExpect {
+                        status { isOk() }
+                        match(handler().handlerType(ApiV1PostPublicReadController::class.java))
+                        match(handler().methodName("explore"))
+                    }.andReturn()
+                    .response
+                    .contentAsString
+
+            val quickSearchIds = JsonPath.read<List<Number>>(quickSearchResponseBody, "$.content[*].id").map { it.toLong() }
+            assertThat(quickSearchIds).contains(newerPost.id, middleEngagementPost.id, olderHighEngagementPost.id)
+            assertThat(quickSearchIds.indexOf(newerPost.id)).isLessThan(quickSearchIds.indexOf(middleEngagementPost.id))
+            assertThat(quickSearchIds.indexOf(middleEngagementPost.id)).isLessThan(quickSearchIds.indexOf(olderHighEngagementPost.id))
         }
 
         @Test

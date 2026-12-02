@@ -1,12 +1,26 @@
 package com.back.global.redisCache.config
 
 import com.back.boundedContexts.post.application.service.PostQueryCacheNames
+import com.back.boundedContexts.post.dto.AdjacentPostsDto
+import com.back.boundedContexts.post.dto.CursorFeedPageDto
+import com.back.boundedContexts.post.dto.FeedPostDto
+import com.back.boundedContexts.post.dto.PostDto
+import com.back.boundedContexts.post.dto.PublicPostDetailMetaCacheDto
+import com.back.boundedContexts.post.dto.PublicPostDetailSnapshotCacheDto
+import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
+import com.back.boundedContexts.post.dto.TagCountDto
+import com.back.boundedContexts.post.model.PostSummarySource
+import com.back.standard.dto.page.PageDto
+import com.back.standard.dto.page.PageableDto
 import com.back.support.BaseSeededIntegrationTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.cache.CacheManager
+import org.springframework.data.redis.connection.RedisConnectionFactory
+import java.nio.charset.StandardCharsets
+import java.time.Instant
 
 /**
  * Spring Data Redis 4.x의 RedisCacheWriter 기본값은 put/evict/clear를 비동기(fire-and-forget)로 적용한다.
@@ -18,6 +32,9 @@ import org.springframework.cache.CacheManager
 class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
     @Autowired
     private lateinit var cacheManager: CacheManager
+
+    @Autowired
+    private lateinit var redisConnectionFactory: RedisConnectionFactory
 
     @Test
     @DisplayName("evict가 반환된 직후의 조회는 캐시 미스여야 한다")
@@ -56,6 +73,192 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
             assertThat(cache.get(key))
                 .describedAs("clear는 반환 직후 조회에 보여야 한다 (RedisCacheWriter immediateWrites)")
                 .isNull()
+        }
+    }
+
+    @Test
+    @DisplayName("Wave 3 호환: Redis GenericJacksonJsonRedisSerializer는 authorUsername 생략과 알 수 없는 필드를 복원한다")
+    fun `redis polymorphic serializer supports Wave 3 omitted authorUsername and unknown cache fields`() {
+        val metaCache = cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_META) ?: error("meta cache missing")
+        val snapshotCache = cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT) ?: error("snapshot cache missing")
+        val feedCache = cacheManager.getCache(PostQueryCacheNames.FEED) ?: error("feed cache missing")
+        val feedCursorCache = cacheManager.getCache(PostQueryCacheNames.FEED_CURSOR_FIRST) ?: error("feed cursor cache missing")
+        val bootstrapCache = cacheManager.getCache(PostQueryCacheNames.BOOTSTRAP) ?: error("bootstrap cache missing")
+        val adjacentCache = cacheManager.getCache(PostQueryCacheNames.ADJACENT_POSTS) ?: error("adjacent cache missing")
+        val itemsCache = cacheManager.getCache(PostQueryCacheNames.ITEMS) ?: error("items cache missing")
+
+        val sampleFeed =
+            FeedPostDto(
+                id = 701L,
+                createdAt = Instant.parse("2026-01-01T00:00:00Z"),
+                modifiedAt = Instant.parse("2026-01-01T00:01:00Z"),
+                publishedAt = Instant.parse("2026-01-01T00:00:00Z"),
+                authorId = 1L,
+                authorName = "작성자",
+                authorUsername = "작성자",
+                authorProfileImgUrl = "",
+                title = "제목",
+                summary = "요약",
+                summarySource = PostSummarySource.EXTRACTED,
+                tags = listOf("kotlin"),
+                category = listOf("backend"),
+                published = true,
+                listed = true,
+                likesCount = 1,
+                hitCount = 2,
+            )
+        val samplePost =
+            PostDto(
+                id = 702L,
+                createdAt = Instant.parse("2026-01-01T00:00:00Z"),
+                modifiedAt = Instant.parse("2026-01-01T00:01:00Z"),
+                authorId = 1L,
+                authorName = "작성자",
+                authorUsername = "작성자",
+                authorProfileImgUrl = "",
+                title = "제목",
+                summary = "요약",
+                version = 0L,
+                published = true,
+                listed = true,
+                likesCount = 1,
+                hitCount = 2,
+            )
+        val sampleMeta =
+            PublicPostDetailMetaCacheDto(
+                id = 703L,
+                authorId = 1L,
+                authorName = "작성자",
+                authorUsername = "작성자",
+                title = "메타 제목",
+            )
+        val sampleSnapshot =
+            PublicPostDetailSnapshotCacheDto(
+                id = 704L,
+                authorId = 1L,
+                authorName = "작성자",
+                authorUsername = "작성자",
+                title = "스냅샷 제목",
+                content = "본문",
+            )
+
+        val keyMeta = "wave3-meta-${System.nanoTime()}"
+        val keySnapshot = "wave3-snapshot-${System.nanoTime()}"
+        val keyFeed = "wave3-feed-${System.nanoTime()}"
+        val keyFeedCursor = "wave3-feed-cursor-${System.nanoTime()}"
+        val keyBootstrap = "wave3-bootstrap-${System.nanoTime()}"
+        val keyAdjacent = "wave3-adjacent-${System.nanoTime()}"
+        val keyItems = "wave3-items-${System.nanoTime()}"
+
+        metaCache.put(keyMeta, sampleMeta)
+        snapshotCache.put(keySnapshot, sampleSnapshot)
+        feedCache.put(keyFeed, PageDto(content = listOf(sampleFeed), pageable = PageableDto()))
+        feedCursorCache.put(keyFeedCursor, CursorFeedPageDto(content = listOf(sampleFeed), pageSize = 10, hasNext = false))
+        bootstrapCache.put(
+            keyBootstrap,
+            PublicPostsBootstrapDto(
+                feed = CursorFeedPageDto(content = listOf(sampleFeed), pageSize = 10, hasNext = false),
+                tags = listOf(TagCountDto("kotlin", 1)),
+            ),
+        )
+        adjacentCache.put(keyAdjacent, AdjacentPostsDto(previousPost = sampleFeed, nextPost = null))
+        itemsCache.put(keyItems, PageDto(content = listOf(samplePost), pageable = PageableDto()))
+
+        try {
+            redisConnectionFactory.connection.use { conn ->
+                val stringCommands = conn.stringCommands()
+
+                fun rewriteRawJson(
+                    cacheName: String,
+                    key: String,
+                    transform: (String) -> String,
+                ) {
+                    val rawKey = "$cacheName::$key".toByteArray(StandardCharsets.UTF_8)
+                    val existing =
+                        requireNotNull(stringCommands.get(rawKey)) {
+                            "Expected cached bytes for $cacheName::$key"
+                        }
+                    val json = String(existing, StandardCharsets.UTF_8)
+                    assertThat(json).contains("\"authorUsername\":\"작성자\"")
+                    val updated = transform(json)
+                    assertThat(updated).doesNotContain("\"authorUsername\"")
+                    stringCommands.set(rawKey, updated.toByteArray(StandardCharsets.UTF_8))
+                }
+
+                rewriteRawJson(PostQueryCacheNames.DETAIL_PUBLIC_META, keyMeta) { json ->
+                    val withoutAuthor = json.replace("\"authorUsername\":\"작성자\",", "")
+                    val endBrace = withoutAuthor.lastIndexOf('}')
+                    withoutAuthor.substring(0, endBrace) + ",\"retiredLegacyField\":\"old-meta\"}"
+                }
+                rewriteRawJson(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT, keySnapshot) { json ->
+                    val withoutAuthor = json.replace("\"authorUsername\":\"작성자\",", "")
+                    val endBrace = withoutAuthor.lastIndexOf('}')
+                    withoutAuthor.substring(0, endBrace) + ",\"retiredLegacyField\":\"old-snapshot\"}"
+                }
+                rewriteRawJson(PostQueryCacheNames.FEED, keyFeed) { json ->
+                    json.replace("\"authorUsername\":\"작성자\",", "")
+                }
+                rewriteRawJson(PostQueryCacheNames.FEED_CURSOR_FIRST, keyFeedCursor) { json ->
+                    json.replace("\"authorUsername\":\"작성자\",", "")
+                }
+                rewriteRawJson(PostQueryCacheNames.BOOTSTRAP, keyBootstrap) { json ->
+                    json.replace("\"authorUsername\":\"작성자\",", "")
+                }
+                rewriteRawJson(PostQueryCacheNames.ADJACENT_POSTS, keyAdjacent) { json ->
+                    json.replace("\"authorUsername\":\"작성자\",", "")
+                }
+                rewriteRawJson(PostQueryCacheNames.ITEMS, keyItems) { json ->
+                    json.replace("\"authorUsername\":\"작성자\",", "")
+                }
+            }
+
+            val restoredMeta = metaCache.get(keyMeta, PublicPostDetailMetaCacheDto::class.java)
+            val restoredSnapshot = snapshotCache.get(keySnapshot, PublicPostDetailSnapshotCacheDto::class.java)
+            val restoredFeed = feedCache.get(keyFeed, PageDto::class.java)
+            val restoredFeedCursor = feedCursorCache.get(keyFeedCursor, CursorFeedPageDto::class.java)
+            val restoredBootstrap = bootstrapCache.get(keyBootstrap, PublicPostsBootstrapDto::class.java)
+            val restoredAdjacent = adjacentCache.get(keyAdjacent, AdjacentPostsDto::class.java)
+            val restoredItems = itemsCache.get(keyItems, PageDto::class.java)
+
+            assertThat(restoredMeta).isNotNull
+            assertThat(restoredMeta!!.id).isEqualTo(703L)
+            assertThat(restoredMeta.authorUsername).isEmpty()
+
+            assertThat(restoredSnapshot).isNotNull
+            assertThat(restoredSnapshot!!.id).isEqualTo(704L)
+            assertThat(restoredSnapshot.authorUsername).isEmpty()
+
+            assertThat(restoredFeed).isNotNull
+            val restoredFeedItem = restoredFeed!!.content.single() as FeedPostDto
+            assertThat(restoredFeedItem.id).isEqualTo(701L)
+            assertThat(restoredFeedItem.authorUsername).isEmpty()
+
+            assertThat(restoredFeedCursor).isNotNull
+            assertThat(restoredFeedCursor!!.content.single().authorUsername).isEmpty()
+
+            assertThat(restoredBootstrap).isNotNull
+            val restoredBootstrapFeedItem =
+                restoredBootstrap!!
+                    .feed
+                    .content
+                    .single()
+            assertThat(restoredBootstrapFeedItem.authorUsername).isEmpty()
+
+            assertThat(restoredAdjacent).isNotNull
+            assertThat(restoredAdjacent!!.previousPost?.authorUsername).isEmpty()
+
+            assertThat(restoredItems).isNotNull
+            val restoredPostItem = restoredItems!!.content.single() as PostDto
+            assertThat(restoredPostItem.id).isEqualTo(702L)
+            assertThat(restoredPostItem.authorUsername).isEmpty()
+        } finally {
+            metaCache.evict(keyMeta)
+            snapshotCache.evict(keySnapshot)
+            feedCache.evict(keyFeed)
+            feedCursorCache.evict(keyFeedCursor)
+            bootstrapCache.evict(keyBootstrap)
+            adjacentCache.evict(keyAdjacent)
+            itemsCache.evict(keyItems)
         }
     }
 

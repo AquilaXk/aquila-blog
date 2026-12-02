@@ -397,7 +397,7 @@ class PostApplicationServiceDeleteResilienceTest {
     }
 
     @Test
-    @DisplayName("관리자 복구는 캐시와 추천 후속 작업을 commit 이후에 실행한다")
+    @DisplayName("관리자 복구는 캐시와 태그 동기화 후속 작업을 commit 이후에 실행한다")
     fun runRestoreSideEffectsAfterCommit() {
         // given
         val snapshot =

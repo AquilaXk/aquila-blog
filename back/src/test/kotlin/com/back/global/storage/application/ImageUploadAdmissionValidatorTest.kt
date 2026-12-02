@@ -733,6 +733,33 @@ class ImageUploadAdmissionValidatorTest {
         assertThat(webpResult.thumbHash).isNotBlank()
         assertThat(Base64.getDecoder().decode(webpResult.thumbHash).size).isBetween(5, 32)
 
+        val vp8lWebpBytes =
+            Base64
+                .getDecoder()
+                .decode("UklGRhwAAABXRUJQVlA4TA8AAAAvD8ABAAcQ/Y/+ByKi/wEA")
+        val vp8lWebpPath = tempDir.resolve("lossless.webp").also { Files.write(it, vp8lWebpBytes) }
+        val vp8lResult = validator.validate(vp8lWebpPath, "image/webp")
+        assertThat(vp8lResult.width).isEqualTo(16)
+        assertThat(vp8lResult.height).isEqualTo(8)
+        assertThat(vp8lResult.thumbHash).isNotBlank()
+        val vp8lHashBytes = Base64.getDecoder().decode(vp8lResult.thumbHash)
+        assertThat((vp8lHashBytes[2].toInt() and 0x80) != 0).isFalse()
+
+        val vp8xAlphaWebpBytes =
+            Base64
+                .getDecoder()
+                .decode(
+                    "UklGRmQAAABXRUJQVlA4WAoAAAAQAAAADwAABwAAQUxQSBIAAAABDzCAERFCLJjMX7ozhYj+" +
+                        "Rw5WUDggLAAAAHABAJ0BKhAACAACADQloAJ0AUAAAP7z9P//KTY/9Bk//xIX/14T//XQgAAA",
+                )
+        val vp8xAlphaPath = tempDir.resolve("alpha.webp").also { Files.write(it, vp8xAlphaWebpBytes) }
+        val vp8xAlphaResult = validator.validate(vp8xAlphaPath, "image/webp")
+        assertThat(vp8xAlphaResult.width).isEqualTo(16)
+        assertThat(vp8xAlphaResult.height).isEqualTo(8)
+        assertThat(vp8xAlphaResult.thumbHash).isNotBlank()
+        val vp8xHashBytes = Base64.getDecoder().decode(vp8xAlphaResult.thumbHash)
+        assertThat((vp8xHashBytes[2].toInt() and 0x80) != 0).isTrue()
+
         val plainJpegPath = tempDir.resolve("plain.jpg").also { Files.write(it, rasterBytes("jpg", 24, 16)) }
         val plainJpegResult = validator.validate(plainJpegPath, "image/jpeg")
         assertThat(plainJpegResult.width).isEqualTo(24)
@@ -765,6 +792,8 @@ class ImageUploadAdmissionValidatorTest {
             assertThat(result.width).isEqualTo(20)
             assertThat(result.height).isEqualTo(10)
             assertThat(result.thumbHash).isNotBlank()
+            val hashBytes = Base64.getDecoder().decode(result.thumbHash)
+            assertThat((hashBytes[4].toInt() and 0x80) != 0).isTrue()
         }
 
         for (orientation in 5..8) {
@@ -774,14 +803,28 @@ class ImageUploadAdmissionValidatorTest {
             assertThat(result.width).isEqualTo(10)
             assertThat(result.height).isEqualTo(20)
             assertThat(result.thumbHash).isNotBlank()
+            val hashBytes = Base64.getDecoder().decode(result.thumbHash)
+            assertThat((hashBytes[4].toInt() and 0x80) != 0).isFalse()
         }
 
         val oversizedAvif = tempDir.resolve("oversized.avif").also { Files.write(it, minimalAvifBytes(20_000, 100)) }
         assertThatThrownBy { validator.validate(oversizedAvif, "image/avif", ImageValidationPolicy.CLOUD_PHOTO) }
             .isInstanceOf(AppException::class.java)
 
-        val oversizedIco = tempDir.resolve("oversized.ico").also { Files.write(it, minimalOversizedIcoCheckBytes()) }
-        assertThatThrownBy { validator.validate(oversizedIco, "image/x-icon", ImageValidationPolicy.CLOUD_PHOTO) }
+        val tooManyEntriesIco = tempDir.resolve("too-many.ico").also { Files.write(it, minimalOversizedIcoCheckBytes()) }
+        assertThatThrownBy { validator.validate(tooManyEntriesIco, "image/x-icon", ImageValidationPolicy.CLOUD_PHOTO) }
+            .isInstanceOf(AppException::class.java)
+
+        val strict128Policy =
+            ImageValidationPolicy(
+                maxWidth = 128,
+                maxHeight = 128,
+                maxDecodedPixels = 16_384L,
+                allowAnimated = false,
+                allowExtendedRaster = true,
+            )
+        val dim256Ico = tempDir.resolve("dim256.ico").also { Files.write(it, minimalMultiEntryIcoBytes()) }
+        assertThatThrownBy { validator.validate(dim256Ico, "image/x-icon", strict128Policy) }
             .isInstanceOf(AppException::class.java)
 
         val oversizedJpeg = tempDir.resolve("oversized.jpg").also { Files.write(it, rasterBytes("jpg", 4200, 100)) }
@@ -984,15 +1027,15 @@ class ImageUploadAdmissionValidatorTest {
     }
 
     private fun minimalOversizedIcoCheckBytes(): ByteArray {
-        // 32 images exceed MAX_ICO_IMAGES (16) -> fail closed
+        // 65 images exceed MAX_ICO_IMAGES (64) -> fail closed
         val header =
             ByteBuffer
                 .allocate(6)
                 .order(ByteOrder.LITTLE_ENDIAN)
                 .putShort(0)
                 .putShort(1)
-                .putShort(32)
+                .putShort(65)
                 .array()
-        return header + ByteArray(32 * 16)
+        return header + ByteArray(65 * 16)
     }
 }

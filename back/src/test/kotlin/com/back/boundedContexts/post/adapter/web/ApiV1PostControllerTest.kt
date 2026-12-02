@@ -2403,28 +2403,44 @@ class ApiV1PostControllerTest : BaseControllerIntegrationTest() {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("상세 조회(공개 및 관리자)는 null uploaded_file_id 환경에서도 object_key 단일 배치 조인으로 imageMetadata와 썸네일 메타데이터를 반환한다")
+    @org.junit.jupiter.api.DisplayName("상세 조회(공개·슬러그·관리자·임시초안)는 null uploaded_file_id 환경에서도 object_key 단일 배치 조인으로 유효한 imageMetadata만 반환한다")
     @WithUserDetails("admin@test.com")
     fun `상세 조회는 null uploaded_file_id 환경에서도 object_key 단일 배치 조인으로 imageMetadata와 썸네일 메타데이터를 반환한다`() {
         val admin = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
-        val bodyKey = "posts/2026/12/body-${System.nanoTime()}.png"
-        val thumbKey = "posts/2026/12/thumb-${System.nanoTime()}.webp"
+        val nonce = System.nanoTime()
+        val bodyKey = "posts/2026/12/body-$nonce.png"
+        val thumbKey = "posts/2026/12/thumb-$nonce.webp"
+        val deletedKey = "posts/2026/12/deleted-$nonce.png"
+        val softDeletedKey = "posts/2026/12/soft-deleted-$nonce.png"
+        val zeroWidthKey = "posts/2026/12/zero-width-$nonce.png"
         jdbcTemplate.update(
             """
-            insert into uploaded_file (id, created_at, modified_at, object_key, bucket, owner_type, purpose, status, content_type, file_size, width, height, thumb_hash)
+            insert into uploaded_file (id, created_at, modified_at, object_key, bucket, owner_type, purpose, status, content_type, file_size, width, height, thumb_hash, deleted_at)
             values
-              (nextval('uploaded_file_seq'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'test-bucket', 'POST', 'POST_IMAGE', 'ACTIVE', 'image/png', 1200, 1280, 720, 'bodyThumbHash123'),
-              (nextval('uploaded_file_seq'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'test-bucket', 'POST', 'POST_IMAGE', 'TEMP', 'image/webp', 800, 800, 800, 'thumbThumbHash456')
+              (nextval('uploaded_file_seq'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'test-bucket', 'POST', 'POST_IMAGE', 'ACTIVE', 'image/png', 1200, 1280, 720, 'bodyThumbHash123', NULL),
+              (nextval('uploaded_file_seq'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'test-bucket', 'POST', 'POST_IMAGE', 'TEMP', 'image/webp', 800, 800, 800, 'thumbThumbHash456', NULL),
+              (nextval('uploaded_file_seq'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'test-bucket', 'POST', 'POST_IMAGE', 'DELETED', 'image/png', 500, 640, 480, 'deletedHash', NULL),
+              (nextval('uploaded_file_seq'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'test-bucket', 'POST', 'POST_IMAGE', 'ACTIVE', 'image/png', 500, 640, 480, 'softDeletedHash', CURRENT_TIMESTAMP),
+              (nextval('uploaded_file_seq'), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 'test-bucket', 'POST', 'POST_IMAGE', 'ACTIVE', 'image/png', 500, 0, 480, 'zeroWidthHash', NULL)
             """.trimIndent(),
             bodyKey,
             thumbKey,
+            deletedKey,
+            softDeletedKey,
+            zeroWidthKey,
         )
 
         val post =
             writePost(
                 author = admin,
-                title = "이미지 메타데이터 상세 조회 테스트",
-                content = "![본문 이미지](/post/api/v1/images/$bodyKey)",
+                title = "이미지 메타데이터 상세 조회 테스트 $nonce",
+                content =
+                    """
+                    ![본문 이미지](/post/api/v1/images/$bodyKey)
+                    ![삭제 상태](/post/api/v1/images/$deletedKey)
+                    ![soft delete](/post/api/v1/images/$softDeletedKey)
+                    ![무효 크기](/post/api/v1/images/$zeroWidthKey)
+                    """.trimIndent(),
                 published = true,
                 listed = true,
             )
@@ -2443,11 +2459,43 @@ class ApiV1PostControllerTest : BaseControllerIntegrationTest() {
 
         val bodyPath = "/post/api/v1/images/$bodyKey"
         val thumbPath = "/post/api/v1/images/$thumbKey"
+        val deletedPath = "/post/api/v1/images/$deletedKey"
+        val softDeletedPath = "/post/api/v1/images/$softDeletedKey"
+        val zeroWidthPath = "/post/api/v1/images/$zeroWidthKey"
 
-        // Cold load + Cache hit on public detail endpoint
-        repeat(2) {
+        try {
+            // Cold load + Redis Cache hit on public detail endpoint
+            repeat(2) {
+                mvc
+                    .get("/post/api/v1/posts/${post.id}") {
+                        accept = MediaType.APPLICATION_JSON
+                        with(
+                            org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                                .anonymous(),
+                        )
+                    }.andExpect {
+                        status { isOk() }
+                        jsonPath("$.imageMetadata['$bodyPath'].width") { value(1280) }
+                        jsonPath("$.imageMetadata['$bodyPath'].height") { value(720) }
+                        jsonPath("$.imageMetadata['$bodyPath'].thumbHash") { value("bodyThumbHash123") }
+                        jsonPath("$.imageMetadata['$thumbPath'].width") { value(800) }
+                        jsonPath("$.imageMetadata['$thumbPath'].height") { value(800) }
+                        jsonPath("$.imageMetadata['$thumbPath'].thumbHash") { value("thumbThumbHash456") }
+                        jsonPath("$.imageMetadata['$deletedPath']") { doesNotExist() }
+                        jsonPath("$.imageMetadata['$softDeletedPath']") { doesNotExist() }
+                        jsonPath("$.imageMetadata['$zeroWidthPath']") { doesNotExist() }
+                    }
+            }
+
+            val cachedSnapshot =
+                cacheManager
+                    .getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT)
+                    ?.get(post.id, PublicPostDetailSnapshotCacheDto::class.java)
+            assertThat(cachedSnapshot).isNotNull
+            assertThat(cachedSnapshot!!.imageMetadata.keys).containsExactly(bodyPath, thumbPath)
+
             mvc
-                .get("/post/api/v1/posts/${post.id}") {
+                .get("/post/api/v1/posts/slug/${post.slug}") {
                     accept = MediaType.APPLICATION_JSON
                     with(
                         org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
@@ -2456,21 +2504,57 @@ class ApiV1PostControllerTest : BaseControllerIntegrationTest() {
                 }.andExpect {
                     status { isOk() }
                     jsonPath("$.imageMetadata['$bodyPath'].width") { value(1280) }
-                    jsonPath("$.imageMetadata['$bodyPath'].height") { value(720) }
-                    jsonPath("$.imageMetadata['$bodyPath'].thumbHash") { value("bodyThumbHash123") }
                     jsonPath("$.imageMetadata['$thumbPath'].width") { value(800) }
-                    jsonPath("$.imageMetadata['$thumbPath'].height") { value(800) }
-                    jsonPath("$.imageMetadata['$thumbPath'].thumbHash") { value("thumbThumbHash456") }
                 }
-        }
 
-        mvc
-            .get("/post/api/v1/adm/posts/${post.id}") {
-                accept = MediaType.APPLICATION_JSON
-            }.andExpect {
-                status { isOk() }
-                jsonPath("$.imageMetadata['$bodyPath'].width") { value(1280) }
-                jsonPath("$.imageMetadata['$thumbPath'].height") { value(800) }
-            }
+            mvc
+                .get("/post/api/v1/adm/posts/${post.id}") {
+                    accept = MediaType.APPLICATION_JSON
+                }.andExpect {
+                    status { isOk() }
+                    jsonPath("$.imageMetadata['$bodyPath'].width") { value(1280) }
+                    jsonPath("$.imageMetadata['$thumbPath'].height") { value(800) }
+                    jsonPath("$.imageMetadata['$deletedPath']") { doesNotExist() }
+                }
+
+            val createdTempBody =
+                mvc
+                    .post("/post/api/v1/posts/temp") {
+                        accept = MediaType.APPLICATION_JSON
+                    }.andExpect {
+                        status { isCreated() }
+                    }.andReturn()
+                    .response
+                    .contentAsString
+            val tempId = JsonPath.read<Number>(createdTempBody, "$.data.id").toLong()
+            mvc
+                .put("/post/api/v1/posts/temp/$tempId") {
+                    contentType = MediaType.APPLICATION_JSON
+                    content =
+                        """
+                        {
+                          "title": "임시초안 이미지 메타",
+                          "content": "![임시]($bodyPath)",
+                          "thumbnail": "$thumbPath?x=20&y=40",
+                          "summaryMode": "AUTO"
+                        }
+                        """.trimIndent()
+                }.andExpect {
+                    status { isOk() }
+                }
+
+            mvc
+                .get("/post/api/v1/posts/temp") {
+                    accept = MediaType.APPLICATION_JSON
+                }.andExpect {
+                    status { isOk() }
+                    jsonPath("$.data.imageMetadata['$bodyPath'].width") { value(1280) }
+                    jsonPath("$.data.imageMetadata['$thumbPath'].width") { value(800) }
+                }
+        } finally {
+            cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_META)?.evict(post.id)
+            cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT)?.evict(post.id)
+            post.slug?.let { cacheManager.getCache(PostQueryCacheNames.SLUG_RESOLVE)?.evict(it) }
+        }
     }
 }

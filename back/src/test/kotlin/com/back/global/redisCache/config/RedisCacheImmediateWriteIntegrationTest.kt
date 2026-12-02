@@ -5,6 +5,7 @@ import com.back.boundedContexts.post.dto.AdjacentPostsDto
 import com.back.boundedContexts.post.dto.CursorFeedPageDto
 import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.PostDto
+import com.back.boundedContexts.post.dto.PostImageMetadataDto
 import com.back.boundedContexts.post.dto.PublicPostDetailMetaCacheDto
 import com.back.boundedContexts.post.dto.PublicPostDetailSnapshotCacheDto
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
@@ -21,6 +22,7 @@ import org.springframework.cache.CacheManager
 import org.springframework.data.redis.connection.RedisConnectionFactory
 import java.nio.charset.StandardCharsets
 import java.time.Instant
+import java.util.TreeMap
 
 /**
  * Spring Data Redis 4.x의 RedisCacheWriter 기본값은 put/evict/clear를 비동기(fire-and-forget)로 적용한다.
@@ -125,6 +127,17 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
                 hitCount = 2,
                 slug = "wave3-post-slug",
             )
+        val sampleImageMetadata =
+            TreeMap<String, PostImageMetadataDto>().apply {
+                put(
+                    "/post/api/v1/images/posts/2026/12/hero.webp",
+                    PostImageMetadataDto(width = 1600, height = 900, thumbHash = "1QcSHQRnh493V4dIh4eXh1h4kJ8"),
+                )
+                put(
+                    "/post/api/v1/images/posts/2026/12/modern.avif",
+                    PostImageMetadataDto(width = 640, height = 480, thumbHash = null),
+                )
+            }
         val sampleMeta =
             PublicPostDetailMetaCacheDto(
                 id = 703L,
@@ -132,6 +145,7 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
                 authorName = "작성자",
                 title = "메타 제목",
                 slug = "wave3-meta-slug",
+                imageMetadata = sampleImageMetadata,
             )
         val sampleSnapshot =
             PublicPostDetailSnapshotCacheDto(
@@ -141,6 +155,7 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
                 title = "스냅샷 제목",
                 content = "본문",
                 slug = "wave3-snapshot-slug",
+                imageMetadata = sampleImageMetadata,
             )
 
         val keyMeta = "wave3-meta-${System.nanoTime()}"
@@ -247,10 +262,12 @@ class RedisCacheImmediateWriteIntegrationTest : BaseSeededIntegrationTest() {
             assertThat(restoredMeta).isNotNull
             assertThat(restoredMeta!!.id).isEqualTo(703L)
             assertThat(restoredMeta.slug).isEqualTo("wave3-meta-slug")
+            assertThat(restoredMeta.imageMetadata).isEqualTo(sampleImageMetadata)
 
             assertThat(restoredSnapshot).isNotNull
             assertThat(restoredSnapshot!!.id).isEqualTo(704L)
             assertThat(restoredSnapshot.slug).isEqualTo("wave3-snapshot-slug")
+            assertThat(restoredSnapshot.imageMetadata).isEqualTo(sampleImageMetadata)
 
             assertThat(restoredFeed).isNotNull
             val restoredFeedItem = restoredFeed!!.content.single() as FeedPostDto

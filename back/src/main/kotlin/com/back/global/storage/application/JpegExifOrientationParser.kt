@@ -116,6 +116,9 @@ internal object JpegExifOrientationParser {
 
             val payloadLength = segmentLength - 2
             if (marker == JPEG_MARKER_APP1) {
+                if (bytesScanned + payloadLength > MAX_JPEG_SCAN_BYTES) {
+                    return JpegExifOrientationResult.Valid(DEFAULT_ORIENTATION)
+                }
                 val payload = ByteArray(payloadLength)
                 if (readExact(input, payload, payloadLength) != payloadLength) {
                     return JpegExifOrientationResult.Malformed
@@ -124,7 +127,7 @@ internal object JpegExifOrientationParser {
                 if (hasExifSignature(payload)) {
                     return parseExifTiff(payload)
                 }
-                if (isTruncatedExifSignature(payload)) {
+                if (isMalformedExifSignature(payload)) {
                     return JpegExifOrientationResult.Malformed
                 }
             } else {
@@ -237,8 +240,8 @@ internal object JpegExifOrientationParser {
             payload[4] == 0.toByte() &&
             payload[5] == 0.toByte()
 
-    private fun isTruncatedExifSignature(payload: ByteArray): Boolean =
-        payload.size in 4 until EXIF_SIGNATURE_BYTES &&
+    private fun isMalformedExifSignature(payload: ByteArray): Boolean =
+        payload.size >= 4 &&
             payload[0] == 'E'.code.toByte() &&
             payload[1] == 'x'.code.toByte() &&
             payload[2] == 'i'.code.toByte() &&

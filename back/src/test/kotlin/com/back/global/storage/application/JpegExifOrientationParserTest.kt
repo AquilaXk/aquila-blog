@@ -129,6 +129,19 @@ class JpegExifOrientationParserTest {
                 }.toByteArray()
         assertThat(JpegExifOrientationParser.parseOrientation(writeJpeg("huge-app2.jpg", largeApp2)))
             .isEqualTo(JpegExifOrientationResult.Valid(1))
+
+        val largeApp1Xmp =
+            ByteArrayOutputStream()
+                .apply {
+                    write(byteArrayOf(0xFF.toByte(), 0xD8.toByte()))
+                    repeat(18) {
+                        write(byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0xFF.toByte(), 0xFF.toByte()))
+                        write("http://ns.adobe.com/xap/1.0/".encodeToByteArray())
+                        write(ByteArray(65533 - 28))
+                    }
+                }.toByteArray()
+        assertThat(JpegExifOrientationParser.parseOrientation(writeJpeg("huge-app1-xmp.jpg", largeApp1Xmp)))
+            .isEqualTo(JpegExifOrientationResult.Valid(1))
     }
 
     @Test
@@ -140,6 +153,7 @@ class JpegExifOrientationParserTest {
         val app1InvalidLen = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE1.toByte(), 0x00, 0x01)
         val app1PayloadEof = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE1.toByte(), 0x00, 0x20, 0x45, 0x78)
         val truncatedExifSig = byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + wrapApp1("Exif".encodeToByteArray())
+        val malformedExifSigPadding = byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + wrapApp1("Exif\u0000\u0001".encodeToByteArray())
         val shortTiff = byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + wrapApp1("Exif\u0000\u0000II\u002a\u0000".encodeToByteArray())
         val badByteOrder =
             byteArrayOf(0xFF.toByte(), 0xD8.toByte()) +
@@ -394,6 +408,7 @@ class JpegExifOrientationParserTest {
                 "app1InvalidLen" to app1InvalidLen,
                 "app1PayloadEof" to app1PayloadEof,
                 "truncatedExifSig" to truncatedExifSig,
+                "malformedExifSigPadding" to malformedExifSigPadding,
                 "shortTiff" to shortTiff,
                 "badByteOrder" to badByteOrder,
                 "badMagic" to badMagic,

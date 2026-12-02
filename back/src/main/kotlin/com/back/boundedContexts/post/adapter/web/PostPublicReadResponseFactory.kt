@@ -154,70 +154,6 @@ class PostPublicReadResponseFactory(
 
     fun resolveSearchReadCachePolicy(keyword: String): PublicReadCachePolicy = searchCachePolicyResolver.resolve(keyword)
 
-    fun buildFeedPageEtagSeed(
-        source: String,
-        page: Int,
-        pageSize: Int,
-        sort: PostSearchSortType1,
-        kw: String = "",
-        tag: String = "",
-        data: PageDto<FeedPostDto>,
-    ): String =
-        etagSeedBuilder.buildFeedPageEtagSeed(
-            source = source,
-            page = page,
-            pageSize = pageSize,
-            sort = sort,
-            kw = kw,
-            tag = tag,
-            data = data,
-        )
-
-    fun buildCursorFeedEtagSeed(
-        source: String,
-        pageSize: Int,
-        sort: PostSearchSortType1,
-        cursor: String?,
-        tag: String = "",
-        data: CursorFeedPageDto,
-    ): String =
-        etagSeedBuilder.buildCursorFeedEtagSeed(
-            source = source,
-            pageSize = pageSize,
-            sort = sort,
-            cursor = cursor,
-            tag = tag,
-            data = data,
-        )
-
-    fun buildTagsEtagSeed(tags: List<TagCountDto>): String = etagSeedBuilder.buildTagsEtagSeed(tags)
-
-    fun buildRelatedAuthorEtagSeed(
-        authorId: Long,
-        excludePostId: Long?,
-        limit: Int,
-        posts: List<FeedPostDto>,
-    ): String =
-        etagSeedBuilder.buildRelatedAuthorEtagSeed(
-            authorId = authorId,
-            excludePostId = excludePostId,
-            limit = limit,
-            posts = posts,
-        )
-
-    fun buildBootstrapEtagSeed(
-        pageSize: Int,
-        sort: PostSearchSortType1,
-        tag: String,
-        data: PublicPostsBootstrapDto,
-    ): String =
-        etagSeedBuilder.buildBootstrapEtagSeed(
-            pageSize = pageSize,
-            sort = sort,
-            tag = tag,
-            data = data,
-        )
-
     fun buildFeedPageWeakEtag(
         source: String,
         page: Int,
@@ -318,11 +254,6 @@ class PostPublicReadResponseFactory(
         id: Long,
         data: AdjacentPostsDto,
     ): String = etagSeedBuilder.buildAdjacentWeakEtag(id, data)
-
-    fun buildAdjacentEtagSeed(
-        id: Long,
-        data: AdjacentPostsDto,
-    ): String = etagSeedBuilder.buildAdjacentEtagSeed(id, data)
 
     fun buildBootstrapWeakEtag(
         pageSize: Int,

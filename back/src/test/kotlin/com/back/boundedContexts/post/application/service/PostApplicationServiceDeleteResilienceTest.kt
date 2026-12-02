@@ -970,9 +970,13 @@ class PostApplicationServiceDeleteResilienceTest {
         assertThat(serviceWithRevisions.getPostRevisionsForAdmin(77L)).containsExactly(summary)
         assertThat(serviceWithRevisions.getPostRevisionSnapshotForAdmin(77L, 91L)).isEqualTo(snapshot)
         assertThatThrownBy { serviceWithRevisions.getPostRevisionsForAdmin(88L) }
-            .isInstanceOf(NoSuchElementException::class.java)
+            .isInstanceOf(AppException::class.java)
+            .extracting("errorCode")
+            .isEqualTo(ErrorCode.NOT_FOUND)
         assertThatThrownBy { serviceWithRevisions.getPostRevisionSnapshotForAdmin(88L, 91L) }
-            .isInstanceOf(NoSuchElementException::class.java)
+            .isInstanceOf(AppException::class.java)
+            .extracting("errorCode")
+            .isEqualTo(ErrorCode.NOT_FOUND)
 
         then(postRepository).should(never()).findById(77L)
         then(postRepository).should(never()).findById(88L)

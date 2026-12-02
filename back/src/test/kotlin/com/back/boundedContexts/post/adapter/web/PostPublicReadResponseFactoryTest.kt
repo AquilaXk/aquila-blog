@@ -284,8 +284,8 @@ class PostPublicReadResponseFactoryTest {
     }
 
     @Test
-    @DisplayName("ETag seed builder는 공개 read 응답별 변동 필드를 반영한다")
-    fun buildEtagSeedsForPublicReadResponses() {
+    @DisplayName("Weak ETag builder는 공개 read 응답별 변동 필드를 반영한다")
+    fun buildWeakEtagsForPublicReadResponses() {
         // given
         val firstPost = feedPost(id = 1L, modifiedAt = Instant.parse("2026-01-01T00:00:00Z"))
         val secondPost = feedPost(id = 2L, modifiedAt = Instant.parse("2026-01-02T00:00:00Z"))
@@ -310,10 +310,11 @@ class PostPublicReadResponseFactoryTest {
             )
         val tags = listOf(TagCountDto(tag = "Kotlin", count = 3), TagCountDto(tag = "Spring", count = 2))
         val bootstrap = PublicPostsBootstrapDto(feed = cursorFeed, tags = tags)
+        val etagSupport = PostPublicReadEtagSupport()
 
         // when
-        val pageSeed =
-            responseFactory.buildFeedPageEtagSeed(
+        val pageWeakEtag =
+            responseFactory.buildFeedPageWeakEtag(
                 source = "search",
                 page = 2,
                 pageSize = 10,
@@ -322,8 +323,8 @@ class PostPublicReadResponseFactoryTest {
                 tag = " spring ",
                 data = page,
             )
-        val cursorSeed =
-            responseFactory.buildCursorFeedEtagSeed(
+        val cursorWeakEtag =
+            responseFactory.buildCursorFeedWeakEtag(
                 source = "feed-cursor",
                 pageSize = 10,
                 sort = PostSearchSortType1.CREATED_AT,
@@ -331,22 +332,22 @@ class PostPublicReadResponseFactoryTest {
                 tag = " backend ",
                 data = cursorFeed,
             )
-        val relatedSeed =
-            responseFactory.buildRelatedAuthorEtagSeed(
+        val relatedWeakEtag =
+            responseFactory.buildRelatedAuthorWeakEtag(
                 authorId = 3L,
                 excludePostId = null,
                 limit = 4,
                 posts = listOf(secondPost),
             )
-        val bootstrapFeedSeed =
-            responseFactory.buildBootstrapEtagSeed(
+        val bootstrapFeedWeakEtag =
+            responseFactory.buildBootstrapWeakEtag(
                 pageSize = 10,
                 sort = PostSearchSortType1.CREATED_AT,
                 tag = "",
                 data = bootstrap,
             )
-        val bootstrapExploreSeed =
-            responseFactory.buildBootstrapEtagSeed(
+        val bootstrapExploreWeakEtag =
+            responseFactory.buildBootstrapWeakEtag(
                 pageSize = 10,
                 sort = PostSearchSortType1.CREATED_AT,
                 tag = "kotlin",
@@ -354,30 +355,43 @@ class PostPublicReadResponseFactoryTest {
             )
 
         // then
-        assertThat(pageSeed).isEqualTo(
+        val expectedPageSeed =
             "search|page=2|size=10|sort=CREATED_AT|kw=kotlin|tag=spring|total=22|pages=3|" +
                 "items=1:1767225600000:11:13:content=7:Title 1,null,9:Summary 1,9:EXTRACTED:" +
                 "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
                 "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend|" +
                 "2:1767312000000:11:13:content=7:Title 2,null,9:Summary 2,9:EXTRACTED:" +
                 "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
-                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend",
-        )
-        assertThat(cursorSeed).isEqualTo(
-            "feed-cursor|size=10|sort=CREATED_AT|cursor=cursor-1|tag=backend|hasNext=true|nextCursor=next-1|" +
-                "items=1:1767225600000:11:13:content=7:Title 1,null,9:Summary 1,9:EXTRACTED:" +
+                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend"
+        val expectedCursorItem =
+            "1:1767225600000:11:13:content=7:Title 1,null,9:Summary 1,9:EXTRACTED:" +
                 "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
-                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend",
-        )
-        assertThat(responseFactory.buildTagsEtagSeed(tags)).isEqualTo("Kotlin:3|Spring:2")
-        assertThat(relatedSeed).isEqualTo(
+                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend"
+        val expectedCursorSeed =
+            "feed-cursor|size=10|sort=CREATED_AT|cursor=cursor-1|tag=backend|hasNext=true|nextCursor=next-1|items=$expectedCursorItem"
+        val expectedRelatedSeed =
             "related-author|authorId=3|excludePostId=0|limit=4|" +
                 "items=2:1767312000000:11:13:content=7:Title 2,null,9:Summary 2,9:EXTRACTED:" +
                 "author=1:1,6:Author,6:author,31:https://example.com/profile.png:" +
-                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend",
+                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:tags=1:6:kotlin:category=1:7:backend"
+
+        assertThat(pageWeakEtag).isEqualTo(etagSupport.toWeakEtag(expectedPageSeed))
+        assertThat(cursorWeakEtag).isEqualTo(etagSupport.toWeakEtag(expectedCursorSeed))
+        assertThat(responseFactory.buildTagsWeakEtag(tags)).isEqualTo(etagSupport.toWeakEtag("Kotlin:3|Spring:2"))
+        assertThat(relatedWeakEtag).isEqualTo(etagSupport.toWeakEtag(expectedRelatedSeed))
+        assertThat(bootstrapFeedWeakEtag).isEqualTo(
+            etagSupport.toWeakEtag(
+                "bootstrap-feed-cursor|size=10|sort=CREATED_AT|cursor=|tag=|hasNext=true|nextCursor=next-1|" +
+                    "items=$expectedCursorItem|tags=Kotlin:3|Spring:2",
+            ),
         )
-        assertThat(bootstrapFeedSeed).startsWith("bootstrap-feed-cursor|")
-        assertThat(bootstrapExploreSeed).startsWith("bootstrap-explore-cursor|")
+        assertThat(bootstrapExploreWeakEtag).isEqualTo(
+            etagSupport.toWeakEtag(
+                "bootstrap-explore-cursor|size=10|sort=CREATED_AT|cursor=|tag=kotlin|hasNext=true|nextCursor=next-1|" +
+                    "items=$expectedCursorItem|tags=Kotlin:3|Spring:2",
+            ),
+        )
+        assertThat(bootstrapFeedWeakEtag).isNotEqualTo(bootstrapExploreWeakEtag)
     }
 
     @Test
@@ -405,18 +419,9 @@ class PostPublicReadResponseFactoryTest {
                 base.copy(tags = listOf("한글", "태그")),
             )
 
-        val etagSupport = PostPublicReadEtagSupport()
         val seenWeakEtags = mutableSetOf(baseEtag)
         variants.forEach { variant ->
             val data = pageOf(variant)
-            val seed =
-                seedBuilder.buildFeedPageEtagSeed(
-                    source = "feed",
-                    page = 0,
-                    pageSize = 10,
-                    sort = PostSearchSortType1.CREATED_AT,
-                    data = data,
-                )
             val weakEtag =
                 seedBuilder.buildFeedPageWeakEtag(
                     source = "feed",
@@ -425,14 +430,14 @@ class PostPublicReadResponseFactoryTest {
                     sort = PostSearchSortType1.CREATED_AT,
                     data = data,
                 )
-            assertThat(weakEtag).isEqualTo(etagSupport.toWeakEtag(seed))
+            assertThat(weakEtag).startsWith("W/\"").endsWith("\"")
             assertThat(seenWeakEtags.add(weakEtag)).isTrue()
         }
     }
 
     @Test
-    @DisplayName("ETag seed builder는 기본 검색어와 non-null 제외 post id 경로를 안정적으로 직렬화한다")
-    fun buildEtagSeedsWithDefaultFiltersAndExcludedPost() {
+    @DisplayName("Weak ETag builder는 기본 검색어와 non-null 제외 post id 경로를 안정적으로 직렬화한다")
+    fun buildWeakEtagsWithDefaultFiltersAndExcludedPost() {
         // given
         val post = feedPost(id = 7L, modifiedAt = Instant.parse("2026-01-07T00:00:00Z"))
         val page =
@@ -457,24 +462,50 @@ class PostPublicReadResponseFactoryTest {
         val seedBuilder = PostPublicReadEtagSeedBuilder()
 
         // when
-        val pageSeed =
-            seedBuilder.buildFeedPageEtagSeed(
+        val defaultPageWeakEtag =
+            seedBuilder.buildFeedPageWeakEtag(
                 source = "feed",
                 page = 0,
                 pageSize = 20,
                 sort = PostSearchSortType1.CREATED_AT,
                 data = page,
             )
-        val cursorSeed =
-            seedBuilder.buildCursorFeedEtagSeed(
+        val explicitEmptyPageWeakEtag =
+            seedBuilder.buildFeedPageWeakEtag(
+                source = "feed",
+                page = 0,
+                pageSize = 20,
+                sort = PostSearchSortType1.CREATED_AT,
+                kw = "",
+                tag = "",
+                data = page,
+            )
+        val defaultCursorWeakEtag =
+            seedBuilder.buildCursorFeedWeakEtag(
                 source = "feed-cursor",
                 pageSize = 20,
                 sort = PostSearchSortType1.CREATED_AT,
                 cursor = null,
                 data = cursorFeed,
             )
-        val relatedSeed =
-            seedBuilder.buildRelatedAuthorEtagSeed(
+        val explicitEmptyCursorWeakEtag =
+            seedBuilder.buildCursorFeedWeakEtag(
+                source = "feed-cursor",
+                pageSize = 20,
+                sort = PostSearchSortType1.CREATED_AT,
+                cursor = "",
+                tag = "",
+                data = cursorFeed,
+            )
+        val relatedWithoutExcludeWeakEtag =
+            seedBuilder.buildRelatedAuthorWeakEtag(
+                authorId = 3L,
+                excludePostId = null,
+                limit = 4,
+                posts = listOf(post),
+            )
+        val relatedWithExcludeWeakEtag =
+            seedBuilder.buildRelatedAuthorWeakEtag(
                 authorId = 3L,
                 excludePostId = 7L,
                 limit = 4,
@@ -482,35 +513,37 @@ class PostPublicReadResponseFactoryTest {
             )
 
         // then
-        assertThat(pageSeed).contains("|kw=|tag=|")
-        assertThat(cursorSeed).contains("|cursor=|tag=|hasNext=false|nextCursor=|")
-        assertThat(relatedSeed).contains("|excludePostId=7|")
+        assertThat(defaultPageWeakEtag).isEqualTo(explicitEmptyPageWeakEtag)
+        assertThat(defaultCursorWeakEtag).isEqualTo(explicitEmptyCursorWeakEtag)
+        assertThat(relatedWithExcludeWeakEtag).isNotEqualTo(relatedWithoutExcludeWeakEtag)
     }
 
     @Test
-    @DisplayName("ETag seed builder는 작성자 표현 필드 변경을 공개 read 표현 변경으로 반영한다")
-    fun buildEtagSeedsWithAuthorRepresentationFields() {
+    @DisplayName("Weak ETag builder는 작성자 표현 필드 변경을 공개 read 표현 변경으로 반영한다")
+    fun buildWeakEtagsWithAuthorRepresentationFields() {
         val basePost = feedPost(id = 1L, modifiedAt = Instant.parse("2026-01-01T00:00:00Z"))
         val renamedPost = basePost.copy(authorName = "Renamed Author")
         val usernameChangedPost = basePost.copy(authorUsername = "renamed-author")
         val profileChangedPost = basePost.copy(authorProfileImgUrl = "https://example.com/profile-v2.png")
 
-        val baseFeedSeed = responseFactory.buildFeedPageEtagSeed("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(basePost))
+        val baseFeedEtag = responseFactory.buildFeedPageWeakEtag("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(basePost))
 
-        assertThat(responseFactory.buildFeedPageEtagSeed("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(renamedPost)))
-            .isNotEqualTo(baseFeedSeed)
-        assertThat(responseFactory.buildFeedPageEtagSeed("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(usernameChangedPost)))
-            .isNotEqualTo(baseFeedSeed)
-        assertThat(responseFactory.buildFeedPageEtagSeed("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(profileChangedPost)))
-            .isNotEqualTo(baseFeedSeed)
+        assertThat(responseFactory.buildFeedPageWeakEtag("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(renamedPost)))
+            .isNotEqualTo(baseFeedEtag)
+        assertThat(
+            responseFactory.buildFeedPageWeakEtag("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(usernameChangedPost)),
+        ).isNotEqualTo(baseFeedEtag)
+        assertThat(
+            responseFactory.buildFeedPageWeakEtag("feed", 0, 10, PostSearchSortType1.CREATED_AT, data = pageOf(profileChangedPost)),
+        ).isNotEqualTo(baseFeedEtag)
     }
 
     @Test
-    @DisplayName("canonical summary와 공개 목록 필드 변경은 feed ETag seed를 변경한다")
-    fun buildEtagSeedsWithPublicContentFields() {
+    @DisplayName("canonical summary와 공개 목록 필드 변경은 feed Weak ETag를 변경한다")
+    fun buildWeakEtagsWithPublicContentFields() {
         val basePost = feedPost(id = 1L, modifiedAt = Instant.parse("2026-01-01T00:00:00Z"))
-        val baseFeedSeed =
-            responseFactory.buildFeedPageEtagSeed(
+        val baseFeedEtag =
+            responseFactory.buildFeedPageWeakEtag(
                 "feed",
                 0,
                 10,
@@ -522,41 +555,41 @@ class PostPublicReadResponseFactoryTest {
         val summaryChangedFeed = basePost.copy(summary = "Summary v2")
         val summarySourceChangedFeed = basePost.copy(summarySource = PostSummarySource.MANUAL)
         assertThat(
-            responseFactory.buildFeedPageEtagSeed(
+            responseFactory.buildFeedPageWeakEtag(
                 "feed",
                 0,
                 10,
                 PostSearchSortType1.CREATED_AT,
                 data = pageOf(titleChangedFeed),
             ),
-        ).isNotEqualTo(baseFeedSeed)
+        ).isNotEqualTo(baseFeedEtag)
         assertThat(
-            responseFactory.buildFeedPageEtagSeed(
+            responseFactory.buildFeedPageWeakEtag(
                 "feed",
                 0,
                 10,
                 PostSearchSortType1.CREATED_AT,
                 data = pageOf(summarySourceChangedFeed),
             ),
-        ).isNotEqualTo(baseFeedSeed)
+        ).isNotEqualTo(baseFeedEtag)
         assertThat(
-            responseFactory.buildFeedPageEtagSeed(
+            responseFactory.buildFeedPageWeakEtag(
                 "feed",
                 0,
                 10,
                 PostSearchSortType1.CREATED_AT,
                 data = pageOf(summaryChangedFeed),
             ),
-        ).isNotEqualTo(baseFeedSeed)
+        ).isNotEqualTo(baseFeedEtag)
         assertThat(
-            responseFactory.buildFeedPageEtagSeed(
+            responseFactory.buildFeedPageWeakEtag(
                 "feed",
                 0,
                 10,
                 PostSearchSortType1.CREATED_AT,
                 data = pageOf(basePost.copy(thumbnail = "")),
             ),
-        ).isNotEqualTo(baseFeedSeed)
+        ).isNotEqualTo(baseFeedEtag)
     }
 
     @Test
@@ -661,10 +694,19 @@ class PostPublicReadResponseFactoryTest {
         val tags = listOf(TagCountDto("Kotlin", 3), TagCountDto("한글태그", 1))
         val bootstrap = PublicPostsBootstrapDto(feed = cursorData, tags = tags)
 
+        val expectedUnicodeItem =
+            "99:1794619425678:1234:56789:" +
+                "content=${unicodePost.title.length}:${unicodePost.title}," +
+                "null,${unicodePost.summary.length}:${unicodePost.summary},9:EXTRACTED:" +
+                "author=1:1,${unicodePost.authorName.length}:${unicodePost.authorName},6:aquila," +
+                "${unicodePost.authorProfileImgUrl.length}:${unicodePost.authorProfileImgUrl}:" +
+                "createdAt=1767225600000:publishedAt=-1:published=true:listed=true:" +
+                "tags=1:6:kotlin:category=1:7:backend"
+
         assertThat(responseFactory.buildFeedPageWeakEtag("feed", 2, 10, PostSearchSortType1.HIT_COUNT, " kw ", " tag ", pageData))
             .isEqualTo(
                 etagSupport.toWeakEtag(
-                    responseFactory.buildFeedPageEtagSeed("feed", 2, 10, PostSearchSortType1.HIT_COUNT, " kw ", " tag ", pageData),
+                    "feed|page=2|size=10|sort=HIT_COUNT|kw=kw|tag=tag|total=1|pages=1|items=$expectedUnicodeItem",
                 ),
             )
         assertThat(
@@ -678,29 +720,23 @@ class PostPublicReadResponseFactoryTest {
             ),
         ).isEqualTo(
             etagSupport.toWeakEtag(
-                responseFactory.buildCursorFeedEtagSeed(
-                    "feed-cursor",
-                    10,
-                    PostSearchSortType1.LIKES_COUNT,
-                    " 1:2:3 ",
-                    " tag ",
-                    cursorData,
-                ),
+                "feed-cursor|size=10|sort=LIKES_COUNT|cursor=1:2:3|tag=tag|hasNext=true|" +
+                    "nextCursor=1:2:3:99:CREATED_AT:abc|items=$expectedUnicodeItem",
             ),
         )
         assertThat(responseFactory.buildTagsWeakEtag(tags))
-            .isEqualTo(etagSupport.toWeakEtag(responseFactory.buildTagsEtagSeed(tags)))
+            .isEqualTo(etagSupport.toWeakEtag("Kotlin:3|한글태그:1"))
         assertThat(responseFactory.buildRelatedAuthorWeakEtag(7L, null, 4, listOf(unicodePost)))
-            .isEqualTo(etagSupport.toWeakEtag(responseFactory.buildRelatedAuthorEtagSeed(7L, null, 4, listOf(unicodePost))))
+            .isEqualTo(
+                etagSupport.toWeakEtag(
+                    "related-author|authorId=7|excludePostId=0|limit=4|items=$expectedUnicodeItem",
+                ),
+            )
         assertThat(responseFactory.buildBootstrapWeakEtag(10, PostSearchSortType1.CREATED_AT, "Kotlin", bootstrap))
             .isEqualTo(
                 etagSupport.toWeakEtag(
-                    responseFactory.buildBootstrapEtagSeed(
-                        10,
-                        PostSearchSortType1.CREATED_AT,
-                        "Kotlin",
-                        bootstrap,
-                    ),
+                    "bootstrap-explore-cursor|size=10|sort=CREATED_AT|cursor=|tag=Kotlin|hasNext=true|" +
+                        "nextCursor=1:2:3:99:CREATED_AT:abc|items=$expectedUnicodeItem|tags=Kotlin:3|한글태그:1",
                 ),
             )
 
@@ -733,33 +769,30 @@ class PostPublicReadResponseFactoryTest {
             )
         assertThat(notModified.statusCode.value()).isEqualTo(304)
 
-        assertThat(
+        val defaultFeedWeakEtag =
             responseFactory.buildFeedPageWeakEtag(
                 source = "feed",
                 page = 0,
                 pageSize = 10,
                 sort = PostSearchSortType1.CREATED_AT,
                 data = pageOf(unicodePost),
-            ),
-        ).isNotBlank()
-        assertThat(
+            )
+        val defaultCursorWeakEtag =
             responseFactory.buildCursorFeedWeakEtag(
                 source = "feed-cursor",
                 pageSize = 10,
                 sort = PostSearchSortType1.CREATED_AT,
                 cursor = null,
                 data = cursorData,
-            ),
-        ).isNotBlank()
-        assertThat(
-            responseFactory.buildCursorFeedEtagSeed(
-                source = "feed-cursor",
-                pageSize = 10,
-                sort = PostSearchSortType1.CREATED_AT,
-                cursor = null,
-                data = cursorData,
-            ),
-        ).contains("tag=|")
+            )
+        assertThat(defaultFeedWeakEtag).isNotBlank()
+        assertThat(defaultCursorWeakEtag)
+            .isEqualTo(
+                etagSupport.toWeakEtag(
+                    "feed-cursor|size=10|sort=CREATED_AT|cursor=|tag=|hasNext=true|" +
+                        "nextCursor=1:2:3:99:CREATED_AT:abc|items=$expectedUnicodeItem",
+                ),
+            )
 
         val seedBuilder = PostPublicReadEtagSeedBuilder()
         assertThat(
@@ -770,7 +803,7 @@ class PostPublicReadResponseFactoryTest {
                 sort = PostSearchSortType1.CREATED_AT,
                 data = pageOf(unicodePost),
             ),
-        ).isNotBlank()
+        ).isEqualTo(defaultFeedWeakEtag)
         assertThat(
             seedBuilder.buildCursorFeedWeakEtag(
                 source = "feed-cursor",
@@ -779,7 +812,7 @@ class PostPublicReadResponseFactoryTest {
                 cursor = null,
                 data = cursorData,
             ),
-        ).isNotBlank()
+        ).isEqualTo(defaultCursorWeakEtag)
 
         val createdAt = Instant.parse("2026-11-18T01:02:03Z")
         val modifiedAt = Instant.parse("2026-11-18T02:03:04Z")

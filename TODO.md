@@ -6,6 +6,4 @@
 - [ ] [P2] 미사용 추천 랭킹 파이프라인(PostRecommendRankingService/FeatureStore) 활용 또는 쓰기 경로 피처 갱신 오버헤드 정리 결정
 
 ## P3 — 백엔드 구조 분해·코드 위생
-- [ ] [P3] REFACTORING_ROADMAP Phase 2/PR-5 마무리: 거대 서비스(PostApplicationService 1,923줄, PostPublicReadQueryService 1,184줄, PostRepositoryImpl 1,102줄) 유스케이스·쿼리 단위 분해
-- [ ] [P3] PostRepositoryImpl의 Hibernate loadedState 직접 변조 제거 및 안전한 영속성 경로로 치환
-- [ ] [P3] 죽은 문자열 기반 ETag 빌더(PostPublicReadEtagSeedBuilder), 중복 DTO 필드(authorUsername/authorProfileImageDirectUrl), NoSuchElementException 불일치 정리
+- [ ] [P3] 중복 DTO 필드(`authorUsername`/`authorProfileImageDirectUrl`) 정리 (웹 전환 완료 후 제거 예정)

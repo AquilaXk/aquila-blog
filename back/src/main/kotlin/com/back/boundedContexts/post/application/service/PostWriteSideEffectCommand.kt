@@ -3,7 +3,14 @@ package com.back.boundedContexts.post.application.service
 import com.back.global.storage.application.UploadedFileUrlCodec
 import com.back.global.task.annotation.Task
 import com.back.global.task.annotation.TaskPayloadSensitivity
+import com.back.global.task.application.TaskFacade
+import com.back.standard.dto.EventPayload
 import com.back.standard.dto.TaskPayload
+import org.slf4j.Logger
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
+import tools.jackson.databind.ObjectMapper
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 
 @Task(
@@ -100,7 +107,119 @@ internal data class PostWriteSideEffectCommand(
     val preExtractedCurrentKeys: UploadedFileUrlCodec.PartitionedObjectKeys? = null,
     val seriesNames: List<String> = emptyList(),
     val clearSeriesOnPublicWrite: Boolean = true,
+) {
+    fun toTaskPayload(
+        domainEvent: EventPayload?,
+        objectMapper: ObjectMapper,
+    ): PostWriteSideEffectPayload =
+        PostWriteSideEffectPayload(
+            uid = taskUid(domainEvent),
+            aggregateType = domainEvent?.aggregateType ?: "Post",
+            aggregateId = postId,
+            postId = postId,
+            attachmentKeys =
+                PostAttachmentObjectKeySnapshot.fromContents(
+                    previousContent = previousContent,
+                    currentContent = currentContent,
+                    deletedContent = deletedContent,
+                    preExtractedCurrentKeys = preExtractedCurrentKeys,
+                ),
+            beforeTags = beforeTags,
+            afterTags = afterTags,
+            cacheInvalidationTargets = cacheInvalidationScope.targets(),
+            evictReason = evictReason,
+            recommendationAction = recommendationAction,
+            domainEventType = domainEvent?.javaClass?.name,
+            domainEventJson = domainEvent?.let(objectMapper::writeValueAsString),
+        )
+
+    private fun taskUid(domainEvent: EventPayload?): UUID {
+        domainEvent?.uid?.let { eventUid ->
+            return UUID.nameUUIDFromBytes(
+                "${PostWriteSideEffectPayload.TASK_TYPE}:$eventUid".toByteArray(StandardCharsets.UTF_8),
+            )
+        }
+        return operationUid
+    }
+}
+
+internal class QueuedPostSideEffect(
+    val command: PostWriteSideEffectCommand,
+    val domainEvent: EventPayload?,
 )
+
+internal class PostWriteSideEffectDispatcher(
+    private val taskFacade: TaskFacade,
+    private val objectMapper: ObjectMapper,
+    private val postReadCacheInvalidator: PostReadCacheInvalidator?,
+    private val logger: Logger,
+) {
+    fun enqueue(
+        command: PostWriteSideEffectCommand,
+        domainEvent: EventPayload?,
+    ) {
+        taskFacade.addToQueue(command.toTaskPayload(domainEvent, objectMapper))
+        invalidateReadCacheAfterCommit(command)
+    }
+
+    fun invalidatePublicDetailCountersAfterCommit(
+        postId: Long,
+        reason: String,
+    ) {
+        val invalidator = postReadCacheInvalidator ?: return
+        scheduleCacheInvalidationAfterCommit(postId) {
+            invalidator.invalidatePublicDetailCounters(postId, reason)
+        }
+    }
+
+    fun scheduleCacheInvalidationAfterCommit(
+        postId: Long,
+        action: () -> Unit,
+    ) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                object : TransactionSynchronization {
+                    override fun afterCommit() {
+                        runImmediateCacheInvalidation(postId, action)
+                    }
+                },
+            )
+        } else {
+            runImmediateCacheInvalidation(postId, action)
+        }
+    }
+
+    private fun invalidateReadCacheAfterCommit(command: PostWriteSideEffectCommand) {
+        val invalidator = postReadCacheInvalidator ?: return
+        if (command.cacheInvalidationScope.isEmpty()) return
+        val request =
+            PostReadCacheInvalidationRequest(
+                postId = command.postId,
+                beforeTags = command.beforeTags,
+                afterTags = command.afterTags,
+                seriesNames = command.seriesNames,
+                clearSeriesOnPublicWrite = command.clearSeriesOnPublicWrite,
+                scope = command.cacheInvalidationScope,
+                evictReason = command.evictReason,
+            )
+        scheduleCacheInvalidationAfterCommit(command.postId) {
+            invalidator.invalidate(request)
+        }
+    }
+
+    private fun runImmediateCacheInvalidation(
+        postId: Long,
+        action: () -> Unit,
+    ) {
+        runCatching(action).onFailure { exception ->
+            logger.warn(
+                "Immediate post read cache invalidation failed for postId={}; async task will retry",
+                postId,
+                exception,
+            )
+        }
+    }
+}
 
 enum class PostRecommendationSideEffect {
     REFRESH,
@@ -168,6 +287,32 @@ internal sealed class PostReadCacheInvalidationScope(
                 None
             } else {
                 Explicit(targets)
+            }
+
+        fun forLifecycle(
+            published: Boolean,
+            listed: Boolean,
+            publicScope: PostReadCacheInvalidationScope,
+        ): PostReadCacheInvalidationScope =
+            when {
+                published && listed -> publicScope
+                published -> AdminPostListAndDetail
+                else -> AdminPostListOnly
+            }
+
+        fun buildPublicPostChangeImpacts(
+            listingVisibilityChanged: Boolean,
+            titleChanged: Boolean,
+            contentChanged: Boolean,
+            tagChanged: Boolean,
+            summaryChanged: Boolean,
+        ): Set<PostPublicChangeImpact> =
+            buildSet {
+                if (listingVisibilityChanged) add(PostPublicChangeImpact.LISTING_VISIBILITY)
+                if (titleChanged) add(PostPublicChangeImpact.TITLE)
+                if (contentChanged) add(PostPublicChangeImpact.CONTENT)
+                if (tagChanged) add(PostPublicChangeImpact.TAG)
+                if (summaryChanged) add(PostPublicChangeImpact.SUMMARY)
             }
 
         private fun targetsForModifiedPublicPost(impacts: Set<PostPublicChangeImpact>): Set<PostReadCacheInvalidationTarget> =

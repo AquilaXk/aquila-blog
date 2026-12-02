@@ -247,6 +247,72 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
     }
 
     @Test
+    @DisplayName("트랜잭션 내 incrementHit·incrementLike·decrementLike 실행은 DB 카운터와 attr을 갱신하되 post.modifiedAt은 유지한다")
+    fun counterMutationsInsideTransactionUpdateDbCountersWithoutChangingModifiedAt() {
+        val admin = actorApplicationService.findByEmail("admin@test.com")!!
+        val post =
+            requireNotNull(
+                transactionTemplate.execute {
+                    postApplicationService.write(
+                        author = admin,
+                        title = "modifiedAt invariant counter source",
+                        content = "modifiedAt invariant content",
+                        published = true,
+                        listed = true,
+                        summaryMode = PostSummaryMode.AUTO,
+                    )
+                },
+            )
+        val initialModifiedAt = post.modifiedAt
+        val initialVersion = post.version
+
+        transactionTemplate.executeWithoutResult {
+            val loaded = postApplicationService.findById(post.id)!!
+            postApplicationService.incrementHit(loaded)
+            assertThat(loaded.hitCount).isEqualTo(1)
+            assertThat(loaded.hitCountAttr?.intValue).isEqualTo(1)
+        }
+        transactionTemplate.executeWithoutResult {
+            val loaded = postApplicationService.findById(post.id)!!
+            postApplicationService.incrementHit(loaded)
+            assertThat(loaded.hitCount).isEqualTo(2)
+            assertThat(loaded.hitCountAttr?.intValue).isEqualTo(2)
+        }
+        transactionTemplate.executeWithoutResult {
+            val loaded = postApplicationService.findById(post.id)!!
+            postApplicationService.incrementLike(loaded)
+            assertThat(loaded.likesCount).isEqualTo(1)
+            assertThat(loaded.likesCountAttr?.intValue).isEqualTo(1)
+        }
+        transactionTemplate.executeWithoutResult {
+            val loaded = postApplicationService.findById(post.id)!!
+            postApplicationService.incrementLike(loaded)
+            assertThat(loaded.likesCount).isEqualTo(2)
+            assertThat(loaded.likesCountAttr?.intValue).isEqualTo(2)
+        }
+        transactionTemplate.executeWithoutResult {
+            val loaded = postApplicationService.findById(post.id)!!
+            postApplicationService.decrementLike(loaded)
+            assertThat(loaded.likesCount).isEqualTo(1)
+            assertThat(loaded.likesCountAttr?.intValue).isEqualTo(1)
+        }
+
+        val reloaded =
+            requireNotNull(
+                transactionTemplate.execute {
+                    val found = postApplicationService.findById(post.id)!!
+                    assertThat(found.hitCountAttr?.intValue).isEqualTo(2)
+                    assertThat(found.likesCountAttr?.intValue).isEqualTo(1)
+                    found
+                },
+            )
+        assertThat(reloaded.hitCount).isEqualTo(2)
+        assertThat(reloaded.likesCount).isEqualTo(1)
+        assertThat(reloaded.modifiedAt).isEqualTo(initialModifiedAt)
+        assertThat(reloaded.version).isEqualTo(initialVersion)
+    }
+
+    @Test
     @DisplayName("글 작성 트랜잭션이 commit되면 durable task 실행으로 첨부파일·추천 후속 작업을 처리한다")
     fun writeCommitRunsSideEffects() {
         // given

@@ -313,7 +313,7 @@ class ApiV1PostPublicReadControllerAdjacentTest {
     }
 
     @Test
-    @DisplayName("buildAdjacentEtagSeed 및 buildAdjacentWeakEtag 일관성 검증")
+    @DisplayName("buildAdjacentWeakEtag 일관성 검증")
     fun etagSeedAndWeakEtagConsistency() {
         val dto1 =
             AdjacentPostsDto(
@@ -322,14 +322,13 @@ class ApiV1PostPublicReadControllerAdjacentTest {
             )
         val dto2 = AdjacentPostsDto(null, null)
 
-        val seed1 = postPublicReadResponseFactory.buildAdjacentEtagSeed(2L, dto1)
         val weakEtag1 = postPublicReadResponseFactory.buildAdjacentWeakEtag(2L, dto1)
-        val seed2 = postPublicReadResponseFactory.buildAdjacentEtagSeed(2L, dto2)
+        val weakEtag1Repeat = postPublicReadResponseFactory.buildAdjacentWeakEtag(2L, dto1)
         val weakEtag2 = postPublicReadResponseFactory.buildAdjacentWeakEtag(2L, dto2)
+        val expectedEmpty = PostPublicReadEtagSupport().toWeakEtag("adjacent|id=2|prev=|next=")
 
-        assertThat(seed1).contains("adjacent|id=2")
-        assertThat(weakEtag1).startsWith("W/\"")
-        assertThat(weakEtag2).startsWith("W/\"")
+        assertThat(weakEtag1).startsWith("W/\"").isEqualTo(weakEtag1Repeat)
+        assertThat(weakEtag2).startsWith("W/\"").isEqualTo(expectedEmpty)
         assertThat(weakEtag1).isNotEqualTo(weakEtag2)
     }
 

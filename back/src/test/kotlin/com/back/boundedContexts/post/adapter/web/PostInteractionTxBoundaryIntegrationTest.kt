@@ -5,7 +5,9 @@ import com.back.boundedContexts.post.application.port.input.PostUseCase
 import com.back.boundedContexts.post.application.port.output.PostAttrRepositoryPort
 import com.back.boundedContexts.post.application.port.output.PostLikeRepositoryPort
 import com.back.boundedContexts.post.application.port.output.PostRepositoryPort
+import com.back.boundedContexts.post.application.service.PostLikeReconciliationService
 import com.back.boundedContexts.post.domain.Post
+import com.back.boundedContexts.post.domain.postMixin.HIT_COUNT
 import com.back.boundedContexts.post.domain.postMixin.LIKES_COUNT
 import com.back.boundedContexts.post.model.PostSummaryMode
 import com.back.standard.extensions.getOrThrow
@@ -69,6 +71,9 @@ class PostInteractionTxBoundaryIntegrationTest : BaseSeededIntegrationTest() {
 
     @Autowired
     private lateinit var entityManager: EntityManager
+
+    @Autowired
+    private lateinit var postLikeReconciliationService: PostLikeReconciliationService
 
     @AfterEach
     fun cleanup() {
@@ -326,6 +331,88 @@ class PostInteractionTxBoundaryIntegrationTest : BaseSeededIntegrationTest() {
         }
 
         assertLikesConvergedToZero(post)
+    }
+
+    @Test
+    @DisplayName("트랜잭션 내 incrementHit/incrementLike/decrementLike 및 reconcileRecentlyTouchedPosts는 DB 카운터·attr을 갱신하고 post.modifiedAt을 보존한다")
+    fun entityCounterUpdatesAndLikeReconciliationPreservePostModifiedAtInsideTransaction() {
+        val author = actorApplicationService.findByEmail("user1@test.com").getOrThrow()
+        val post =
+            requireNotNull(
+                transactionTemplate.execute {
+                    postUseCase.write(
+                        author = author,
+                        title = "tx 카운터 modifiedAt 보존 테스트",
+                        content = "tags: counter\n\n본문입니다.",
+                        published = true,
+                        listed = true,
+                        summaryMode = PostSummaryMode.AUTO,
+                    )
+                },
+            )
+        val initialModifiedAt = post.modifiedAt
+        val initialVersion = post.version
+
+        transactionTemplate.executeWithoutResult {
+            val loaded = postUseCase.findById(post.id).getOrThrow()
+            postUseCase.incrementHit(loaded)
+            postUseCase.incrementLike(loaded)
+            postUseCase.incrementLike(loaded)
+            postUseCase.decrementLike(loaded)
+        }
+
+        val afterMutations = postUseCase.findInteractionReadStateById(post.id)!!
+        assertThat(afterMutations.hitCount).isEqualTo(1)
+        assertThat(afterMutations.likesCount).isEqualTo(1)
+
+        // post_attr는 1인데 post_like 테이블은 3건이고 post.likes_count가 0으로 뒤처진 불일치를 강제 생성
+        val secondMember = actorApplicationService.findByEmail("admin@test.com").getOrThrow()
+        transactionTemplate.executeWithoutResult {
+            entityManager
+                .createNativeQuery("INSERT INTO post_like (id, liker_id, post_id) VALUES (nextval('post_like_seq'), :likerId, :postId)")
+                .setParameter("likerId", author.id)
+                .setParameter("postId", post.id)
+                .executeUpdate()
+            entityManager
+                .createNativeQuery("INSERT INTO post_like (id, liker_id, post_id) VALUES (nextval('post_like_seq'), :likerId, :postId)")
+                .setParameter("likerId", secondMember.id)
+                .setParameter("postId", post.id)
+                .executeUpdate()
+            entityManager
+                .createNativeQuery("UPDATE post SET likes_count = 0 WHERE id = :postId")
+                .setParameter("postId", post.id)
+                .executeUpdate()
+            entityManager
+                .createNativeQuery("UPDATE post_attr SET modified_at = now() WHERE subject_id = :postId AND name = :name")
+                .setParameter("postId", post.id)
+                .setParameter("name", LIKES_COUNT)
+                .executeUpdate()
+        }
+
+        val reconciled = postLikeReconciliationService.reconcileRecentlyTouchedPosts(24, 500)
+        assertThat(reconciled).isGreaterThanOrEqualTo(1)
+
+        val reloaded =
+            requireNotNull(
+                transactionTemplate.execute {
+                    postUseCase.findById(post.id)
+                },
+            )
+        val persistedHitAttr =
+            transactionTemplate.execute {
+                postAttrRepository.findBySubjectAndName(reloaded, HIT_COUNT)?.intValue
+            }
+        val persistedLikesAttr =
+            transactionTemplate.execute {
+                postAttrRepository.findBySubjectAndName(reloaded, LIKES_COUNT)?.intValue
+            }
+
+        assertThat(reloaded.hitCount).isEqualTo(1)
+        assertThat(persistedHitAttr).isEqualTo(1)
+        assertThat(reloaded.likesCount).isEqualTo(2)
+        assertThat(persistedLikesAttr).isEqualTo(2)
+        assertThat(reloaded.modifiedAt).isEqualTo(initialModifiedAt)
+        assertThat(reloaded.version).isEqualTo(initialVersion)
     }
 
     private fun assertLikesConvergedToZero(post: Post) {

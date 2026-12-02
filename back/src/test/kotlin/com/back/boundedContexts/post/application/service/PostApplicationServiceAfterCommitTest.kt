@@ -263,8 +263,14 @@ class PostApplicationServiceAfterCommitTest : BasePostApplicationServiceAfterCom
                     )
                 },
             )
-        val initialModifiedAt = post.modifiedAt
-        val initialVersion = post.version
+        val persistedBaseline =
+            requireNotNull(
+                transactionTemplate.execute {
+                    postApplicationService.findById(post.id)
+                },
+            )
+        val initialModifiedAt = persistedBaseline.modifiedAt
+        val initialVersion = persistedBaseline.version
 
         transactionTemplate.executeWithoutResult {
             val loaded = postApplicationService.findById(post.id)!!

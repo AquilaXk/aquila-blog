@@ -8,7 +8,6 @@ import org.springframework.core.io.ClassPathResource
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
-import org.testcontainers.utility.DockerImageName
 import java.nio.file.Path
 import java.sql.Statement
 import kotlin.io.path.createDirectories
@@ -29,7 +28,7 @@ class FlywayNMinusOneCompatibilityTestcontainersIntegrationTest {
         @Container
         private val postgres =
             PostgreSQLContainer(
-                DockerImageName.parse("jangka512/pgj:latest").asCompatibleSubstituteFor("postgres"),
+                PostgresTestcontainersImage.dockerImageName(),
             ).apply {
                 withDatabaseName("blog_n_minus_one_compatibility")
                 withUsername("postgres")

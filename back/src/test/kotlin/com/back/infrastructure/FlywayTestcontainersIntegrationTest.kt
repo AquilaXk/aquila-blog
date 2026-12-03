@@ -19,7 +19,6 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
-import org.testcontainers.utility.DockerImageName
 import org.yaml.snakeyaml.Yaml
 import java.nio.file.Files
 import java.nio.file.Path
@@ -40,7 +39,7 @@ class FlywayTestcontainersIntegrationTest {
         @Container
         private val postgres =
             PostgreSQLContainer(
-                DockerImageName.parse("jangka512/pgj:latest").asCompatibleSubstituteFor("postgres"),
+                PostgresTestcontainersImage.dockerImageName(),
             ).apply {
                 withDatabaseName("blog_testcontainers")
                 withUsername("postgres")

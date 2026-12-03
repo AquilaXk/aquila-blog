@@ -7,7 +7,6 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
-import org.testcontainers.utility.DockerImageName
 import java.sql.Connection
 import java.sql.Types
 import java.util.UUID
@@ -20,7 +19,7 @@ class SearchRuntimeControlTestcontainersIntegrationTest {
         @Container
         private val postgres =
             PostgreSQLContainer(
-                DockerImageName.parse("jangka512/pgj:latest").asCompatibleSubstituteFor("postgres"),
+                PostgresTestcontainersImage.dockerImageName(),
             ).apply {
                 withDatabaseName("blog_search_runtime_control")
                 withUsername("postgres")

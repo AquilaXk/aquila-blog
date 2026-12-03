@@ -9,7 +9,7 @@ services:
       TZ: Asia/Seoul
     command: redis-server --maxmemory 50mb --maxmemory-policy allkeys-lru --requirepass ${DEV_REDIS_PASSWORD:-dev_redis_password_change_me}
   db_1:
-    image: jangka512/pgj:16-3.15
+    image: ghcr.io/aquilaxk/postgres-pgroonga:18-pgroonga-4.1.0@sha256:0d467a752f23732820f34f97b431884b47f6e8fc8eab7e1414dc31f66a69036e
     container_name: db_1
     ports:
       - "5432:5432"

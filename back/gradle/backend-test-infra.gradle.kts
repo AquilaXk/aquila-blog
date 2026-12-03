@@ -127,7 +127,7 @@ fun Project.startTestInfra() {
             set -euo pipefail
 
             for i in {1..45}; do
-              if docker compose -p $testInfraProjectName -f $testInfraComposeFile exec -T db pg_isready -U postgres -d postgres >/dev/null 2>&1 \
+              if docker compose -p $testInfraProjectName -f $testInfraComposeFile exec -T db sh -lc 'pg_isready -h 127.0.0.1 -p 5432 -U postgres -d postgres >/dev/null 2>&1 && psql -U postgres -d "${'$'}{POSTGRES_DATABASES:-blog_test}" -tAc "SELECT 1;" >/dev/null 2>&1' \
                 && [ "$(docker compose -p $testInfraProjectName -f $testInfraComposeFile exec -T redis redis-cli --no-auth-warning -a "${'$'}TEST_REDIS_PASSWORD" PING 2>/dev/null | tr -d '\r')" = "PONG" ]; then
                 exit 0
               fi

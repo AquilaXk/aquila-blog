@@ -9,7 +9,6 @@ import org.junit.jupiter.api.TestMethodOrder
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
-import org.testcontainers.utility.DockerImageName
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.sql.Connection
 import java.sql.Timestamp
@@ -33,7 +32,7 @@ class TaskAtomicInsertTestcontainersIntegrationTest {
         @Container
         private val postgres =
             PostgreSQLContainer(
-                DockerImageName.parse("jangka512/pgj:latest").asCompatibleSubstituteFor("postgres"),
+                PostgresTestcontainersImage.dockerImageName(),
             ).apply {
                 withDatabaseName("blog_task_atomic_insert")
                 withUsername("postgres")

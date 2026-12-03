@@ -11,7 +11,6 @@ import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
-import org.testcontainers.utility.DockerImageName
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -25,7 +24,7 @@ class PostTagIndexCutoverTestcontainersIntegrationTest {
         @Container
         private val postgres =
             PostgreSQLContainer(
-                DockerImageName.parse("jangka512/pgj:latest").asCompatibleSubstituteFor("postgres"),
+                PostgresTestcontainersImage.dockerImageName(),
             ).apply {
                 withDatabaseName("blog_post_tag_index_cutover")
                 withUsername("postgres")

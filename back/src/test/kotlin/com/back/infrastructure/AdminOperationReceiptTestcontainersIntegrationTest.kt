@@ -14,7 +14,6 @@ import org.springframework.data.jpa.repository.Query
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
-import org.testcontainers.utility.DockerImageName
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.sql.Connection
 import java.sql.Types
@@ -32,7 +31,7 @@ class AdminOperationReceiptTestcontainersIntegrationTest {
         @Container
         private val postgres =
             PostgreSQLContainer(
-                DockerImageName.parse("jangka512/pgj:latest").asCompatibleSubstituteFor("postgres"),
+                PostgresTestcontainersImage.dockerImageName(),
             ).apply {
                 withDatabaseName("blog_admin_operation_receipt")
                 withUsername("postgres")

@@ -345,3 +345,102 @@ test("infra-images workflow is strictly manual dispatch, scans both arches befor
   assert.doesNotMatch(source, /:latest\b/)
   assert.match(source, /GITHUB_REF.*refs\/heads\/main/)
 })
+
+test("postgres-pgroonga published digest is aligned across Testcontainers, compose, restore drill, and env example", () => {
+  const ktHelper = readFileSync(
+    path.join(repoRoot, "back/src/test/kotlin/com/back/infrastructure/PostgresTestcontainersImage.kt"),
+    "utf8",
+  )
+  const digestParts = ktHelper.match(
+    /"(ghcr\.io\/aquilaxk\/postgres-pgroonga:18-pgroonga-4\.1\.0@)"\s*\+\s*"(sha256:[a-f0-9]{64})"/,
+  )
+  assert.ok(digestParts, "PostgresTestcontainersImage.kt must pin ghcr.io/aquilaxk/postgres-pgroonga by sha256 digest")
+  const pinnedRef = `${digestParts[1]}${digestParts[2]}`
+
+  for (const relPath of [
+    "back/testInfra/docker-compose.yml",
+    "back/devInfra/docker-compose.yml",
+    "deploy/homeserver/.env.prod.example",
+    "tools/test/verify-external-backup-restore-drill.sh",
+  ]) {
+    const content = readFileSync(path.join(repoRoot, relPath), "utf8")
+    assert.ok(content.includes(pinnedRef), `${relPath} must reference published ${pinnedRef}`)
+    assert.doesNotMatch(content, /jangka512\/pgj/, `${relPath} must not reference retired jangka512/pgj`)
+  }
+})
+
+test("pgroonga_precheck.sh waits for db_1 readiness after recreate and fails closed on invalid or exhausted attempts", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "aquila-pgroonga-precheck-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const mockBin = path.join(dir, "bin")
+  const deployDir = path.join(dir, "deploy")
+  const counterFile = path.join(dir, "ready-count")
+  spawnSync("mkdir", ["-p", mockBin, deployDir])
+
+  const precheckCopy = path.join(deployDir, "pgroonga_precheck.sh")
+  writeFileSync(precheckCopy, readFileSync(path.join(repoRoot, "deploy/homeserver/pgroonga_precheck.sh"), "utf8"))
+  chmodSync(precheckCopy, 0o755)
+  writeFileSync(path.join(deployDir, "materialize_service_env.sh"), "#!/usr/bin/env bash\nexit 0\n")
+  chmodSync(path.join(deployDir, "materialize_service_env.sh"), 0o755)
+  writeFileSync(path.join(deployDir, "docker-compose.prod.yml"), "services: {}\n")
+  writeFileSync(path.join(deployDir, ".env.prod"), "CUSTOM_PROD_DBNAME=blog_prod\n")
+
+  writeFileSync(
+    path.join(mockBin, "docker"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+args="$*"
+if [[ "$args" == *"up -d db_1"* ]]; then
+  exit 0
+fi
+if [[ "$args" == *"pg_isready"* ]]; then
+  count="$(cat "${counterFile}")"
+  if (( count > 0 )); then
+    echo "$((count - 1))" > "${counterFile}"
+    exit 1
+  fi
+  exit 0
+fi
+if [[ "$args" == *"CREATE EXTENSION IF NOT EXISTS pgroonga"* ]]; then
+  exit 0
+fi
+if [[ "$args" == *"pg_extension"* || "$args" == *"&@~"* ]]; then
+  echo "t"
+  exit 0
+fi
+exit 0
+`,
+  )
+  chmodSync(path.join(mockBin, "docker"), 0o755)
+
+  const stagedImage = "ghcr.io/aquilaxk/aquila-blog-back@sha256:" + "a".repeat(64)
+  const runPrecheck = (failCount, attempts) => {
+    writeFileSync(counterFile, String(failCount))
+    return spawnSync("bash", [precheckCopy], {
+      encoding: "utf8",
+      env: {
+        PATH: `${mockBin}:/usr/bin:/bin`,
+        STAGED_BACK_IMAGE: stagedImage,
+        AQUILA_PGROONGA_PRECHECK_DB_READY_ATTEMPTS: String(attempts),
+      },
+    })
+  }
+
+  // Succeeds after 2 transient startup failures during container recreate.
+  const recovered = runPrecheck(2, 5)
+  assert.equal(recovered.status, 0, recovered.stderr)
+  assert.equal(readFileSync(counterFile, "utf8").trim(), "0")
+  assert.match(recovered.stdout, /pgroonga precheck passed/)
+
+  // Fails closed when readiness attempts are exhausted.
+  const exhausted = runPrecheck(5, 2)
+  assert.notEqual(exhausted.status, 0)
+  assert.match(exhausted.stderr, /code=db_not_ready/)
+
+  // Fails closed on invalid readiness attempt counts.
+  for (const invalid of ["0", "-1", "abc"]) {
+    const rejected = runPrecheck(0, invalid)
+    assert.notEqual(rejected.status, 0, `must reject invalid attempts: ${invalid}`)
+    assert.match(rejected.stderr, /code=invalid_db_ready_attempts/)
+  }
+})

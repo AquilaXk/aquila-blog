@@ -2,7 +2,7 @@ name: aquila_blog_test
 
 services:
   db:
-    image: jangka512/pgj:latest
+    image: ghcr.io/aquilaxk/postgres-pgroonga:18-pgroonga-4.1.0@sha256:0d467a752f23732820f34f97b431884b47f6e8fc8eab7e1414dc31f66a69036e
     ports:
       - "${TEST_DB_PORT:-15432}:5432"
     environment:
@@ -29,7 +29,7 @@ services:
       -c tcp_keepalives_count=6
       -c idle_in_transaction_session_timeout=60000
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U postgres -d postgres && psql -U postgres -d \"${DB_BASE_NAME:-blog}_test\" -tAc \"SELECT 1;\""]
       interval: 5s
       timeout: 5s
       retries: 20

@@ -256,7 +256,7 @@ const baseHomeServerEnv = [
   "PROMTAIL_IMAGE=grafana/promtail@sha256:1111111111111111111111111111111111111111111111111111111111111111",
   "NODE_RUNTIME_IMAGE=node@sha256:2222222222222222222222222222222222222222222222222222222222222222",
   "REDIS_IMAGE=redis@sha256:3333333333333333333333333333333333333333333333333333333333333333",
-  "DB_IMAGE=jangka512/pgj@sha256:5555555555555555555555555555555555555555555555555555555555555555",
+  "DB_IMAGE=ghcr.io/aquilaxk/postgres-pgroonga@sha256:5555555555555555555555555555555555555555555555555555555555555555",
   "MINIO_IMAGE=minio/minio@sha256:6666666666666666666666666666666666666666666666666666666666666666",
   "MINIO_MC_IMAGE=ghcr.io/aquilaxk/minio-mc:RELEASE.2026-09-16T00-00-00Z@sha256:cfc83108c3abb371f8fb84d99c1fdc88f8c237e022409b0081fb7c0a3be634dd",
   "AQUILA_EXTERNAL_STORAGE_ROOT=/mnt/aquila-blog-data",
@@ -1346,7 +1346,6 @@ test("외부 백업은 compose 평가 전에 누락된 runtime image env를 보�
     ["LOKI_IMAGE", "grafana/loki:3.0.0"],
     ["PROMTAIL_IMAGE", "grafana/promtail:3.0.0"],
     ["NODE_RUNTIME_IMAGE", "node:20-alpine"],
-    ["DB_IMAGE", "jangka512/pgj:latest"],
     ["REDIS_IMAGE", "redis:7-alpine"],
   ]
 
@@ -1358,16 +1357,25 @@ test("외부 백업은 compose 평가 전에 누락된 runtime image env를 보�
     )
   }
 
-  assert.doesNotMatch(
-    externalBackupScript,
-    /ensure_image_env_key_from_local_digest "MINIO_IMAGE"/,
-    "external backup must not synthesize a mutable MinIO image when MINIO_IMAGE is absent",
-  )
-  assert.match(
-    externalBackupScript,
-    /require_digest_image_env_key "MINIO_IMAGE"/,
-    "external backup must require the source-owned immutable MinIO image",
-  )
+  for (const sourceOwnedKey of ["DB_IMAGE", "MINIO_IMAGE"]) {
+    assert.doesNotMatch(
+      externalBackupScript,
+      new RegExp(`ensure_image_env_key_from_local_digest "${sourceOwnedKey}"`),
+      `external backup must not synthesize a mutable image when ${sourceOwnedKey} is absent`,
+    )
+    assert.match(
+      externalBackupScript,
+      new RegExp(`require_digest_image_env_key "${sourceOwnedKey}"`),
+      `external backup must require the source-owned immutable ${sourceOwnedKey}`,
+    )
+  }
+
+  const deployScript = readFileSync(deployScriptPath, "utf8")
+  const remoteRolloutScript = readFileSync(path.join(repoRoot, "deploy/homeserver/remote_backend_rollout.sh"), "utf8")
+  assert.doesNotMatch(deployScript, /ensure_image_env_key_from_local_digest "DB_IMAGE"/)
+  assert.match(deployScript, /require_digest_image_env_key "DB_IMAGE"/)
+  assert.doesNotMatch(remoteRolloutScript, /ensure_image_key_from_local_digest "DB_IMAGE"/)
+  assert.match(remoteRolloutScript, /require_digest_image_key "DB_IMAGE"/)
 
   const imageGuardBody = externalBackupScript.slice(
     externalBackupScript.indexOf("ensure_image_env_key_from_local_digest() {"),
@@ -3318,6 +3326,14 @@ test("pgroonga precheck keeps boolean query parsing resistant to stdout pollutio
   )
   assert.match(precheckScript, /\[\[ "\$\{PGROONGA_EXT_OK\}" != "t" \]\]/)
   assert.match(precheckScript, /\[\[ "\$\{PGROONGA_OP_OK\}" != "t" \]\]/)
+  assert.match(precheckScript, /wait_for_db_ready\(\) \{/)
+  assert.match(precheckScript, /pg_isready -h 127\.0\.0\.1 -p 5432 -U postgres -d '\$\{TARGET_DB_NAME\}'/)
+  assert.match(precheckScript, /if ! wait_for_db_ready; then/)
+  assert.match(precheckScript, /pgroonga_precheck_fail "db_not_ready"/)
+  assert(
+    precheckScript.indexOf("if ! wait_for_db_ready; then") < precheckScript.indexOf("CREATE EXTENSION IF NOT EXISTS pgroonga"),
+    "pgroonga precheck must wait for PostgreSQL readiness after compose up -d db_1",
+  )
 })
 
 test("blue-green deploy pauses autoheal while staging a candidate backend", () => {
@@ -5832,7 +5848,7 @@ test("restore_external_backup_drill.sh는 정상·오류 종료 모두에서 복
         `AQUILA_BACKUP_ROOT=${backupRoot}`,
         `AQUILA_BACKUP_ENCRYPTION_KEY_FILE=${keyFile}`,
         `AQUILA_RESTORE_PRIVACY_GATE_SCRIPT=${privacyScript}`,
-        "DB_IMAGE=jangka512/pgj@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "DB_IMAGE=ghcr.io/aquilaxk/postgres-pgroonga@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "MINIO_IMAGE=ghcr.io/aquilaxk/minio@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "AQUILA_BACKUP_MIN_FREE_PERCENT=0",
       ].join("\n") + "\n",

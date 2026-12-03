@@ -1321,7 +1321,6 @@ validate_required_runtime_env() {
   ensure_image_env_key_from_local_digest "LOKI_IMAGE" "grafana/loki:3.0.0"
   ensure_image_env_key_from_local_digest "PROMTAIL_IMAGE" "grafana/promtail:3.0.0"
   ensure_image_env_key_from_local_digest "NODE_RUNTIME_IMAGE" "node:20-alpine"
-  ensure_image_env_key_from_local_digest "DB_IMAGE" "jangka512/pgj:latest"
   ensure_image_env_key_from_local_digest "REDIS_IMAGE" "redis:7-alpine"
   require_digest_image_env_key "CLOUDFLARED_IMAGE"
   require_digest_image_env_key "AUTOHEAL_IMAGE"

@@ -18,8 +18,8 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
-minio_image="ghcr.io/aquilaxk/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372"
-mc_image="ghcr.io/aquilaxk/minio-mc:RELEASE.2026-09-16T00-00-00Z@sha256:cfc83108c3abb371f8fb84d99c1fdc88f8c237e022409b0081fb7c0a3be634dd"
+minio_image="ghcr.io/aquilaxk/minio:RELEASE.2026-11-12T00-00-00Z@sha256:cc0a34c0fae351453eb84602a6d5cc382d89e83086534685cb862b2348bd0f02"
+mc_image="ghcr.io/aquilaxk/minio-mc:RELEASE.2026-11-12T00-00-00Z@sha256:b63e76cb10e9038133a3826c02ba842e6f9242395ffdd2c9d28f00f1433df87f"
 node_image="node@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293"
 suffix="$$"
 container_name="aquila-minio-identity-${suffix}"

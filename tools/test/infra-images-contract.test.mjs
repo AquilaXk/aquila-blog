@@ -565,3 +565,55 @@ test("blue_green_deploy.sh and rollback_last_deploy.sh wait for db_1 TCP and SEL
     assert.ok(upIndex > 0 && waitCallIndex > upIndex && sqlCallIndex > waitCallIndex, `${name} must wait for db_1 after compose up and before ${sqlCall}`)
   }
 })
+
+test("minio and minio-mc published digests are aligned across contract, scripts, tests, and docs", () => {
+  const contract = JSON.parse(readFileSync(path.join(repoRoot, "deploy/env/env.contract.json"), "utf8"))
+  const mcKey = contract.targets["home-server-source"].keys.find((entry) => entry.name === "MINIO_MC_IMAGE")
+  assert.ok(mcKey && Array.isArray(mcKey.allowedValues) && mcKey.allowedValues.length === 1)
+  const pinnedMcRef = mcKey.allowedValues[0]
+  assert.match(pinnedMcRef, /^ghcr\.io\/aquilaxk\/minio-mc:RELEASE\.2026-11-12T00-00-00Z@sha256:[a-f0-9]{64}$/)
+
+  const envExample = readFileSync(path.join(repoRoot, "deploy/homeserver/.env.prod.example"), "utf8")
+  const minioMatch = envExample.match(
+    /^MINIO_IMAGE=(ghcr\.io\/aquilaxk\/minio:RELEASE\.2026-11-12T00-00-00Z@sha256:[a-f0-9]{64})$/m,
+  )
+  assert.ok(minioMatch, ".env.prod.example must pin published MINIO_IMAGE digest")
+  const pinnedMinioRef = minioMatch[1]
+
+  const retiredPattern =
+    /b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372|cfc83108c3abb371f8fb84d99c1fdc88f8c237e022409b0081fb7c0a3be634dd/
+
+  const mcConsumers = [
+    "deploy/env/env.contract.json",
+    "deploy/homeserver/minio_service_identity.sh",
+    "deploy/homeserver/.env.prod.example",
+    "tools/test/env-contract.test.mjs",
+    "tools/test/minio-service-account-contract.test.mjs",
+    "tools/test/minio-service-account-integration.test.sh",
+    "docs/ops/security-scan-merge-gate.md",
+  ]
+  for (const relPath of mcConsumers) {
+    const content = readFileSync(path.join(repoRoot, relPath), "utf8")
+    const expectedMcText = relPath === "docs/ops/security-scan-merge-gate.md"
+      ? pinnedMcRef.replace("ghcr.io/aquilaxk/minio-mc:", "")
+      : pinnedMcRef
+    assert.ok(content.includes(expectedMcText), `${relPath} must reference published ${expectedMcText}`)
+    assert.doesNotMatch(content, retiredPattern, `${relPath} must not reference retired MinIO digests`)
+  }
+
+  const minioConsumers = [
+    "deploy/homeserver/.env.prod.example",
+    "tools/test/minio-service-account-contract.test.mjs",
+    "tools/test/minio-service-account-integration.test.sh",
+    "tools/test/verify-external-backup-restore-drill.sh",
+    "docs/ops/security-scan-merge-gate.md",
+  ]
+  for (const relPath of minioConsumers) {
+    const content = readFileSync(path.join(repoRoot, relPath), "utf8")
+    const expectedMinioText = relPath === "docs/ops/security-scan-merge-gate.md"
+      ? pinnedMinioRef.replace("ghcr.io/aquilaxk/minio:", "")
+      : pinnedMinioRef
+    assert.ok(content.includes(expectedMinioText), `${relPath} must reference published ${expectedMinioText}`)
+    assert.doesNotMatch(content, retiredPattern, `${relPath} must not reference retired MinIO digests`)
+  }
+})

@@ -243,7 +243,7 @@ TMP_BASE="${TMP_BASE%/}"
 WORK_DIR="$(mktemp -d "${TMP_BASE}/aquila-restore-drill-test.XXXXXX")"
 PRIVACY_DB_CONTAINER="aquila-restore-drill-test-${RANDOM}-$$"
 PRIVACY_DB_IMAGE="ghcr.io/aquilaxk/postgres-pgroonga:18-pgroonga-4.1.0@sha256:0d467a752f23732820f34f97b431884b47f6e8fc8eab7e1414dc31f66a69036e"
-MINIO_FIXTURE_IMAGE="ghcr.io/aquilaxk/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372"
+MINIO_FIXTURE_IMAGE="ghcr.io/aquilaxk/minio:RELEASE.2026-11-12T00-00-00Z@sha256:cc0a34c0fae351453eb84602a6d5cc382d89e83086534685cb862b2348bd0f02"
 MINIO_SOURCE_CONTAINER="aquila-restore-minio-source-${RANDOM}-$$"
 MINIO_LIVE_CONTAINER="aquila-restore-minio-live-${RANDOM}-$$"
 REAL_DOCKER="$(command -v docker)"
@@ -406,9 +406,11 @@ case "${1:-}" in
         exit 97
       fi
     fi
-    if [[ "$*" == *"minio/minio@sha256:"* || "$*" == *"quay.io/minio/minio@sha256:"* || "$*" == *"ghcr.io/aquilaxk/minio@sha256:"* ]]; then
-      exec "${REAL_DOCKER}" "$@"
-    fi
+    for arg in "$@"; do
+      if [[ "${arg}" =~ ^(minio/minio|quay\.io/minio/minio|ghcr\.io/aquilaxk/minio)(:[^[:space:]@]+)?@sha256:[0-9a-f]{64}$ ]]; then
+        exec "${REAL_DOCKER}" "$@"
+      fi
+    done
     echo "fake-postgres-container"
     ;;
   rm)

@@ -9,11 +9,16 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.prod.yml"
 ENV_FILE="${SCRIPT_DIR}/.env.prod"
 TARGET_DB_NAME="unknown"
-# Arbitrary operator-tuned readiness wait for db_1 container recreate during DB_IMAGE rollout.
+# Arbitrary operator-tuned readiness wait (1..300s) for db_1 container recreate during DB_IMAGE rollout.
 DB_READY_ATTEMPTS="${AQUILA_PGROONGA_PRECHECK_DB_READY_ATTEMPTS:-30}"
+MAX_DB_READY_ATTEMPTS=300
+SERVICE_ENV_MATERIALIZED="false"
 
 compose() {
-  bash "${SCRIPT_DIR}/materialize_service_env.sh" "${ENV_FILE}"
+  if [[ "${SERVICE_ENV_MATERIALIZED}" != "true" ]]; then
+    bash "${SCRIPT_DIR}/materialize_service_env.sh" "${ENV_FILE}"
+    SERVICE_ENV_MATERIALIZED="true"
+  fi
   BACK_BLUE_IMAGE="${STAGED_BACK_IMAGE}" \
     BACK_GREEN_IMAGE="${STAGED_BACK_IMAGE}" \
     BACK_READ_IMAGE="${STAGED_BACK_IMAGE}" \
@@ -104,7 +109,7 @@ run_pgroonga_query() {
   stdout_file="$(mktemp)"
   stderr_file="$(mktemp)"
 
-  if ! compose exec -T db_1 sh -lc "psql -U postgres -d '${TARGET_DB_NAME}' -tAc \"$sql\"" >"${stdout_file}" 2>"${stderr_file}"; then
+  if ! compose exec -T db_1 sh -lc 'psql -U postgres -d "$1" -tAc "$2"' _ "${TARGET_DB_NAME}" "${sql}" >"${stdout_file}" 2>"${stderr_file}"; then
     stdout_one_line="$(one_line_file "${stdout_file}")"
     stderr_one_line="$(one_line_file "${stderr_file}")"
     echo "[PGROONGA_QUERY_EXEC_FAILED] db=${TARGET_DB_NAME} sql=${sql} stdout=${stdout_one_line:-empty} stderr=${stderr_one_line:-empty}" >&2
@@ -124,11 +129,13 @@ run_pgroonga_query() {
 
 wait_for_db_ready() {
   local attempt
-  for attempt in $(seq 1 "${DB_READY_ATTEMPTS}"); do
-    if compose exec -T db_1 sh -lc "pg_isready -h 127.0.0.1 -p 5432 -U postgres -d '${TARGET_DB_NAME}' >/dev/null 2>&1 && psql -U postgres -d '${TARGET_DB_NAME}' -tAc 'SELECT 1;' >/dev/null 2>&1"; then
+  for (( attempt = 1; attempt <= DB_READY_ATTEMPTS; attempt++ )); do
+    if compose exec -T db_1 sh -lc 'pg_isready -h 127.0.0.1 -p 5432 -U postgres -d "$1" >/dev/null 2>&1 && psql -U postgres -d "$1" -v ON_ERROR_STOP=1 -tAc "SELECT 1;" >/dev/null 2>&1' _ "${TARGET_DB_NAME}"; then
       return 0
     fi
-    sleep 1
+    if (( attempt < DB_READY_ATTEMPTS )); then
+      sleep 1
+    fi
   done
   return 1
 }
@@ -142,8 +149,11 @@ main() {
   fi
 
   TARGET_DB_NAME="$(resolve_target_db_name)"
+  if [[ ! "${TARGET_DB_NAME}" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]]; then
+    pgroonga_precheck_fail "invalid_target_db_name" "unsafe_target_db_name"
+  fi
   require_staged_back_image
-  if [[ ! "${DB_READY_ATTEMPTS}" =~ ^[1-9][0-9]*$ ]]; then
+  if [[ ! "${DB_READY_ATTEMPTS}" =~ ^[1-9][0-9]*$ ]] || (( DB_READY_ATTEMPTS > MAX_DB_READY_ATTEMPTS )); then
     pgroonga_precheck_fail "invalid_db_ready_attempts" "invalid_attempts=${DB_READY_ATTEMPTS}"
   fi
 
@@ -161,7 +171,7 @@ main() {
   fi
 
   echo "pgroonga install attempt"
-  if ! compose exec -T db_1 sh -lc "psql -U postgres -d '${TARGET_DB_NAME}' -v ON_ERROR_STOP=1 -c \"CREATE EXTENSION IF NOT EXISTS pgroonga;\""; then
+  if ! compose exec -T db_1 sh -lc 'psql -U postgres -d "$1" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pgroonga;"' _ "${TARGET_DB_NAME}"; then
     pgroonga_precheck_fail "install_failed" "create_extension_failed"
   fi
 

@@ -3327,9 +3327,10 @@ test("pgroonga precheck keeps boolean query parsing resistant to stdout pollutio
   assert.match(precheckScript, /\[\[ "\$\{PGROONGA_EXT_OK\}" != "t" \]\]/)
   assert.match(precheckScript, /\[\[ "\$\{PGROONGA_OP_OK\}" != "t" \]\]/)
   assert.match(precheckScript, /wait_for_db_ready\(\) \{/)
-  assert.match(precheckScript, /pg_isready -h 127\.0\.0\.1 -p 5432 -U postgres -d '\$\{TARGET_DB_NAME\}'/)
+  assert.match(precheckScript, /pg_isready -h 127\.0\.0\.1 -p 5432 -U postgres -d "\$1"/)
   assert.match(precheckScript, /if ! wait_for_db_ready; then/)
   assert.match(precheckScript, /pgroonga_precheck_fail "db_not_ready"/)
+  assert.match(precheckScript, /pgroonga_precheck_fail "invalid_target_db_name"/)
   assert(
     precheckScript.indexOf("if ! wait_for_db_ready; then") < precheckScript.indexOf("CREATE EXTENSION IF NOT EXISTS pgroonga"),
     "pgroonga precheck must wait for PostgreSQL readiness after compose up -d db_1",

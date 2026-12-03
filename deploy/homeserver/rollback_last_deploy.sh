@@ -453,6 +453,31 @@ prepare_worker_rollback_policy() {
   echo "rollback worker downgrade blocked: backup_flyway=${backup_version:-unavailable} live_flyway=${live_version}"
 }
 
+# Arbitrary operator-tuned readiness wait (1..300s) after rollback recreates db_1.
+wait_for_db_ready() {
+  local db_name attempts attempt
+  db_name="$(resolve_prod_db_name)"
+  attempts="${AQUILA_DB_READY_ATTEMPTS:-30}"
+  if [[ ! "${db_name}" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]]; then
+    echo "unsafe production database name for rollback readiness check" >&2
+    return 1
+  fi
+  if [[ ! "${attempts}" =~ ^[1-9][0-9]*$ ]] || (( attempts > 300 )); then
+    echo "invalid AQUILA_DB_READY_ATTEMPTS: ${attempts}" >&2
+    return 1
+  fi
+  for (( attempt = 1; attempt <= attempts; attempt++ )); do
+    if compose exec -T db_1 sh -lc 'pg_isready -h 127.0.0.1 -p 5432 -U postgres -d "$1" >/dev/null 2>&1 && psql -U postgres -d "$1" -v ON_ERROR_STOP=1 -tAc "SELECT 1;" >/dev/null 2>&1' _ "${db_name}"; then
+      return 0
+    fi
+    if (( attempt < attempts )); then
+      sleep 1
+    fi
+  done
+  echo "rollback warning: db_1 not ready after ${attempts}s for database ${db_name}" >&2
+  return 1
+}
+
 ensure_db_runtime_guards() {
   local db_name
   db_name="$(resolve_prod_db_name)"
@@ -959,6 +984,7 @@ done
 if (( ${#rollback_monitoring_services[@]} > 0 )); then
   compose_up_no_deps_with_retry "${rollback_monitoring_services[@]}"
 fi
+wait_for_db_ready || true
 ensure_db_runtime_guards || true
 reload_caddy
 ensure_caddy_mount_sync

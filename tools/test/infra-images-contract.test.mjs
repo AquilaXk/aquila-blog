@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
@@ -367,29 +367,57 @@ test("postgres-pgroonga published digest is aligned across Testcontainers, compo
     assert.ok(content.includes(pinnedRef), `${relPath} must reference published ${pinnedRef}`)
     assert.doesNotMatch(content, /jangka512\/pgj/, `${relPath} must not reference retired jangka512/pgj`)
   }
+
+  const securityGateDoc = readFileSync(path.join(repoRoot, "docs/ops/security-scan-merge-gate.md"), "utf8")
+  assert.ok(
+    securityGateDoc.includes(pinnedRef.replace("ghcr.io/aquilaxk/postgres-pgroonga:", "")),
+    "security-scan-merge-gate.md must record the same published postgres-pgroonga tag and digest",
+  )
+
+  const infraTestDir = path.join(repoRoot, "back/src/test/kotlin/com/back/infrastructure")
+  const tcFiles = readdirSync(infraTestDir).filter((name) => name.endsWith("TestcontainersIntegrationTest.kt"))
+  assert.ok(tcFiles.length >= 11, "expected all Testcontainers integration test files")
+  for (const fileName of tcFiles) {
+    const content = readFileSync(path.join(infraTestDir, fileName), "utf8")
+    assert.match(content, /PostgresTestcontainersImage\.dockerImageName\(\)/, `${fileName} must use PostgresTestcontainersImage`)
+    assert.doesNotMatch(content, /jangka512\/pgj/, `${fileName} must not reference retired jangka512/pgj`)
+  }
 })
 
-test("pgroonga_precheck.sh waits for db_1 readiness after recreate and fails closed on invalid or exhausted attempts", (t) => {
+test("pgroonga_precheck.sh waits for db_1 readiness, materializes env once, and fails closed on unsafe db name or invalid attempts", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "aquila-pgroonga-precheck-"))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const mockBin = path.join(dir, "bin")
   const deployDir = path.join(dir, "deploy")
   const counterFile = path.join(dir, "ready-count")
-  spawnSync("mkdir", ["-p", mockBin, deployDir])
+  const materializeCountFile = path.join(dir, "materialize-count")
+  const dockerCallLog = path.join(dir, "docker-calls.log")
+  const pwnMarker = path.join(dir, "pwned")
+  mkdirSync(mockBin, { recursive: true })
+  mkdirSync(deployDir, { recursive: true })
 
   const precheckCopy = path.join(deployDir, "pgroonga_precheck.sh")
   writeFileSync(precheckCopy, readFileSync(path.join(repoRoot, "deploy/homeserver/pgroonga_precheck.sh"), "utf8"))
   chmodSync(precheckCopy, 0o755)
-  writeFileSync(path.join(deployDir, "materialize_service_env.sh"), "#!/usr/bin/env bash\nexit 0\n")
+  writeFileSync(
+    path.join(deployDir, "materialize_service_env.sh"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+count="$(cat "${materializeCountFile}" 2>/dev/null || echo 0)"
+echo "$((count + 1))" > "${materializeCountFile}"
+`,
+  )
   chmodSync(path.join(deployDir, "materialize_service_env.sh"), 0o755)
   writeFileSync(path.join(deployDir, "docker-compose.prod.yml"), "services: {}\n")
-  writeFileSync(path.join(deployDir, ".env.prod"), "CUSTOM_PROD_DBNAME=blog_prod\n")
+  const envProdPath = path.join(deployDir, ".env.prod")
+  writeFileSync(envProdPath, "CUSTOM_PROD_DBNAME=blog_prod\n")
 
   writeFileSync(
     path.join(mockBin, "docker"),
     `#!/usr/bin/env bash
 set -euo pipefail
 args="$*"
+printf '%s\n' "$args" >> "${dockerCallLog}"
 if [[ "$args" == *"up -d db_1"* ]]; then
   exit 0
 fi
@@ -416,6 +444,8 @@ exit 0
   const stagedImage = "ghcr.io/aquilaxk/aquila-blog-back@sha256:" + "a".repeat(64)
   const runPrecheck = (failCount, attempts) => {
     writeFileSync(counterFile, String(failCount))
+    writeFileSync(materializeCountFile, "0")
+    writeFileSync(dockerCallLog, "")
     return spawnSync("bash", [precheckCopy], {
       encoding: "utf8",
       env: {
@@ -426,10 +456,11 @@ exit 0
     })
   }
 
-  // Succeeds after 2 transient startup failures during container recreate.
+  // Succeeds after 2 transient startup failures during container recreate, materializing env only once.
   const recovered = runPrecheck(2, 5)
   assert.equal(recovered.status, 0, recovered.stderr)
   assert.equal(readFileSync(counterFile, "utf8").trim(), "0")
+  assert.equal(readFileSync(materializeCountFile, "utf8").trim(), "1")
   assert.match(recovered.stdout, /pgroonga precheck passed/)
 
   // Fails closed when readiness attempts are exhausted.
@@ -437,10 +468,100 @@ exit 0
   assert.notEqual(exhausted.status, 0)
   assert.match(exhausted.stderr, /code=db_not_ready/)
 
-  // Fails closed on invalid readiness attempt counts.
-  for (const invalid of ["0", "-1", "abc"]) {
+  // Fails closed on invalid or over-budget readiness attempt counts.
+  for (const invalid of ["0", "-1", "abc", "301", "1000000"]) {
     const rejected = runPrecheck(0, invalid)
     assert.notEqual(rejected.status, 0, `must reject invalid attempts: ${invalid}`)
     assert.match(rejected.stderr, /code=invalid_db_ready_attempts/)
+    assert.equal(readFileSync(dockerCallLog, "utf8").trim(), "")
+  }
+
+  // Fails closed on unsafe DB name before calling docker or invoking shell interpolation.
+  writeFileSync(envProdPath, `CUSTOM_PROD_DBNAME=blog_prod';touch ${pwnMarker};echo '\n`)
+  const injected = runPrecheck(0, 1)
+  assert.notEqual(injected.status, 0)
+  assert.match(injected.stderr, /code=invalid_target_db_name/)
+  assert.equal(existsSync(pwnMarker), false)
+  assert.equal(readFileSync(dockerCallLog, "utf8").trim(), "")
+})
+
+test("restore_external_backup_drill.sh rejects mutable DB_IMAGE and latest-tagged MINIO_IMAGE fail-closed", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "aquila-restore-digest-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const deployDir = path.join(dir, "deploy")
+  const backupsDir = path.join(dir, "backups")
+  const privacyScript = path.join(dir, "privacy.sh")
+  const keyFile = path.join(dir, "backup.key")
+  mkdirSync(deployDir, { recursive: true })
+  mkdirSync(backupsDir, { recursive: true })
+  writeFileSync(privacyScript, "#!/usr/bin/env bash\necho status=pass\n", { mode: 0o755 })
+  writeFileSync(keyFile, "k\n", { mode: 0o600 })
+
+  const drillScript = path.join(repoRoot, "deploy/homeserver/restore_external_backup_drill.sh")
+  const validSha = "a".repeat(64)
+  const cases = [
+    {
+      name: "mutable DB_IMAGE tag without digest",
+      dbImage: "ghcr.io/aquilaxk/postgres-pgroonga:18-pgroonga-4.1.0",
+      minioImage: `ghcr.io/aquilaxk/minio@sha256:${validSha}`,
+      expectedError: /DB_IMAGE must use an immutable sha256 digest/,
+    },
+    {
+      name: "latest@digest DB_IMAGE",
+      dbImage: `ghcr.io/aquilaxk/postgres-pgroonga:latest@sha256:${validSha}`,
+      minioImage: `ghcr.io/aquilaxk/minio@sha256:${validSha}`,
+      expectedError: /DB_IMAGE must not use latest tag/,
+    },
+    {
+      name: "latest@digest MINIO_IMAGE",
+      dbImage: `ghcr.io/aquilaxk/postgres-pgroonga@sha256:${validSha}`,
+      minioImage: `ghcr.io/aquilaxk/minio:latest@sha256:${validSha}`,
+      expectedError: /MINIO_IMAGE must not use latest tag/,
+    },
+  ]
+
+  for (const tc of cases) {
+    writeFileSync(
+      path.join(deployDir, ".env.prod"),
+      [
+        `AQUILA_EXTERNAL_STORAGE_ROOT=${dir}/storage`,
+        `AQUILA_BACKUP_ROOT=${backupsDir}`,
+        `AQUILA_BACKUP_ENCRYPTION_KEY_FILE=${keyFile}`,
+        `AQUILA_RESTORE_PRIVACY_GATE_SCRIPT=${privacyScript}`,
+        `DB_IMAGE=${tc.dbImage}`,
+        `MINIO_IMAGE=${tc.minioImage}`,
+      ].join("\n") + "\n",
+    )
+    const result = spawnSync("bash", [drillScript], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        AQUILA_RESTORE_DRILL_DEPLOY_DIR: deployDir,
+        AQUILA_RESTORE_DRILL_BACKUP_SET_ID: "20260101-010203",
+      },
+    })
+    assert.notEqual(result.status, 0, `${tc.name} must fail closed`)
+    assert.match(result.stderr, tc.expectedError, `${tc.name} stderr mismatch: ${result.stderr}`)
+  }
+})
+
+test("blue_green_deploy.sh and rollback_last_deploy.sh wait for db_1 TCP and SELECT 1 readiness before DB SQL", () => {
+  const blueGreen = readFileSync(path.join(repoRoot, "deploy/homeserver/blue_green_deploy.sh"), "utf8")
+  const rollback = readFileSync(path.join(repoRoot, "deploy/homeserver/rollback_last_deploy.sh"), "utf8")
+
+  for (const [name, script, sqlCall] of [
+    ["blue_green_deploy.sh", blueGreen, "provision_db_runtime_role"],
+    ["rollback_last_deploy.sh", rollback, "ensure_db_runtime_guards || true"],
+  ]) {
+    assert.match(script, /wait_for_db_ready\(\) \{/, `${name} must define wait_for_db_ready`)
+    assert.match(
+      script,
+      /pg_isready -h 127\.0\.0\.1 -p 5432 -U postgres -d "\$1" >\/dev\/null 2>&1 && psql -U postgres -d "\$1" -v ON_ERROR_STOP=1 -tAc "SELECT 1;"/,
+      `${name} wait_for_db_ready must check TCP pg_isready and target DB SELECT 1`,
+    )
+    const upIndex = script.indexOf('compose_up_with_retry "${services_to_boot[@]}"')
+    const waitCallIndex = script.indexOf("\nwait_for_db_ready", upIndex)
+    const sqlCallIndex = script.indexOf(`\n${sqlCall}`, upIndex)
+    assert.ok(upIndex > 0 && waitCallIndex > upIndex && sqlCallIndex > waitCallIndex, `${name} must wait for db_1 after compose up and before ${sqlCall}`)
   }
 })

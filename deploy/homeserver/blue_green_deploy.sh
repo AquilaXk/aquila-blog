@@ -1534,6 +1534,31 @@ validate_postgres_exporter_env() {
   fi
 }
 
+# Arbitrary operator-tuned readiness wait (1..300s) after db_1 recreate before role provisioning.
+wait_for_db_ready() {
+  local db_name attempts attempt
+  db_name="$(resolve_prod_db_name)"
+  attempts="${AQUILA_DB_READY_ATTEMPTS:-30}"
+  if [[ ! "${db_name}" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]]; then
+    echo "unsafe production database name for readiness check" >&2
+    return 1
+  fi
+  if [[ ! "${attempts}" =~ ^[1-9][0-9]*$ ]] || (( attempts > 300 )); then
+    echo "invalid AQUILA_DB_READY_ATTEMPTS: ${attempts}" >&2
+    return 1
+  fi
+  for (( attempt = 1; attempt <= attempts; attempt++ )); do
+    if compose exec -T db_1 sh -lc 'pg_isready -h 127.0.0.1 -p 5432 -U postgres -d "$1" >/dev/null 2>&1 && psql -U postgres -d "$1" -v ON_ERROR_STOP=1 -tAc "SELECT 1;" >/dev/null 2>&1' _ "${db_name}"; then
+      return 0
+    fi
+    if (( attempt < attempts )); then
+      sleep 1
+    fi
+  done
+  echo "db_1 not ready after ${attempts}s for database ${db_name}" >&2
+  return 1
+}
+
 provision_postgres_exporter_role() {
   local exporter_user exporter_password sql_file
   exporter_user="$(trim_quotes "$(env_value "PROD___POSTGRES_EXPORTER__USERNAME")")"
@@ -3643,6 +3668,7 @@ if [[ "${active_backend_was_running}" == "true" ]]; then
 else
   echo "skip cloudflared runtime check before candidate health: active backend is not running (${active_backend})"
 fi
+wait_for_db_ready
 validate_db_runtime_role_env
 provision_db_runtime_role
 validate_postgres_exporter_env

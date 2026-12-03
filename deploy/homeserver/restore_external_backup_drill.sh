@@ -101,6 +101,8 @@ resolve_postgres_image() {
 
   [[ -n "${image}" ]] || fail "DB_IMAGE is required for restore drill PostgreSQL image"
   [[ "${image}" != *":latest" && "${image}" != *":latest@"* ]] || fail "DB_IMAGE must not use latest tag for restore drill: ${image}"
+  [[ "${image}" =~ ^[^[:space:]@]+@sha256:[0-9a-f]{64}$ ]] \
+    || fail "DB_IMAGE must use an immutable sha256 digest for restore drill"
   printf '%s' "${image}"
 }
 
@@ -113,6 +115,8 @@ resolve_minio_image() {
     image="$(read_key_from_file MINIO_IMAGE "${DEPLOY_DIR}/.env.prod")"
   fi
 
+  [[ "${image}" != *":latest" && "${image}" != *":latest@"* ]] \
+    || fail "MINIO_IMAGE must not use latest tag for restore drill: ${image}"
   [[ "${image}" =~ ^[^[:space:]@]+@sha256:[0-9a-f]{64}$ ]] \
     || fail "MINIO_IMAGE must use an immutable sha256 digest for restore drill"
   printf '%s' "${image}"

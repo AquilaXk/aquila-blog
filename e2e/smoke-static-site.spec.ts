@@ -171,12 +171,27 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    for (const route of ["/", "/about", "/posts/507"]) {
-      await page.goto(route)
-      const overflow = await page.evaluate(() => {
-        return document.documentElement.scrollWidth - window.innerWidth
-      })
-      expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(1)
+    for (const [route, readySelector] of [
+      ["/", ".feedHeading"],
+      ["/about", "main"],
+      ["/posts/507", "h1.title"],
+    ] as const) {
+      await page.goto(route, { waitUntil: "networkidle" })
+      await expect(page.locator(readySelector).first()).toBeVisible()
+      await expect
+        .poll(
+          async () => {
+            try {
+              return await page.evaluate(() => {
+                return document.documentElement.scrollWidth - window.innerWidth
+              })
+            } catch {
+              return Number.POSITIVE_INFINITY
+            }
+          },
+          { message: `horizontal overflow on ${route}` }
+        )
+        .toBeLessThanOrEqual(1)
     }
   })
 })

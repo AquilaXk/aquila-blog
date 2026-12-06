@@ -22,4 +22,18 @@
     <packageUrl regex="true">^pkg:maven/org\.jetbrains\.kotlin/(?:.*@2\.4\.10|(?:kotlin-build-tools-cri-impl|kotlin-build-tools-impl|kotlin-compiler-runner)@2\.4\.0)$</packageUrl>
     <cve>CVE-2026-53914</cve>
   </suppress>
+
+  <suppress until="2027-03-31">
+    <notes><![CDATA[
+      Temporary: org.webjars:swagger-ui:5.34.1 bundles DOMPurify 3.4.17 inside swagger-ui-bundle.js
+      and swagger-ui-es-bundle.js. Upstream swagger-ui latest (5.36.0) still bundles DOMPurify 3.4.17
+      without a patched release containing DOMPurify 3.5.1+. Production disables Swagger UI and
+      OpenAPI endpoints in application-prod.yaml (springdoc.swagger-ui.enabled=false,
+      springdoc.api-docs.enabled=false) and restricts /swagger-ui/** to ADMIN in SecurityConfig.
+      Tracked: https://github.com/AquilaXk/aquila-blog/issues/1387
+    ]]></notes>
+    <filePath regex="true">.*swagger-ui-5\.34\.1\.jar[/\\]META-INF[/\\]resources[/\\]webjars[/\\]swagger-ui[/\\]5\.34\.1[/\\]swagger-ui(?:-es)?-bundle\.js$</filePath>
+    <cve>CVE-2026-144292</cve>
+    <cve>CVE-2026-140391</cve>
+  </suppress>
 </suppressions>

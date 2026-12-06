@@ -92,8 +92,7 @@ class PostReadCacheInvalidator(
                     } else {
                         "$keyPrefix*:sort=${sort.name}:*"
                     }
-                @Suppress("DEPRECATION")
-                native.clean(cacheName, pattern.toByteArray(StandardCharsets.UTF_8))
+                native.clear(cacheName, pattern.toByteArray(StandardCharsets.UTF_8))
                 recordCacheEvict(cacheName, "pattern", evictReason)
             }
             return

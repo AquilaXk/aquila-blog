@@ -840,6 +840,43 @@ test("backend dependency policy upgrades Tomcat and removes expired CVE suppress
   }
 })
 
+test("backend Swagger UI DOMPurify suppression stays scoped to swagger-ui-5.34.1 bundle files", () => {
+  const suppressions = read("back/config/dependency-check-suppressions.xml")
+  const prodConfig = read("back/src/main/resources/application-prod.yaml")
+
+  assert.match(prodConfig, /springdoc:\s*\n\s+api-docs:\s*\n\s+enabled:\s*false\s*\n\s+swagger-ui:\s*\n\s+enabled:\s*false/)
+  assert.doesNotMatch(suppressions, /pkg:javascript\/DOMPurify/)
+
+  const swaggerBlockMatch = suppressions.match(
+    /<suppress\b[^>]*until="(\d{4}-\d{2}-\d{2})"[^>]*>[\s\S]*?<filePath\s+regex="true">([^<]+)<\/filePath>[\s\S]*?<cve>CVE-2026-144292<\/cve>[\s\S]*?<cve>CVE-2026-140391<\/cve>[\s\S]*?<\/suppress>/,
+  )
+  assert.ok(swaggerBlockMatch, "expected scoped swagger-ui-5.34.1 suppression block for CVE-2026-144292 and CVE-2026-140391")
+
+  const filePathRegex = new RegExp(`^(?:${swaggerBlockMatch[2]})$`)
+  assert.equal(
+    filePathRegex.test(
+      "/home/runner/.gradle/caches/modules-2/files-2.1/org.webjars/swagger-ui/5.34.1/abc/swagger-ui-5.34.1.jar/META-INF/resources/webjars/swagger-ui/5.34.1/swagger-ui-bundle.js",
+    ),
+    true,
+  )
+  assert.equal(
+    filePathRegex.test(
+      "C:\\cache\\swagger-ui-5.34.1.jar\\META-INF\\resources\\webjars\\swagger-ui\\5.34.1\\swagger-ui-es-bundle.js",
+    ),
+    true,
+  )
+  assert.equal(
+    filePathRegex.test(
+      "/home/runner/.gradle/caches/swagger-ui-5.36.0.jar/META-INF/resources/webjars/swagger-ui/5.36.0/swagger-ui-bundle.js",
+    ),
+    false,
+  )
+  assert.equal(
+    filePathRegex.test("/home/runner/app/node_modules/dompurify/dist/purify.min.js"),
+    false,
+  )
+})
+
 test("backend Netty policy pins the patched runtime version", () => {
   const suppressions = read("back/config/dependency-check-suppressions.xml")
   const build = read("back/build.gradle.kts")

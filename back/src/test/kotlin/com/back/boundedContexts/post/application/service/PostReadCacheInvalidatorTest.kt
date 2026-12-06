@@ -424,8 +424,7 @@ class PostReadCacheInvalidatorTest {
     }
 
     @Test
-    @DisplayName("RedisCache ranked sort 무효화는 캐시별 키 형식에 맞는 단일 패턴만 clean 호출한다")
-    @Suppress("DEPRECATION")
+    @DisplayName("RedisCache ranked sort 무효화는 캐시별 키 형식에 맞는 단일 패턴만 clear 호출한다")
     fun invalidateRankedSortHotPagesUsesSingleShapeMatchedPatternPerRedisCache() {
         val store = LinkedHashMap<String, ByteArray>()
         val cleanedPatterns = mutableListOf<Pair<String, String>>()
@@ -447,7 +446,7 @@ class PostReadCacheInvalidatorTest {
             val regex = Regex("^" + pattern.split('*').joinToString(".*", transform = Regex::escape) + "$")
             store.keys.removeIf { regex.matches(it) }
             null
-        }.`when`(redisWriter).clean(
+        }.`when`(redisWriter).clear(
             ArgumentMatchers.anyString(),
             ArgumentMatchers.any(ByteArray::class.java),
         )

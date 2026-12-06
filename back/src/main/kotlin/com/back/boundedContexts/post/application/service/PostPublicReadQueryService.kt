@@ -598,48 +598,19 @@ class PostPublicReadQueryService(
                         postUseCase.findPublicBacklinkCandidates(id, BACKLINK_CANDIDATES_LIMIT)
                     }
                 val matchedById = LinkedHashMap<Long, PublicPostBacklinkItemDto>()
-                var scannedCharsTotal = 0
-                var sawTruncatedCandidate = false
-
-                fun scanCandidates(candidates: List<PublicBacklinkCandidateProjection>) {
-                    for (candidate in candidates) {
-                        if (matchedById.size >= MAX_BACKLINKS_RESULT) break
-                        if (scannedCharsTotal >= BACKLINK_TOTAL_SCAN_BUDGET_CHARS) break
-                        if (matchedById.containsKey(candidate.id)) continue
-                        if (candidate.content.length >= LEGACY_BACKLINK_SCAN_CHARS) {
-                            sawTruncatedCandidate = true
-                        }
-                        scannedCharsTotal += minOf(candidate.content.length, BACKLINK_MAX_POST_SCAN_CHARS)
-                        if (
-                            PostWikilinkScanner.referencesTargetPost(
-                                markdown = candidate.content,
-                                targetPostId = id,
-                                normalizedTargetTitle = normalizedTargetTitle,
-                                maxScanChars = BACKLINK_MAX_POST_SCAN_CHARS,
-                            )
-                        ) {
-                            val resolvedSummary =
-                                candidate.summaryText?.trim()?.takeIf { it.isNotBlank() }
-                                    ?: PostSummaryResolver.resolveAutomatic(candidate.title, candidate.content).text
-                            matchedById[candidate.id] =
-                                PublicPostBacklinkItemDto(
-                                    id = candidate.id,
-                                    title = candidate.title,
-                                    summary = resolvedSummary,
-                                    createdAt = candidate.createdAt,
-                                    modifiedAt = candidate.modifiedAt,
-                                    slug = candidate.slug,
-                                )
-                        }
-                    }
-                }
-
-                scanCandidates(batch0)
-
+                val batch0Result =
+                    scanBacklinkCandidatesBatch(
+                        candidates = batch0,
+                        targetPostId = id,
+                        normalizedTargetTitle = normalizedTargetTitle,
+                        matchedById = matchedById,
+                        initialScannedCharsTotal = 0,
+                    )
+                var scannedCharsTotal = batch0Result.scannedCharsTotal
                 val needsDeepNarrowedScan =
                     matchedById.size < MAX_BACKLINKS_RESULT &&
                         scannedCharsTotal < BACKLINK_TOTAL_SCAN_BUDGET_CHARS &&
-                        (batch0.size >= BACKLINK_CANDIDATES_LIMIT || sawTruncatedCandidate)
+                        (batch0.size >= BACKLINK_CANDIDATES_LIMIT || batch0Result.sawTruncatedCandidate)
                 var addedFromNarrowed = false
                 if (needsDeepNarrowedScan) {
                     var cursorCreatedAt: Instant? = null
@@ -663,7 +634,14 @@ class PostPublicReadQueryService(
                             }
                         if (narrowedBatch.isEmpty()) break
                         val beforeSize = matchedById.size
-                        scanCandidates(narrowedBatch)
+                        scannedCharsTotal =
+                            scanBacklinkCandidatesBatch(
+                                candidates = narrowedBatch,
+                                targetPostId = id,
+                                normalizedTargetTitle = normalizedTargetTitle,
+                                matchedById = matchedById,
+                                initialScannedCharsTotal = scannedCharsTotal,
+                            ).scannedCharsTotal
                         if (matchedById.size > beforeSize) {
                             addedFromNarrowed = true
                         }
@@ -688,6 +666,56 @@ class PostPublicReadQueryService(
                 body
             }
         }
+
+    private fun scanBacklinkCandidatesBatch(
+        candidates: List<PublicBacklinkCandidateProjection>,
+        targetPostId: Long,
+        normalizedTargetTitle: String,
+        matchedById: LinkedHashMap<Long, PublicPostBacklinkItemDto>,
+        initialScannedCharsTotal: Int,
+    ): BacklinkScanBatchResult {
+        var scannedCharsTotal = initialScannedCharsTotal
+        var sawTruncatedCandidate = false
+        for (candidate in candidates) {
+            if (matchedById.size >= MAX_BACKLINKS_RESULT) break
+            if (scannedCharsTotal >= BACKLINK_TOTAL_SCAN_BUDGET_CHARS) break
+            if (matchedById.containsKey(candidate.id)) continue
+            if (candidate.content.length >= LEGACY_BACKLINK_SCAN_CHARS) {
+                sawTruncatedCandidate = true
+            }
+            scannedCharsTotal += minOf(candidate.content.length, BACKLINK_MAX_POST_SCAN_CHARS)
+            if (
+                PostWikilinkScanner.referencesTargetPost(
+                    markdown = candidate.content,
+                    targetPostId = targetPostId,
+                    normalizedTargetTitle = normalizedTargetTitle,
+                    maxScanChars = BACKLINK_MAX_POST_SCAN_CHARS,
+                )
+            ) {
+                val resolvedSummary =
+                    candidate.summaryText?.trim()?.takeIf { it.isNotBlank() }
+                        ?: PostSummaryResolver.resolveAutomatic(candidate.title, candidate.content).text
+                matchedById[candidate.id] =
+                    PublicPostBacklinkItemDto(
+                        id = candidate.id,
+                        title = candidate.title,
+                        summary = resolvedSummary,
+                        createdAt = candidate.createdAt,
+                        modifiedAt = candidate.modifiedAt,
+                        slug = candidate.slug,
+                    )
+            }
+        }
+        return BacklinkScanBatchResult(
+            scannedCharsTotal = scannedCharsTotal,
+            sawTruncatedCandidate = sawTruncatedCandidate,
+        )
+    }
+
+    private class BacklinkScanBatchResult(
+        val scannedCharsTotal: Int,
+        val sawTruncatedCandidate: Boolean,
+    )
 
     override fun getPostSeries(id: Long): PublicPostSeriesResBody =
         runReadQuery("series", "id=$id") {

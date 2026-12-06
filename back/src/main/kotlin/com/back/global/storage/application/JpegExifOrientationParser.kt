@@ -150,12 +150,12 @@ internal object JpegExifOrientationParser {
             return JpegExifOrientationResult.Malformed
         }
 
+        val firstOrderByte = payload[EXIF_SIGNATURE_BYTES].toInt() and 0xFF
+        val secondOrderByte = payload[EXIF_SIGNATURE_BYTES + 1].toInt() and 0xFF
         val byteOrder =
             when {
-                payload[EXIF_SIGNATURE_BYTES].toInt() and 0xFF == TIFF_BYTE_ORDER_LITTLE &&
-                    payload[EXIF_SIGNATURE_BYTES + 1].toInt() and 0xFF == TIFF_BYTE_ORDER_LITTLE -> true
-                payload[EXIF_SIGNATURE_BYTES].toInt() and 0xFF == TIFF_BYTE_ORDER_BIG &&
-                    payload[EXIF_SIGNATURE_BYTES + 1].toInt() and 0xFF == TIFF_BYTE_ORDER_BIG -> false
+                firstOrderByte == TIFF_BYTE_ORDER_LITTLE && secondOrderByte == TIFF_BYTE_ORDER_LITTLE -> true
+                firstOrderByte == TIFF_BYTE_ORDER_BIG && secondOrderByte == TIFF_BYTE_ORDER_BIG -> false
                 else -> return JpegExifOrientationResult.Malformed
             }
 

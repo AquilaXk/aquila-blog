@@ -533,9 +533,9 @@ object CloudArchiveAndDocumentInspector {
         val nextOffset = readInt64LE(header, 12)
         val nextSize = readInt64LE(header, 20)
         val fileSize = Files.size(file)
-        if (nextOffset < 0L || nextSize < 0L) return false
-        val endOffset = SEVEN_ZIP_HEADER_BYTES.toLong() + nextOffset
-        if (endOffset < 0L || endOffset + nextSize < 0L || endOffset + nextSize > fileSize) return false
+        if (nextOffset < 0L || nextSize < 0L || fileSize < SEVEN_ZIP_HEADER_BYTES.toLong()) return false
+        val maxAfterHeader = fileSize - SEVEN_ZIP_HEADER_BYTES.toLong()
+        if (nextOffset > maxAfterHeader || nextSize > maxAfterHeader - nextOffset) return false
         return true
     }
 

@@ -216,7 +216,7 @@ class ApiV1AdmMemberController(
         @RequestPart("file") file: MultipartFile,
         @AuthenticationPrincipal securityUser: SecurityUser,
     ): ProfileImageUploadResponse {
-        val memberId = requireAuthenticatedMemberId(id, securityUser)
+        requireAuthenticatedMemberId(id, securityUser)
         if (file.isEmpty) {
             throw AppException(ErrorCode.BAD_REQUEST, "이미지 파일이 비어 있습니다.")
         }

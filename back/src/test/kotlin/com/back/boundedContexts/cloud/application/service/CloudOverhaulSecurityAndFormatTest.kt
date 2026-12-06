@@ -667,6 +667,57 @@ class CloudOverhaulSecurityAndFormatTest {
                 32,
             ),
         ).isFalse()
+
+        fun build7zHeader(
+            nextOffset: Long,
+            nextSize: Long,
+        ): ByteArray {
+            val header = ByteArray(32)
+            header[0] = 0x37
+            header[1] = 0x7A
+            header[2] = 0xBC.toByte()
+            header[3] = 0xAF.toByte()
+            header[4] = 0x27
+            header[5] = 0x1C
+            for (i in 0 until 8) {
+                header[12 + i] = ((nextOffset ushr (i * 8)) and 0xFFL).toByte()
+                header[20 + i] = ((nextSize ushr (i * 8)) and 0xFFL).toByte()
+            }
+            val crc32 = java.util.zip.CRC32()
+            crc32.update(header, 12, 20)
+            val crc = crc32.value
+            for (i in 0 until 4) {
+                header[8 + i] = ((crc ushr (i * 8)) and 0xFFL).toByte()
+            }
+            return header
+        }
+
+        val valid7z = build7zHeader(nextOffset = 0L, nextSize = 0L)
+        assertThat(
+            CloudArchiveAndDocumentInspector.inspect7z(
+                writeTemp("valid-empty.7z", valid7z),
+                valid7z,
+                valid7z.size,
+            ),
+        ).isTrue()
+
+        val overflowOffset7z = build7zHeader(nextOffset = Long.MAX_VALUE, nextSize = 0L)
+        assertThat(
+            CloudArchiveAndDocumentInspector.inspect7z(
+                writeTemp("overflow-offset.7z", overflowOffset7z),
+                overflowOffset7z,
+                overflowOffset7z.size,
+            ),
+        ).isFalse()
+
+        val overflowSum7z = build7zHeader(nextOffset = 0L, nextSize = Long.MAX_VALUE)
+        assertThat(
+            CloudArchiveAndDocumentInspector.inspect7z(
+                writeTemp("overflow-size.7z", overflowSum7z),
+                overflowSum7z,
+                overflowSum7z.size,
+            ),
+        ).isFalse()
         assertThat(CloudArchiveAndDocumentInspector.inspectGzip(writeTemp("short.gz", byteArrayOf(1)), "gz")).isFalse()
         val badGzipMethod = byteArrayOf(0x1F, 0x8B.toByte(), 0x09, 0x00, 0, 0, 0, 0, 0, 0, 0, 0)
         assertThat(CloudArchiveAndDocumentInspector.inspectGzip(writeTemp("badmethod.gz", badGzipMethod), "gz")).isFalse()

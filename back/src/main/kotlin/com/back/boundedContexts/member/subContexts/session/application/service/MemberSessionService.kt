@@ -108,7 +108,7 @@ class MemberSessionService(
                 now = now,
             )
         if (revokedCount > 0) {
-            evictAllActiveSnapshotsNowAndAfterCommit()
+            evictAllActiveSnapshotsAfterCommit()
         }
         return MemberSessionWithRefreshToken(
             session = savedSession,
@@ -193,18 +193,24 @@ class MemberSessionService(
                 return MemberSessionWithRefreshToken(session = session, refreshToken = graceRotatedToken)
             }
             if (session.isRefreshTokenExpired(now)) {
-                clearRotationGraceEntry(session.sessionKey)
-                clearRotatedRefreshTokenHistory(session.sessionKey)
+                val expiredSessionKey = session.sessionKey
                 session.revoke(now)
-                evictActiveSnapshot(session.member.id, session.sessionKey)
+                runAfterCommit {
+                    clearRotationGraceEntry(expiredSessionKey)
+                    clearRotatedRefreshTokenHistory(expiredSessionKey)
+                }
+                evictActiveSnapshot(session.member.id, expiredSessionKey)
                 return null
             }
             val presentedHash = MemberSessionRefreshTokenPolicy.hash(refreshToken)
             if (isKnownRotatedRefreshTokenHash(session.sessionKey, presentedHash, now)) {
-                clearRotationGraceEntry(session.sessionKey)
-                clearRotatedRefreshTokenHistory(session.sessionKey)
+                val reusedSessionKey = session.sessionKey
                 session.markRefreshTokenReused(now)
-                evictActiveSnapshot(session.member.id, session.sessionKey)
+                runAfterCommit {
+                    clearRotationGraceEntry(reusedSessionKey)
+                    clearRotatedRefreshTokenHistory(reusedSessionKey)
+                }
+                evictActiveSnapshot(session.member.id, reusedSessionKey)
             }
             return null
         }
@@ -214,21 +220,25 @@ class MemberSessionService(
         val nextExpiresAt = refreshTokenExpiresAt(now)
         session.bindRefreshToken(nextRefreshToken, nextExpiresAt, now)
         if (!previousRefreshTokenHash.isNullOrBlank()) {
-            recordRotatedRefreshTokenHash(
-                sessionKey = session.sessionKey,
-                previousRefreshTokenHash = previousRefreshTokenHash,
-                expiresAt = nextExpiresAt,
-                now = now,
-            )
-            if (!rotationGraceWindow.isZero && !rotationGraceWindow.isNegative) {
-                recordRotationGraceEntry(
-                    sessionKey = session.sessionKey,
-                    previousRefreshToken = refreshToken,
+            val rotatedSessionKey = session.sessionKey
+            val currentRefreshTokenHash = requireNotNull(session.refreshTokenHash)
+            runAfterCommit {
+                recordRotatedRefreshTokenHash(
+                    sessionKey = rotatedSessionKey,
                     previousRefreshTokenHash = previousRefreshTokenHash,
-                    currentRefreshTokenHash = requireNotNull(session.refreshTokenHash),
-                    rotatedRefreshToken = nextRefreshToken,
+                    expiresAt = nextExpiresAt,
                     now = now,
                 )
+                if (!rotationGraceWindow.isZero && !rotationGraceWindow.isNegative) {
+                    recordRotationGraceEntry(
+                        sessionKey = rotatedSessionKey,
+                        previousRefreshToken = refreshToken,
+                        previousRefreshTokenHash = previousRefreshTokenHash,
+                        currentRefreshTokenHash = currentRefreshTokenHash,
+                        rotatedRefreshToken = nextRefreshToken,
+                        now = now,
+                    )
+                }
             }
         }
         session.touchAuthenticated(now)
@@ -239,8 +249,10 @@ class MemberSessionService(
     @Transactional
     override fun revokeSession(sessionKey: String) {
         if (sessionKey.isBlank()) return
-        clearRotationGraceEntry(sessionKey)
-        clearRotatedRefreshTokenHistory(sessionKey)
+        runAfterCommit {
+            clearRotationGraceEntry(sessionKey)
+            clearRotatedRefreshTokenHistory(sessionKey)
+        }
         val session = memberSessionStorePort.findBySessionKeyAndRevokedAtIsNull(sessionKey) ?: return
         session.revoke()
         evictActiveSnapshot(session.member.id, sessionKey)
@@ -250,9 +262,11 @@ class MemberSessionService(
     override fun revokeAllActiveSessionsForMember(memberId: Long): Int {
         val revokedCount = memberSessionStorePort.revokeAllActiveSessionsForMember(memberId, Instant.now())
         if (revokedCount > 0) {
-            inMemoryRotationGraceEntries.clear()
-            inMemoryRotatedRefreshTokenHashes.clear()
-            evictAllActiveSnapshotsNowAndAfterCommit()
+            runAfterCommit {
+                inMemoryRotationGraceEntries.clear()
+                inMemoryRotatedRefreshTokenHashes.clear()
+                evictAllActiveSnapshots()
+            }
         }
         return revokedCount
     }
@@ -323,7 +337,10 @@ class MemberSessionService(
         val expiresAtMillis = parts[3].toLongOrNull() ?: return null
         if (parts[0].isBlank() || parts[1].isBlank() || parts[2].isBlank()) return null
         if (!now.isBefore(Instant.ofEpochMilli(expiresAtMillis))) {
-            clearRotationGraceEntry(session.sessionKey)
+            val expiredSessionKey = session.sessionKey
+            runAfterCommit {
+                clearRotationGraceEntry(expiredSessionKey)
+            }
             return null
         }
         val previousMatches = MemberSessionRefreshTokenPolicy.constantTimeEquals(parts[0], presentedHash)
@@ -394,7 +411,9 @@ class MemberSessionService(
         if (separatorIndex <= 0) return false
         val expiresAtMillis = raw.substring(separatorIndex + 1).toLongOrNull() ?: return false
         if (!now.isBefore(Instant.ofEpochMilli(expiresAtMillis))) {
-            clearRotatedRefreshTokenHistory(sessionKey)
+            runAfterCommit {
+                clearRotatedRefreshTokenHistory(sessionKey)
+            }
             return false
         }
         val hashesPart = raw.substring(0, separatorIndex)
@@ -457,8 +476,7 @@ class MemberSessionService(
         memberId: Long,
         sessionKey: String,
     ) {
-        evictActiveSnapshotOnce(memberId, sessionKey)
-        registerAfterCommit {
+        runAfterCommit {
             evictActiveSnapshotOnce(memberId, sessionKey)
         }
     }
@@ -501,15 +519,17 @@ class MemberSessionService(
         }
     }
 
-    private fun evictAllActiveSnapshotsNowAndAfterCommit() {
-        evictAllActiveSnapshots()
-        registerAfterCommit {
+    private fun evictAllActiveSnapshotsAfterCommit() {
+        runAfterCommit {
             evictAllActiveSnapshots()
         }
     }
 
-    private fun registerAfterCommit(action: () -> Unit) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) return
+    private fun runAfterCommit(action: () -> Unit) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action()
+            return
+        }
 
         TransactionSynchronizationManager.registerSynchronization(
             object : TransactionSynchronization {

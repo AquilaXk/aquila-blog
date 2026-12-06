@@ -4,6 +4,12 @@ import com.back.boundedContexts.member.domain.shared.Member
 import com.back.boundedContexts.member.domain.shared.MemberAttr
 
 interface MemberAttrRepositoryPort {
+    data class StrValue(
+        val subjectId: Long,
+        val name: String,
+        val strValue: String,
+    )
+
     fun findBySubjectAndName(
         subject: Member,
         name: String,
@@ -13,6 +19,8 @@ interface MemberAttrRepositoryPort {
         subjects: List<Member>,
         names: List<String>,
     ): List<MemberAttr>
+
+    fun findStrValuesByNameIn(names: Collection<String>): List<StrValue>
 
     fun existsByNameAndStrValue(
         name: String,

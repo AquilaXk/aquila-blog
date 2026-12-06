@@ -30,7 +30,6 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
@@ -38,14 +37,9 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
-
-// 임의·조정 가능 값: 설정 실수로 과도한 taskType별 스레드 점유가 생기지 않게 막는 상한이다.
-// 벤치마크 근거가 없으므로 워크로드 특성에 따라 조정할 수 있다.
-private const val MAX_CONFIGURED_PER_TYPE_CONCURRENT = 256
 
 @Component
 @ConditionalOnProperty(
@@ -123,9 +117,14 @@ class TaskProcessingScheduledJob(
     private val workerConcurrency = concurrencyPolicy.workerConcurrency
     private val concurrencyGate = Semaphore(workerConcurrency)
     private val executor = Executors.newVirtualThreadPerTaskExecutor()
-    private val explicitPerTypeMaxConcurrent = parsePerTypeMaxConcurrent(perTypeMaxConcurrentRaw)
-    private val perTypeInFlight = ConcurrentHashMap<String, AtomicInteger>()
-    private val perTypeDynamicLimits = ConcurrentHashMap<String, Int>()
+    private val perTypePermits =
+        TaskPerTypePermitCoordinator(
+            concurrencyPolicy = concurrencyPolicy,
+            taskHandlerRegistry = taskHandlerRegistry,
+            perTypeMaxConcurrentRaw = perTypeMaxConcurrentRaw,
+            perTypeAutoTuneEnabled = perTypeAutoTuneEnabled,
+            perTypeAutoTuneRefreshMs = perTypeAutoTuneRefreshMs,
+        )
     private val recentHandlerDurationMs = AtomicLong(dynamicBatchTargetHandlerDurationMs.coerceIn(100, 60_000))
     private val queueAvailable = AtomicLong(0)
     private val lifecycleLock = ReentrantLock()
@@ -139,9 +138,6 @@ class TaskProcessingScheduledJob(
             Gauge.builder("task.processor.queue.available") { queueAvailable.get().toDouble() }.register(registry)
         }
     }
-
-    @Volatile
-    private var perTypeDynamicRefreshedAtEpochMs: Long = 0
 
     private data class LoadedTaskExecution(
         val taskId: Long,
@@ -184,7 +180,7 @@ class TaskProcessingScheduledJob(
     private fun processTasksOnce() {
         val safeBatchSize = batchSize.coerceIn(1, 500)
         recoverStaleProcessingTasks(safeBatchSize)
-        refreshPerTypeDynamicLimitsIfNeeded()
+        perTypePermits.refreshDynamicLimitsIfNeeded()
 
         var cachedReadyBacklog: Long? = null
         val readyBacklogProvider = {
@@ -199,7 +195,7 @@ class TaskProcessingScheduledJob(
         }
 
         val fetchLimit = resolveFetchLimit(safeBatchSize, availableWorkerSlots, readyBacklogProvider)
-        val saturatedTaskTypes = resolveSaturatedTaskTypes()
+        val saturatedTaskTypes = perTypePermits.resolveSaturatedTaskTypes()
         queueAvailable.set(1)
         meterRegistry?.summary("task.processor.fetch.limit")?.record(fetchLimit.toDouble())
         val dispatchSlots =
@@ -232,7 +228,7 @@ class TaskProcessingScheduledJob(
                 revertTaskToPending(slot.taskId, slot.leaseToken)
                 return@forEach
             }
-            if (!tryAcquirePerTypePermit(slot.taskType)) {
+            if (!perTypePermits.tryAcquirePermit(slot.taskType)) {
                 concurrencyGate.release()
                 revertTaskToPending(slot.taskId, slot.leaseToken)
                 return@forEach
@@ -243,13 +239,13 @@ class TaskProcessingScheduledJob(
                     try {
                         executeTask(slot.taskId, slot.leaseToken)
                     } finally {
-                        releasePerTypePermit(slot.taskType)
+                        perTypePermits.releasePermit(slot.taskType)
                         concurrencyGate.release()
                     }
                 }
                 dispatchedWorkers++
             } catch (exception: RejectedExecutionException) {
-                releasePerTypePermit(slot.taskType)
+                perTypePermits.releasePermit(slot.taskType)
                 concurrencyGate.release()
                 revertTaskToPending(slot.taskId, slot.leaseToken)
             }
@@ -266,37 +262,13 @@ class TaskProcessingScheduledJob(
         for (task in pendingTasks) {
             if (dispatchableTasks.size >= availableWorkerSlots) break
             val projectedInFlight = projectedPerType[task.taskType] ?: 0
-            if (!canReservePerTypeSlot(task.taskType, projectedInFlight)) continue
+            if (!perTypePermits.canReserveSlot(task.taskType, projectedInFlight)) continue
 
             projectedPerType[task.taskType] = projectedInFlight + 1
             dispatchableTasks += task
         }
 
         return dispatchableTasks
-    }
-
-    // 참조 구현: kagkarlsson/db-scheduler (MIT) — 포화 taskType 선제 계산으로 SQL Head-of-Line Blocking 차단
-    private fun resolveSaturatedTaskTypes(): List<String> {
-        if (perTypeInFlight.isEmpty()) return emptyList()
-        val saturated = ArrayList<String>()
-        for ((taskType, inFlightCounter) in perTypeInFlight) {
-            val current = inFlightCounter.get()
-            if (current <= 0) continue
-            if (current >= resolvePerTypeLimit(taskType)) {
-                saturated += taskType
-            }
-        }
-        return saturated
-    }
-
-    private fun canReservePerTypeSlot(
-        taskType: String,
-        projectedInFlight: Int,
-    ): Boolean {
-        val maxAllowed = resolvePerTypeLimit(taskType)
-        if (maxAllowed <= 0) return false
-        val currentInFlight = perTypeInFlight[taskType]?.get() ?: 0
-        return currentInFlight + projectedInFlight < maxAllowed
     }
 
     private fun resolveAvailableWorkerSlots(readyBacklogProvider: () -> Long): Int {
@@ -324,88 +296,6 @@ class TaskProcessingScheduledJob(
             recentHandlerDurationMs = recentHandlerDurationMs.get(),
             readyBacklog = readyBacklogProvider,
         )
-
-    private fun tryAcquirePerTypePermit(taskType: String): Boolean {
-        val maxAllowed = resolvePerTypeLimit(taskType)
-        if (maxAllowed <= 0) return false
-
-        val inFlight = perTypeInFlight.computeIfAbsent(taskType) { AtomicInteger(0) }
-        while (true) {
-            val current = inFlight.get()
-            if (current >= maxAllowed) return false
-            if (inFlight.compareAndSet(current, current + 1)) {
-                return true
-            }
-        }
-    }
-
-    private fun releasePerTypePermit(taskType: String) {
-        val inFlight = perTypeInFlight[taskType] ?: return
-        while (true) {
-            val current = inFlight.get()
-            if (current <= 0) return
-            if (inFlight.compareAndSet(current, current - 1)) {
-                return
-            }
-        }
-    }
-
-    private fun resolvePerTypeLimit(taskType: String): Int {
-        // Auto-tune refresh 지연/예산 소진으로 limit map이 비어도 task type을 영구 0 permit로 막지 않는다.
-        // 전체 동시성은 worker semaphore가 제한하므로, 미지정 타입은 최소 1 슬롯으로 처리 기회를 보장한다.
-        return concurrencyPolicy.perTypeLimit(taskType, explicitPerTypeMaxConcurrent, perTypeDynamicLimits)
-    }
-
-    private fun parsePerTypeMaxConcurrent(raw: String): Map<String, Int> {
-        if (raw.isBlank()) return emptyMap()
-        val parsed = linkedMapOf<String, Int>()
-        raw.split(",").forEach { rawToken ->
-            val token = rawToken.trim()
-            val parts = token.split("=", limit = 2)
-            require(parts.size == 2) {
-                "custom.task.processor.perTypeMaxConcurrent entry must use taskType=limit: '$token'"
-            }
-            val taskType = parts[0].trim()
-            val limit = parts[1].trim().toIntOrNull()
-            require(taskType.isNotBlank() && limit != null && limit in 1..MAX_CONFIGURED_PER_TYPE_CONCURRENT) {
-                "custom.task.processor.perTypeMaxConcurrent entry is invalid: '$token'"
-            }
-            require(parsed.putIfAbsent(taskType, limit) == null) {
-                "custom.task.processor.perTypeMaxConcurrent contains duplicate taskType: '$taskType'"
-            }
-        }
-        return parsed
-    }
-
-    private fun refreshPerTypeDynamicLimitsIfNeeded() {
-        if (!perTypeAutoTuneEnabled) return
-
-        val nowEpochMs = System.currentTimeMillis()
-        val refreshWindowMs = perTypeAutoTuneRefreshMs.coerceIn(1_000, 300_000)
-        if (nowEpochMs - perTypeDynamicRefreshedAtEpochMs < refreshWindowMs) return
-
-        val registeredTaskTypes =
-            taskHandlerRegistry
-                .getRegisteredEntries()
-                .map { it.taskType }
-                .distinct()
-        if (registeredTaskTypes.isEmpty()) return
-
-        val desiredByType =
-            concurrencyPolicy.dynamicPerTypeLimits(
-                registeredTaskTypes = registeredTaskTypes,
-                explicitPerTypeMaxConcurrent = explicitPerTypeMaxConcurrent,
-            )
-        if (desiredByType.isEmpty()) {
-            perTypeDynamicLimits.clear()
-            perTypeDynamicRefreshedAtEpochMs = nowEpochMs
-            return
-        }
-
-        perTypeDynamicLimits.clear()
-        perTypeDynamicLimits.putAll(desiredByType)
-        perTypeDynamicRefreshedAtEpochMs = nowEpochMs
-    }
 
     private fun recoverStaleProcessingTasks(limit: Int) {
         val now = Instant.now(clock)

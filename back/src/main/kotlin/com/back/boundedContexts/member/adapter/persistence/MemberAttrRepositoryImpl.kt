@@ -1,5 +1,6 @@
 package com.back.boundedContexts.member.adapter.persistence
 
+import com.back.boundedContexts.member.application.port.output.MemberAttrRepositoryPort
 import com.back.boundedContexts.member.domain.shared.Member
 import com.back.boundedContexts.member.domain.shared.MemberAttr
 import jakarta.persistence.EntityManager
@@ -43,6 +44,26 @@ class MemberAttrRepositoryImpl : MemberAttrRepositoryCustom {
                 MemberAttr::class.java,
             ).setParameter("subjects", subjects)
             .setParameter("names", names)
+            .resultList
+    }
+
+    override fun findStrValuesByNameIn(names: Collection<String>): List<MemberAttrRepositoryPort.StrValue> {
+        if (names.isEmpty()) return emptyList()
+
+        return entityManager
+            .createQuery(
+                """
+                select new com.back.boundedContexts.member.application.port.output.MemberAttrRepositoryPort${'$'}StrValue(
+                    a.subject.id,
+                    a.name,
+                    a.strValue
+                )
+                from MemberAttr a
+                where a.name in :names
+                  and a.strValue is not null
+                """.trimIndent(),
+                MemberAttrRepositoryPort.StrValue::class.java,
+            ).setParameter("names", names)
             .resultList
     }
 

@@ -12,9 +12,8 @@ import tools.jackson.databind.ObjectMapper
 @Service
 class MemberActionLogApplicationService(
     private val memberActionLogRepository: MemberActionLogRepositoryPort,
+    private val objectMapper: ObjectMapper,
 ) {
-    private val objectMapper = ObjectMapper()
-
     fun save(event: EventPayload) {
         when (event) {
             is PostWrittenEvent -> savePostWrittenEvent(event)

@@ -3,6 +3,7 @@ package com.back.global.storage.application
 import com.back.boundedContexts.member.application.port.output.MemberAttrRepositoryPort
 import com.back.boundedContexts.member.domain.shared.memberMixin.PROFILE_WORKSPACE_DRAFT
 import com.back.boundedContexts.member.domain.shared.memberMixin.PROFILE_WORKSPACE_PUBLISHED
+import com.back.boundedContexts.post.application.port.output.PostImageReferenceRepositoryPort
 import com.back.boundedContexts.post.application.port.output.PostRepositoryPort
 import com.back.global.storage.application.port.output.UploadedFileRepositoryPort
 import com.back.global.storage.config.StoragePropertiesPort
@@ -98,6 +99,7 @@ class PostAttachmentRetentionService(
             uploadedFileRepository
                 .findByObjectKeyIn(lookupKeys)
                 .associateByTo(HashMap(lookupKeys.size)) { it.objectKey }
+        val refContext = preloadReferenceContext(lookupKeys)
         val toSave = ArrayList<UploadedFile>(lookupKeys.size)
 
         currentKeys.forEach { objectKey ->
@@ -110,7 +112,9 @@ class PostAttachmentRetentionService(
                         UploadedFilePurpose.PROFILE_IMAGE,
                         -> return@forEach
                     }
-            if (isProfileOwnedFile(uploadedFile) || hasActiveOwnerPostReference(uploadedFile, postId)) return@forEach
+            if (isProfileOwnedFile(uploadedFile, refContext) || hasActiveOwnerPostReference(uploadedFile, postId, refContext)) {
+                return@forEach
+            }
             uploadedFile.attachToPost(postId, purpose)
             toSave.add(uploadedFile)
         }
@@ -125,6 +129,7 @@ class PostAttachmentRetentionService(
                     purpose = purpose,
                     reason = UploadedFileRetentionReason.DETACHED_POST_ATTACHMENT,
                     purgeAfter = purgeAfter,
+                    refContext = refContext,
                     toSave = toSave,
                 )
             }
@@ -146,6 +151,8 @@ class PostAttachmentRetentionService(
             uploadedFileRepository
                 .findByObjectKeyIn(targetKeys)
                 .associateByTo(HashMap(targetKeys.size)) { it.objectKey }
+        if (existingByKey.isEmpty()) return
+        val refContext = preloadReferenceContext(existingByKey.keys)
         val toSave = ArrayList<UploadedFile>(existingByKey.size)
         val purgeAfter = now().plusSeconds(retentionProperties.deletedPostAttachmentSeconds)
 
@@ -156,6 +163,7 @@ class PostAttachmentRetentionService(
                 purpose = purpose,
                 reason = UploadedFileRetentionReason.DELETED_POST_ATTACHMENT,
                 purgeAfter = purgeAfter,
+                refContext = refContext,
                 toSave = toSave,
             )
         }
@@ -177,6 +185,8 @@ class PostAttachmentRetentionService(
             uploadedFileRepository
                 .findByObjectKeyIn(targetKeys)
                 .associateByTo(HashMap(targetKeys.size)) { it.objectKey }
+        if (existingByKey.isEmpty()) return
+        val refContext = preloadReferenceContext(existingByKey.keys)
         val toSave = ArrayList<UploadedFile>(existingByKey.size)
 
         targetKeys.forEach { objectKey ->
@@ -188,7 +198,7 @@ class PostAttachmentRetentionService(
                 UploadedFileStatus.PENDING_DELETE,
                 -> Unit
             }
-            if (isProfileOwnedFile(uploadedFile) || hasActiveOwnerPostReference(uploadedFile, postId)) {
+            if (isProfileOwnedFile(uploadedFile, refContext) || hasActiveOwnerPostReference(uploadedFile, postId, refContext)) {
                 return@forEach
             }
             uploadedFile.attachToPost(postId, purpose)
@@ -205,9 +215,10 @@ class PostAttachmentRetentionService(
         purpose: UploadedFilePurpose,
         reason: UploadedFileRetentionReason,
         purgeAfter: Instant,
+        refContext: PreloadedReferenceContext,
         toSave: MutableList<UploadedFile>,
     ) {
-        if (isProfileOwnedFile(uploadedFile)) return
+        if (isProfileOwnedFile(uploadedFile, refContext)) return
 
         val objectKey = uploadedFile.objectKey
         val existingOwnerId = uploadedFile.ownerId
@@ -215,7 +226,7 @@ class PostAttachmentRetentionService(
             when (uploadedFile.ownerType) {
                 UploadedFileOwnerType.POST ->
                     existingOwnerId != null &&
-                        postRepository?.existsImageReference(existingOwnerId, objectKey) == true
+                        refContext.hasPostReference(existingOwnerId, objectKey)
                 UploadedFileOwnerType.MEMBER_PROFILE,
                 null,
                 -> false
@@ -224,7 +235,7 @@ class PostAttachmentRetentionService(
             return
         }
 
-        val activeReferencingPostId = postRepository?.findFirstReferencingPostId(objectKey)?.takeIf { it > 0L }
+        val activeReferencingPostId = refContext.firstActivePostId(objectKey)?.takeIf { it > 0L }
         if (activeReferencingPostId != null) {
             uploadedFile.attachToPost(activeReferencingPostId, purpose)
             toSave.add(uploadedFile)
@@ -236,7 +247,10 @@ class PostAttachmentRetentionService(
         toSave.add(uploadedFile)
     }
 
-    private fun isProfileOwnedFile(uploadedFile: UploadedFile): Boolean {
+    private fun isProfileOwnedFile(
+        uploadedFile: UploadedFile,
+        refContext: PreloadedReferenceContext,
+    ): Boolean {
         val isProfilePurpose =
             when (uploadedFile.purpose) {
                 UploadedFilePurpose.PROFILE_IMAGE -> true
@@ -253,22 +267,71 @@ class PostAttachmentRetentionService(
             }
         return isProfilePurpose ||
             isProfileOwner ||
-            memberAttrRepository?.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_DRAFT, uploadedFile.objectKey) == true ||
-            memberAttrRepository?.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_PUBLISHED, uploadedFile.objectKey) == true
+            refContext.isReferencedByProfileAttr(uploadedFile.objectKey)
     }
 
     private fun hasActiveOwnerPostReference(
         uploadedFile: UploadedFile,
         currentPostId: Long,
+        refContext: PreloadedReferenceContext,
     ): Boolean {
         val existingOwnerId = uploadedFile.ownerId ?: return false
         return when (uploadedFile.ownerType) {
             UploadedFileOwnerType.POST ->
                 existingOwnerId != currentPostId &&
-                    postRepository?.existsImageReference(existingOwnerId, uploadedFile.objectKey) == true
+                    refContext.hasPostReference(existingOwnerId, uploadedFile.objectKey)
             UploadedFileOwnerType.MEMBER_PROFILE,
             null,
             -> false
+        }
+    }
+
+    private fun preloadReferenceContext(objectKeys: Collection<String>): PreloadedReferenceContext {
+        if (objectKeys.isEmpty()) return PreloadedReferenceContext.EMPTY
+        val matches = postRepository?.findImageReferencesByObjectKeys(objectKeys).orEmpty()
+        val profileAttrValues =
+            memberAttrRepository
+                ?.findStrValuesByNameIn(PROFILE_WORKSPACE_ATTR_NAMES)
+                .orEmpty()
+                .mapNotNull { attr -> attr.strValue.takeIf { it.isNotEmpty() } }
+        return PreloadedReferenceContext.from(matches, profileAttrValues)
+    }
+
+    private class PreloadedReferenceContext(
+        private val postIdsByKey: Map<String, Set<Long>>,
+        private val firstActivePostIdByKey: Map<String, Long>,
+        private val profileAttrValues: List<String>,
+    ) {
+        fun hasPostReference(
+            postId: Long,
+            objectKey: String,
+        ): Boolean = postIdsByKey[objectKey]?.contains(postId) == true
+
+        fun firstActivePostId(objectKey: String): Long? = firstActivePostIdByKey[objectKey]
+
+        fun isReferencedByProfileAttr(objectKey: String): Boolean = profileAttrValues.any { value -> value.contains(objectKey) }
+
+        companion object {
+            val EMPTY = PreloadedReferenceContext(emptyMap(), emptyMap(), emptyList())
+
+            fun from(
+                matches: List<PostImageReferenceRepositoryPort.Match>,
+                profileAttrValues: List<String>,
+            ): PreloadedReferenceContext {
+                if (matches.isEmpty() && profileAttrValues.isEmpty()) return EMPTY
+                val postIdsByKey = HashMap<String, MutableSet<Long>>()
+                val firstActivePostIdByKey = HashMap<String, Long>()
+                for (match in matches) {
+                    postIdsByKey.computeIfAbsent(match.objectKey) { HashSet() }.add(match.postId)
+                    if (match.postActive) {
+                        val current = firstActivePostIdByKey[match.objectKey]
+                        if (current == null || match.postId < current) {
+                            firstActivePostIdByKey[match.objectKey] = match.postId
+                        }
+                    }
+                }
+                return PreloadedReferenceContext(postIdsByKey, firstActivePostIdByKey, profileAttrValues)
+            }
         }
     }
 
@@ -281,4 +344,8 @@ class PostAttachmentRetentionService(
         )
 
     private fun now(): Instant = Instant.now(clock)
+
+    companion object {
+        private val PROFILE_WORKSPACE_ATTR_NAMES = listOf(PROFILE_WORKSPACE_DRAFT, PROFILE_WORKSPACE_PUBLISHED)
+    }
 }

@@ -226,6 +226,9 @@ class PostRepositoryAdapter(
 
     override fun findFirstReferencingPostId(objectKey: String): Long? = postImageReferenceRepository.findFirstReferencingPostId(objectKey)
 
+    override fun findImageReferencesByObjectKeys(objectKeys: Collection<String>) =
+        postImageReferenceRepository.findImageReferencesByObjectKeys(objectKeys)
+
     override fun existsPublicPostReferencingImage(objectKey: String): Boolean =
         postImageReferenceRepository.existsPublicPostByObjectKey(objectKey)
 

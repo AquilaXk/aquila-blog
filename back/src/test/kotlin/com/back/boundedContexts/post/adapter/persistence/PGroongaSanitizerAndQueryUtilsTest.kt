@@ -123,4 +123,63 @@ class PGroongaSanitizerAndQueryUtilsTest {
         assertThat(nonTxResult.ids).containsExactly(101L)
         assertThat(nonTxResult.hasMore).isFalse()
     }
+
+    @Test
+    @DisplayName("findPublicSearchFacets는 단일 UNION ALL 쿼리로 집계하고 트랜잭션 예외 시에도 enable_seqscan을 복원한다")
+    fun `findPublicSearchFacets runs single union all query and restores index scan hint on error`() {
+        val executedSqls = mutableListOf<String>()
+        val mockEm = mock(EntityManager::class.java)
+        val hintQuery = mock(Query::class.java)
+        val facetsQuery = mock(Query::class.java)
+
+        given(mockEm.createNativeQuery(anyString())).willAnswer { invocation ->
+            val sql = invocation.getArgument<String>(0)
+            executedSqls += sql
+            if (sql.startsWith("SET LOCAL enable_seqscan")) hintQuery else facetsQuery
+        }
+        given(facetsQuery.resultList).willReturn(
+            listOf(
+                arrayOf<Any?>("total", "", 3L),
+                arrayOf<Any?>("tag", "spring", 1L),
+                arrayOf<Any?>("tag", "kotlin", 2L),
+                arrayOf<Any?>("series", "Backend", 2L),
+            ),
+        )
+
+        val executor = PostPGroongaSearchExecutor(mockEm)
+        org.springframework.transaction.support.TransactionSynchronizationManager
+            .setActualTransactionActive(true)
+        try {
+            val res =
+                executor.findPublicSearchFacets(
+                    plan = PGroongaQueryUtils.buildPlan("kotlin"),
+                    safeTagToken = null,
+                    safeSeries = "",
+                )
+            assertThat(res.totalPosts).isEqualTo(3L)
+            assertThat(res.tags.map { it.tag to it.count }).containsExactly("kotlin" to 2, "spring" to 1)
+            assertThat(res.series.map { it.seriesName to it.count }).containsExactly("Backend" to 2L)
+            assertThat(executedSqls).hasSize(3)
+            assertThat(executedSqls[0]).isEqualTo("SET LOCAL enable_seqscan = off")
+            assertThat(executedSqls[1]).contains("UNION ALL")
+            assertThat(executedSqls[2]).isEqualTo("SET LOCAL enable_seqscan = on")
+
+            executedSqls.clear()
+            given(facetsQuery.resultList).willThrow(IllegalStateException("db boom"))
+            org.assertj.core.api.Assertions
+                .assertThatThrownBy {
+                    executor.findPublicSearchFacets(
+                        plan = PGroongaQueryUtils.buildPlan("kotlin"),
+                        safeTagToken = null,
+                        safeSeries = "",
+                    )
+                }.isInstanceOf(IllegalStateException::class.java)
+            assertThat(executedSqls).hasSize(3)
+            assertThat(executedSqls[0]).isEqualTo("SET LOCAL enable_seqscan = off")
+            assertThat(executedSqls[2]).isEqualTo("SET LOCAL enable_seqscan = on")
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager
+                .setActualTransactionActive(false)
+        }
+    }
 }

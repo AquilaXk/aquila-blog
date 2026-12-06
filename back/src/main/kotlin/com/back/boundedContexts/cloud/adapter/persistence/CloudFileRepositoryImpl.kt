@@ -5,6 +5,7 @@ import com.back.boundedContexts.cloud.model.CloudFile
 import com.back.boundedContexts.cloud.model.CloudFileMediaKind
 import jakarta.persistence.EntityManager
 import jakarta.persistence.criteria.Predicate
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Repository
 import java.util.Locale
 
@@ -14,7 +15,11 @@ import java.util.Locale
 @Repository
 class CloudFileRepositoryImpl(
     private val entityManager: EntityManager,
+    private val cloudFileRepositoryProvider: ObjectProvider<CloudFileRepository>,
 ) : CloudFileRepositoryCustom {
+    override fun saveAllCloudFiles(files: Collection<CloudFile>): List<CloudFile> =
+        if (files.isEmpty()) emptyList() else cloudFileRepositoryProvider.getObject().saveAll(files)
+
     override fun getFacets(ownerMemberId: Long): CloudFileFacetsResBody {
         val query =
             entityManager

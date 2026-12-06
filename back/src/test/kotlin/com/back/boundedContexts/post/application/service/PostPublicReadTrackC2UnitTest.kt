@@ -17,12 +17,22 @@ import org.mockito.BDDMockito.given
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+import org.springframework.cache.Cache
 import org.springframework.cache.CacheManager
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager
 import org.springframework.cache.support.NoOpCacheManager
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.TransactionStatus
+import org.springframework.transaction.support.SimpleTransactionStatus
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @DisplayName("Track C-2 공개 읽기 서비스(시리즈 목록·Sitemap 커서·백링크 확장) 단위 테스트")
 class PostPublicReadTrackC2UnitTest {
@@ -252,28 +262,119 @@ class PostPublicReadTrackC2UnitTest {
             .isInstanceOf(AppException::class.java)
     }
 
-    private fun createService(cacheManager: CacheManager) =
-        PostPublicReadQueryService(
-            postUseCase = postUseCase,
-            postReadBulkheadService =
-                PostReadBulkheadService(
-                    enabled = false,
-                    acquireTimeoutMs = 0,
-                    feedMaxConcurrent = 1,
-                    exploreMaxConcurrent = 1,
-                    searchMaxConcurrent = 1,
-                    detailMaxConcurrent = 1,
-                    tagsMaxConcurrent = 1,
-                ),
-            cacheManager = cacheManager,
-            meterRegistry = null,
-            cursorSigningSecret = "test-cursor-signing-secret-abcdefghijklmnopqrstuvwxyz0123456789",
-            cursorSigningKeyVersion = "1",
-            cursorPreviousSigningSecret = "",
-            cursorPreviousSigningKeyVersion = "",
-            cursorPreviousExpiresAtEpochSeconds = "",
-            detailContentCacheMaxChars = 120_000,
-            detailSnapshotCacheMaxChars = 180_000,
-            clock = clock,
-        )
+    @Test
+    @DisplayName("getPublicPostDetail과 패싯/시리즈 조회는 트랜잭션 밖에서 single-flight 락과 캐시 쓰기를 수행한다")
+    fun executesSingleFlightAndCacheWritesOutsideReadOnlyTransaction() {
+        val activeTxCount = AtomicInteger(0)
+        val cacheWriteInsideTx = AtomicBoolean(false)
+        val txManager =
+            object : PlatformTransactionManager {
+                override fun getTransaction(definition: TransactionDefinition?): TransactionStatus {
+                    activeTxCount.incrementAndGet()
+                    return SimpleTransactionStatus()
+                }
+
+                override fun commit(status: TransactionStatus) {
+                    activeTxCount.decrementAndGet()
+                }
+
+                override fun rollback(status: TransactionStatus) {
+                    activeTxCount.decrementAndGet()
+                }
+            }
+
+        val delegateCacheManager =
+            ConcurrentMapCacheManager(
+                PostQueryCacheNames.DETAIL_PUBLIC_SNAPSHOT,
+                PostQueryCacheNames.DETAIL_PUBLIC_META,
+                PostQueryCacheNames.DETAIL_PUBLIC_CONTENT,
+                PostQueryCacheNames.DETAIL_PUBLIC_NEGATIVE,
+                PostQueryCacheNames.SEARCH_FACETS,
+                PostQueryCacheNames.SERIES_LIST,
+                PostQueryCacheNames.SERIES,
+                PostQueryCacheNames.BACKLINKS,
+                PostQueryCacheNames.ADJACENT_POSTS,
+            )
+        val txAwareCacheManager =
+            object : CacheManager {
+                override fun getCache(name: String): Cache? {
+                    val delegate = delegateCacheManager.getCache(name) ?: return null
+                    return object : Cache by delegate {
+                        override fun put(
+                            key: Any,
+                            value: Any?,
+                        ) {
+                            if (activeTxCount.get() > 0) {
+                                cacheWriteInsideTx.set(true)
+                            }
+                            delegate.put(key, value)
+                        }
+                    }
+                }
+
+                override fun getCacheNames(): MutableCollection<String> = delegateCacheManager.cacheNames
+            }
+
+        val enteredDb = CountDownLatch(1)
+        val releaseDb = CountDownLatch(1)
+        val facetsResponse =
+            PublicSearchFacetsResBody(
+                tags = listOf(TagCountDto(tag = "kotlin", count = 2)),
+                series = emptyList(),
+                totalPosts = 2L,
+            )
+        given(postUseCase.findPublicSearchFacets("sf", "", "")).willAnswer {
+            enteredDb.countDown()
+            assertThat(releaseDb.await(5, TimeUnit.SECONDS)).isTrue()
+            facetsResponse
+        }
+
+        val service = createService(txAwareCacheManager, txManager)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val f1 = pool.submit<PublicSearchFacetsResBody> { service.getPublicSearchFacets("sf", "", "") }
+            assertThat(enteredDb.await(5, TimeUnit.SECONDS)).isTrue()
+            val f2 = pool.submit<PublicSearchFacetsResBody> { service.getPublicSearchFacets("sf", "", "") }
+            // 대기 중인 두 번째 스레드는 트랜잭션을 점유하지 않는다(activeTxCount == 1)
+            Thread.sleep(50)
+            assertThat(activeTxCount.get()).isEqualTo(1)
+            releaseDb.countDown()
+            assertThat(f1.get(5, TimeUnit.SECONDS)).isEqualTo(facetsResponse)
+            assertThat(f2.get(5, TimeUnit.SECONDS)).isEqualTo(facetsResponse)
+        } finally {
+            pool.shutdownNow()
+        }
+
+        verify(postUseCase, times(1)).findPublicSearchFacets("sf", "", "")
+        assertThat(cacheWriteInsideTx.get()).isFalse()
+        assertThat(activeTxCount.get()).isZero()
+    }
+
+    private fun createService(
+        cacheManager: CacheManager,
+        transactionManager: PlatformTransactionManager? = null,
+    ) = PostPublicReadQueryService(
+        postUseCase = postUseCase,
+        postReadBulkheadService =
+            PostReadBulkheadService(
+                enabled = false,
+                acquireTimeoutMs = 0,
+                feedMaxConcurrent = 1,
+                exploreMaxConcurrent = 1,
+                searchMaxConcurrent = 1,
+                detailMaxConcurrent = 1,
+                tagsMaxConcurrent = 1,
+            ),
+        cacheManager = cacheManager,
+        meterRegistry = null,
+        cursorSigningSecret = "test-cursor-signing-secret-abcdefghijklmnopqrstuvwxyz0123456789",
+        cursorSigningKeyVersion = "1",
+        cursorPreviousSigningSecret = "",
+        cursorPreviousSigningKeyVersion = "",
+        cursorPreviousExpiresAtEpochSeconds = "",
+        detailContentCacheMaxChars = 120_000,
+        detailSnapshotCacheMaxChars = 180_000,
+        clock = clock,
+        transactionManager = transactionManager,
+    )
 }

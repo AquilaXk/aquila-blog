@@ -1,5 +1,6 @@
 package com.back.boundedContexts.member.adapter.persistence
 
+import com.back.boundedContexts.member.application.port.output.MemberAttrRepositoryPort
 import com.back.boundedContexts.member.domain.shared.Member
 import com.back.boundedContexts.member.domain.shared.MemberAttr
 
@@ -13,6 +14,8 @@ interface MemberAttrRepositoryCustom {
         subjects: List<Member>,
         names: List<String>,
     ): List<MemberAttr>
+
+    fun findStrValuesByNameIn(names: Collection<String>): List<MemberAttrRepositoryPort.StrValue>
 
     fun existsByNameAndStrValue(
         name: String,

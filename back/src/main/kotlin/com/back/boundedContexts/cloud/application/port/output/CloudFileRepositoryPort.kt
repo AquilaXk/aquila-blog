@@ -11,6 +11,8 @@ import java.time.Instant
 interface CloudFileRepositoryPort {
     fun save(file: CloudFile): CloudFile
 
+    fun saveAllCloudFiles(files: Collection<CloudFile>): List<CloudFile>
+
     fun findActiveByOwner(
         ownerMemberId: Long,
         folderPath: String?,

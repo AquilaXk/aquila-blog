@@ -3,6 +3,12 @@ package com.back.boundedContexts.post.application.port.output
 import com.back.boundedContexts.post.dto.PostImageMetadataDto
 
 interface PostImageReferenceRepositoryPort {
+    data class Match(
+        val objectKey: String,
+        val postId: Long,
+        val postActive: Boolean,
+    )
+
     fun existsByPostIdAndObjectKey(
         postId: Long,
         objectKey: String,
@@ -11,6 +17,8 @@ interface PostImageReferenceRepositoryPort {
     fun existsByObjectKey(objectKey: String): Boolean
 
     fun findFirstReferencingPostId(objectKey: String): Long?
+
+    fun findImageReferencesByObjectKeys(objectKeys: Collection<String>): List<Match>
 
     fun existsPublicPostByObjectKey(objectKey: String): Boolean
 

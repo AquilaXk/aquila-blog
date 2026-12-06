@@ -208,6 +208,23 @@ class CloudFileReconcileServiceTest {
     }
 
     @Test
+    @DisplayName("다수 고아 메타 soft-delete는 단건 save 루프 대신 saveAllCloudFiles 1회로 배치 저장한다")
+    fun `reconcile batches orphan db soft deletes via saveAllCloudFiles`() {
+        properties.cloudReconcileRepairEnabled = true
+        fileRepository.save(videoFile("cloud/7/orphan-a.mp4"))
+        fileRepository.save(videoFile("cloud/7/orphan-b.mp4"))
+        fileRepository.saveCallCount = 0
+        fileRepository.saveAllCallCount = 0
+
+        val diagnostics = service.reconcile(sampleSize = 5, repair = true)
+
+        assertThat(diagnostics.repairedDbOnlySoftDeletedCount).isEqualTo(2)
+        assertThat(fileRepository.saveAllCallCount).isEqualTo(1)
+        assertThat(fileRepository.saveCallCount).isZero()
+        assertThat(fileRepository.savedFiles.all { it.deletedAt == clock.instant() }).isTrue()
+    }
+
+    @Test
     @DisplayName("blank cloudKeyPrefix는 cloud로 정규화한다")
     fun `blank cloudKeyPrefix는 cloud로 정규화한다`() {
         properties.cloudKeyPrefix = "   "

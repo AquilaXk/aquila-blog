@@ -12,6 +12,7 @@ import com.back.standard.dto.EventPayload
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 import java.util.UUID
 
@@ -41,7 +42,7 @@ class MemberActionLogApplicationServiceTest {
     fun saveAllSupportedEventsStoresStructuredMetadata() {
         // given
         val repository = RecordingMemberActionLogRepository()
-        val service = MemberActionLogApplicationService(repository)
+        val service = MemberActionLogApplicationService(repository, jacksonObjectMapper())
         val postDto = testPostDto(title = "canary secret post title")
         val actorDto = testMemberDto(9L)
         val events =

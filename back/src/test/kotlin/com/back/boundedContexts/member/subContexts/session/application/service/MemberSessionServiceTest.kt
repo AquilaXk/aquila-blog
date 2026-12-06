@@ -340,6 +340,95 @@ class MemberSessionServiceTest {
     }
 
     @Test
+    fun `트랜잭션 활성 중 회전·폐기의 Redis 쓰기 삭제와 캐시 무효화는 afterCommit 전까지 지연된다`() {
+        val cacheManager = ConcurrentMapCacheManager(MemberSessionCacheNames.ACTIVE)
+        val store = RecordingMemberSessionStorePort()
+        val redisEntries = mutableMapOf<String, String>()
+        val redisPort =
+            object : com.back.global.cache.application.port.output.RedisKeyValuePort {
+                override fun isAvailable(): Boolean = true
+
+                override fun get(key: String): String? = redisEntries[key]
+
+                override fun set(
+                    key: String,
+                    value: String,
+                    ttl: java.time.Duration?,
+                ) {
+                    redisEntries[key] = value
+                }
+
+                override fun getAndDelete(key: String): String? = redisEntries.remove(key)
+
+                override fun increment(key: String): Long? = null
+
+                override fun incrementAndExpire(
+                    key: String,
+                    ttl: java.time.Duration,
+                ): Long? = null
+
+                override fun expire(
+                    key: String,
+                    ttl: java.time.Duration,
+                ): Boolean = false
+
+                override fun delete(keys: Collection<String>): Long = keys.count { redisEntries.remove(it) != null }.toLong()
+
+                override fun keys(pattern: String): Set<String> = redisEntries.keys
+            }
+        val service =
+            MemberSessionService(
+                memberSessionStorePort = store,
+                cacheManager = cacheManager,
+                touchMinIntervalSeconds = 60,
+                refreshTokenExpirationSeconds = 3600,
+                redisKeyValuePort = redisPort,
+            )
+        val member = Member(64L, "tx-boundary-user", null, "트랜잭션경계", "tx-boundary@example.com", MemberPolicy.genApiKey())
+        val created =
+            service.createSessionWithRefreshToken(
+                member = member,
+                rememberLoginEnabled = true,
+                ipSecurityEnabled = false,
+                ipSecurityFingerprint = null,
+                createdIp = "203.0.113.40",
+                userAgent = "test-agent",
+            )
+        val activeCache = requireNotNull(cacheManager.getCache(MemberSessionCacheNames.ACTIVE))
+        val sessionCacheKey = "session:${created.session.sessionKey}"
+        activeCache.put(sessionCacheKey, "cached-before-rotate")
+
+        TransactionSynchronizationManager.initSynchronization()
+        try {
+            val rotated = service.rotateRefreshToken(created.session.sessionKey, created.refreshToken)
+            assertThat(rotated).isNotNull
+            // 커밋 전에는 Redis 쓰기와 캐시 무효화가 실행되지 않는다
+            assertThat(redisEntries).isEmpty()
+            assertThat(activeCache.get(sessionCacheKey)?.get()).isEqualTo("cached-before-rotate")
+
+            TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+            assertThat(redisEntries).containsKey("auth:session:refresh-grace:${created.session.sessionKey}")
+            assertThat(redisEntries).containsKey("auth:session:refresh-history:${created.session.sessionKey}")
+            assertThat(activeCache.get(sessionCacheKey)).isNull()
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization()
+        }
+
+        // revokeSession 또한 afterCommit 전까지 Redis 삭제를 보류한다
+        TransactionSynchronizationManager.initSynchronization()
+        try {
+            service.revokeSession(created.session.sessionKey)
+            assertThat(redisEntries).containsKey("auth:session:refresh-grace:${created.session.sessionKey}")
+            assertThat(redisEntries).containsKey("auth:session:refresh-history:${created.session.sessionKey}")
+
+            TransactionSynchronizationManager.getSynchronizations().forEach { it.afterCommit() }
+            assertThat(redisEntries).isEmpty()
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization()
+        }
+    }
+
+    @Test
     fun `회원 전체 세션 폐기는 커밋 후에도 active session cache를 다시 비운다`() {
         val cacheManager = ConcurrentMapCacheManager(MemberSessionCacheNames.ACTIVE)
         val store = RecordingMemberSessionStorePort()

@@ -70,6 +70,45 @@ class PostImageReferenceJdbcRepository(
     }
 
     @Transactional(readOnly = true)
+    override fun findImageReferencesByObjectKeys(objectKeys: Collection<String>): List<PostImageReferenceRepositoryPort.Match> {
+        val normalizedKeys =
+            objectKeys
+                .asSequence()
+                .map(String::trim)
+                .filter(String::isNotBlank)
+                .distinct()
+                .toList()
+        if (normalizedKeys.isEmpty()) return emptyList()
+
+        val matches = ArrayList<PostImageReferenceRepositoryPort.Match>(normalizedKeys.size)
+        normalizedKeys.chunked(BATCH_IN_CLAUSE_CHUNK_SIZE).forEach { chunk ->
+            val placeholders = chunk.joinToString(",") { "?" }
+            val rows =
+                jdbcTemplate.query(
+                    """
+                    SELECT pir.object_key,
+                           pir.post_id,
+                           CASE WHEN p.id IS NOT NULL AND p.deleted_at IS NULL THEN 1 ELSE 0 END AS post_active
+                    FROM post_image_references pir
+                    LEFT JOIN post p ON p.id = pir.post_id
+                    WHERE pir.object_key IN ($placeholders)
+                    ORDER BY pir.post_id ASC
+                    """.trimIndent(),
+                    { resultSet, _ ->
+                        PostImageReferenceRepositoryPort.Match(
+                            objectKey = resultSet.getString("object_key"),
+                            postId = resultSet.getLong("post_id"),
+                            postActive = resultSet.getInt("post_active") != 0,
+                        )
+                    },
+                    *chunk.toTypedArray(),
+                )
+            matches.addAll(rows)
+        }
+        return matches
+    }
+
+    @Transactional(readOnly = true)
     override fun existsPublicPostByObjectKey(objectKey: String): Boolean {
         if (objectKey.isBlank()) return false
         val count =
@@ -224,5 +263,10 @@ class PostImageReferenceJdbcRepository(
                 .takeIf { it.isNotEmpty() }
         }
         return null
+    }
+
+    companion object {
+        // 임의·조정 가능 값: JDBC/PostgreSQL IN 절 파라미터 청크 크기다.
+        private const val BATCH_IN_CLAUSE_CHUNK_SIZE = 500
     }
 }

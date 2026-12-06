@@ -19,6 +19,9 @@ class MemberAttrPersistenceAdapter(
         names: List<String>,
     ): List<MemberAttr> = memberAttrRepository.findBySubjectInAndNameIn(subjects, names)
 
+    override fun findStrValuesByNameIn(names: Collection<String>): List<MemberAttrRepositoryPort.StrValue> =
+        memberAttrRepository.findStrValuesByNameIn(names)
+
     override fun existsByNameAndStrValue(
         name: String,
         strValue: String,

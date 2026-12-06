@@ -47,6 +47,7 @@ internal class PostPublicReadCacheSupport(
     private val detailContentCacheLimit = detailContentCacheMaxChars.coerceAtLeast(2_048)
     private val detailSnapshotCacheLimit = detailSnapshotCacheMaxChars.coerceAtLeast(detailContentCacheLimit)
     private val cachePayloadMaxBytes = ConcurrentHashMap<String, AtomicLong>()
+    private val singleFlightLockRegistry = ConcurrentHashMap<String, DetailCacheLock>()
 
     fun <T> withDetailCacheLock(
         id: Long,
@@ -62,6 +63,26 @@ internal class PostPublicReadCacheSupport(
             }
         } finally {
             detailCacheLockRegistry.computeIfPresent(id) { _, current ->
+                current.waiters -= 1
+                if (current.waiters <= 0) null else current
+            }
+        }
+    }
+
+    fun <T> withSingleFlightLock(
+        key: String,
+        supplier: () -> T,
+    ): T {
+        val lock =
+            singleFlightLockRegistry.compute(key) { _, existing ->
+                (existing ?: DetailCacheLock()).also { it.waiters += 1 }
+            }!!
+        return try {
+            synchronized(lock) {
+                supplier()
+            }
+        } finally {
+            singleFlightLockRegistry.computeIfPresent(key) { _, current ->
                 current.waiters -= 1
                 if (current.waiters <= 0) null else current
             }
@@ -108,6 +129,63 @@ internal class PostPublicReadCacheSupport(
             logLabel = "detail_content",
         )
 
+    fun cacheDetailMeta(
+        id: Long,
+        meta: PublicPostDetailMetaCacheDto,
+    ) {
+        writeCacheValue(
+            cacheName = PostQueryCacheNames.DETAIL_PUBLIC_META,
+            key = id,
+            value = meta,
+            payloadBytes = estimateDetailMetaPayloadSize(meta),
+        )
+    }
+
+    fun evictDetailMeta(id: Long) {
+        runCatching {
+            cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_META)?.evict(id)
+        }
+    }
+
+    fun cacheDetailContent(
+        id: Long,
+        content: PublicPostDetailContentCacheDto,
+    ) {
+        if (shouldCacheDetailContent(content)) {
+            writeCacheValue(
+                cacheName = PostQueryCacheNames.DETAIL_PUBLIC_CONTENT,
+                key = id,
+                value = content,
+                payloadBytes = content.content.length + (content.contentHtml?.length ?: 0),
+            )
+        } else {
+            recordCacheResult(PostQueryCacheNames.DETAIL_PUBLIC_CONTENT, "skip_large")
+        }
+    }
+
+    fun loadPublicPostDetailMetaFromDb(
+        id: Long,
+        findImageMetadataByPostId: (Long, String?) -> Map<String, PostImageMetadataDto>,
+        findPublicDetailById: (Long) -> Post?,
+    ): Pair<PublicPostDetailMetaCacheDto, Post>? {
+        val post = findPublicDetailById(id) ?: return null
+        post.checkActorCanRead(null)
+        val effectiveThumbnail = post.thumbnail ?: PostPreviewExtractor.extractThumbnail(post.content)
+        val imageMetadata = findImageMetadataByPostId(post.id, effectiveThumbnail)
+        return PublicPostDetailMetaCacheDto.from(post, imageMetadata) to post
+    }
+
+    fun loadPublicPostDetailContentFromDb(
+        id: Long,
+        loadedPost: Post?,
+        findPublicDetailContentById: (Long) -> PublicPostDetailContentCacheDto?,
+    ): PublicPostDetailContentCacheDto? =
+        if (loadedPost != null) {
+            PublicPostDetailContentCacheDto.from(loadedPost)
+        } else {
+            findPublicDetailContentById(id)
+        }
+
     fun getOrLoadPublicPostDetailMeta(
         id: Long,
         findPublicDetailById: (Long) -> Post?,
@@ -128,22 +206,16 @@ internal class PostPublicReadCacheSupport(
             return cached to null
         }
 
-        val post =
-            findPublicDetailById(id)
-                ?: run {
-                    markDetailNegativeCache(id)
-                    throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-                }
-        post.checkActorCanRead(null)
-        val effectiveThumbnail = post.thumbnail ?: PostPreviewExtractor.extractThumbnail(post.content)
-        val imageMetadata = findImageMetadataByPostId(post.id, effectiveThumbnail)
-        val loaded = PublicPostDetailMetaCacheDto.from(post, imageMetadata)
-        writeCacheValue(
-            cacheName = PostQueryCacheNames.DETAIL_PUBLIC_META,
-            key = id,
-            value = loaded,
-            payloadBytes = estimateDetailMetaPayloadSize(loaded),
-        )
+        val (loaded, post) =
+            loadPublicPostDetailMetaFromDb(
+                id = id,
+                findImageMetadataByPostId = findImageMetadataByPostId,
+                findPublicDetailById = findPublicDetailById,
+            ) ?: run {
+                markDetailNegativeCache(id)
+                throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
+            }
+        cacheDetailMeta(id, loaded)
         return loaded to post
     }
 
@@ -158,29 +230,17 @@ internal class PostPublicReadCacheSupport(
         }
 
         val loaded =
-            if (loadedPost != null) {
-                PublicPostDetailContentCacheDto.from(loadedPost)
-            } else {
-                findPublicDetailContentById(id)
-                    ?: run {
-                        runCatching {
-                            cacheManager.getCache(PostQueryCacheNames.DETAIL_PUBLIC_META)?.evict(id)
-                        }
-                        markDetailNegativeCache(id)
-                        throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-                    }
+            loadPublicPostDetailContentFromDb(
+                id = id,
+                loadedPost = loadedPost,
+                findPublicDetailContentById = findPublicDetailContentById,
+            ) ?: run {
+                evictDetailMeta(id)
+                markDetailNegativeCache(id)
+                throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
             }
 
-        if (shouldCacheDetailContent(loaded)) {
-            writeCacheValue(
-                cacheName = PostQueryCacheNames.DETAIL_PUBLIC_CONTENT,
-                key = id,
-                value = loaded,
-                payloadBytes = loaded.content.length + (loaded.contentHtml?.length ?: 0),
-            )
-        } else {
-            recordCacheResult(PostQueryCacheNames.DETAIL_PUBLIC_CONTENT, "skip_large")
-        }
+        cacheDetailContent(id, loaded)
         return loaded
     }
 

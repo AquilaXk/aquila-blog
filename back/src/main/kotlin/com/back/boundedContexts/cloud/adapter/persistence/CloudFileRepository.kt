@@ -97,6 +97,8 @@ interface CloudFileRepository :
 }
 
 interface CloudFileRepositoryCustom {
+    fun saveAllCloudFiles(files: Collection<CloudFile>): List<CloudFile>
+
     fun findActiveByOwner(
         ownerMemberId: Long,
         folderPath: String?,

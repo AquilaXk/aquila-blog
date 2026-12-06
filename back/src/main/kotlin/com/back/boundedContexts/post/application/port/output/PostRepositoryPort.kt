@@ -206,6 +206,8 @@ interface PostRepositoryPort {
 
     fun findFirstReferencingPostId(objectKey: String): Long?
 
+    fun findImageReferencesByObjectKeys(objectKeys: Collection<String>): List<PostImageReferenceRepositoryPort.Match>
+
     fun existsPublicPostReferencingImage(objectKey: String): Boolean
 
     fun syncImageReferences(

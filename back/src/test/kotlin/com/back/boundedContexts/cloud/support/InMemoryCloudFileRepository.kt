@@ -12,9 +12,24 @@ class InMemoryCloudFileRepository : CloudFileRepositoryPort {
     var onSave: ((CloudFile) -> Unit)? = null
     var assignAuditTimestamps: Boolean = false
     var failSave: Boolean = false
+    var saveCallCount: Int = 0
+    var saveAllCallCount: Int = 0
     private var nextId = 1L
 
     override fun save(file: CloudFile): CloudFile {
+        saveCallCount++
+        return persistSingle(file)
+    }
+
+    override fun saveAllCloudFiles(files: Collection<CloudFile>): List<CloudFile> {
+        saveAllCallCount++
+        if (failSave) {
+            throw IllegalStateException("save failed")
+        }
+        return files.map(::persistSingle)
+    }
+
+    private fun persistSingle(file: CloudFile): CloudFile {
         if (failSave) {
             throw IllegalStateException("save failed")
         }

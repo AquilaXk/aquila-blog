@@ -32,10 +32,6 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-/**
- * PostImageStorageAdapter는 파일 스토리지 연동을 담당하는 어댑터입니다.
- * 업로드/URL 생성/삭제와 같은 저장소 I/O를 애플리케이션 계층에 제공합니다.
- */
 @Service
 class PostImageStorageAdapter(
     private val properties: StoragePropertiesPort,

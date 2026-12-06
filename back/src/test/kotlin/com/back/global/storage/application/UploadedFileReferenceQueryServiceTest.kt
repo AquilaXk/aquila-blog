@@ -3,6 +3,7 @@ package com.back.global.storage.application
 import com.back.boundedContexts.member.application.port.output.MemberAttrRepositoryPort
 import com.back.boundedContexts.member.domain.shared.memberMixin.PROFILE_WORKSPACE_DRAFT
 import com.back.boundedContexts.member.domain.shared.memberMixin.PROFILE_WORKSPACE_PUBLISHED
+import com.back.boundedContexts.post.application.port.output.PostImageReferenceRepositoryPort
 import com.back.boundedContexts.post.application.port.output.PostRepositoryPort
 import com.back.global.app.AppConfig
 import com.back.global.storage.domain.UploadedFile
@@ -13,10 +14,15 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 
 @DisplayName("UploadedFileReferenceQueryService 단위 테스트")
 class UploadedFileReferenceQueryServiceTest {
     companion object {
+        private val PROFILE_ATTR_NAMES = listOf(PROFILE_WORKSPACE_DRAFT, PROFILE_WORKSPACE_PUBLISHED)
+
         @JvmStatic
         @BeforeAll
         fun setUp() {
@@ -35,6 +41,8 @@ class UploadedFileReferenceQueryServiceTest {
         val service = UploadedFileReferenceQueryService(postRepository, memberAttrRepository)
         val result = service.findReferencedObjectKeys(emptyList())
         assertThat(result).isEmpty()
+        verify(postRepository, never()).findImageReferencesByObjectKeys(emptySet())
+        verify(memberAttrRepository, never()).findStrValuesByNameIn(PROFILE_ATTR_NAMES)
     }
 
     @Test
@@ -66,6 +74,10 @@ class UploadedFileReferenceQueryServiceTest {
 
         val result = service.findReferencedObjectKeys(listOf(noOwnerFile, unknownOwnerFile))
         assertThat(result).isEmpty()
+        verify(postRepository, times(1)).findImageReferencesByObjectKeys(
+            linkedSetOf("posts/2026/03/no-owner.png", "posts/2026/03/unknown.png"),
+        )
+        verify(memberAttrRepository, times(1)).findStrValuesByNameIn(PROFILE_ATTR_NAMES)
     }
 
     @Test
@@ -85,7 +97,8 @@ class UploadedFileReferenceQueryServiceTest {
                 ownerId = 10L,
                 ownerType = UploadedFileOwnerType.POST,
             )
-        given(postRepository.existsImageReference(10L, "posts/2026/03/post.png")).willReturn(true)
+        given(postRepository.findImageReferencesByObjectKeys(linkedSetOf("posts/2026/03/post.png")))
+            .willReturn(listOf(PostImageReferenceRepositoryPort.Match("posts/2026/03/post.png", postId = 10L, postActive = false)))
 
         val result = service.findReferencedObjectKeys(listOf(postFile))
         assertThat(result).containsExactly("posts/2026/03/post.png")
@@ -117,12 +130,19 @@ class UploadedFileReferenceQueryServiceTest {
                 ownerId = null,
                 ownerType = UploadedFileOwnerType.POST,
             )
-        given(postRepository.existsImageReference(10L, "posts/2026/03/shared.png")).willReturn(false)
-        given(postRepository.existsImageReferenceByObjectKey("posts/2026/03/shared.png")).willReturn(true)
-        given(postRepository.existsImageReferenceByObjectKey("posts/2026/03/null-owner-shared.png")).willReturn(true)
+        val keys = linkedSetOf("posts/2026/03/shared.png", "posts/2026/03/null-owner-shared.png")
+        given(postRepository.findImageReferencesByObjectKeys(keys))
+            .willReturn(
+                listOf(
+                    PostImageReferenceRepositoryPort.Match("posts/2026/03/shared.png", postId = 99L, postActive = true),
+                    PostImageReferenceRepositoryPort.Match("posts/2026/03/null-owner-shared.png", postId = 100L, postActive = true),
+                ),
+            )
 
         val result = service.findReferencedObjectKeys(listOf(crossReferencedPostFile, nullOwnerPostFile))
         assertThat(result).containsExactly("posts/2026/03/shared.png", "posts/2026/03/null-owner-shared.png")
+        verify(postRepository, times(1)).findImageReferencesByObjectKeys(keys)
+        verify(memberAttrRepository, times(1)).findStrValuesByNameIn(PROFILE_ATTR_NAMES)
     }
 
     @Test
@@ -152,30 +172,17 @@ class UploadedFileReferenceQueryServiceTest {
                 ownerType = UploadedFileOwnerType.MEMBER_PROFILE,
             )
 
-        given(
-            memberAttrRepository.existsBySubjectIdAndNameAndStrValueContaining(
-                20L,
-                PROFILE_WORKSPACE_DRAFT,
-                "posts/2026/03/draft.png",
-            ),
-        ).willReturn(true)
-        given(
-            memberAttrRepository.existsBySubjectIdAndNameAndStrValueContaining(
-                30L,
-                PROFILE_WORKSPACE_DRAFT,
-                "posts/2026/03/pub.png",
-            ),
-        ).willReturn(false)
-        given(
-            memberAttrRepository.existsBySubjectIdAndNameAndStrValueContaining(
-                30L,
-                PROFILE_WORKSPACE_PUBLISHED,
-                "posts/2026/03/pub.png",
-            ),
-        ).willReturn(true)
+        given(memberAttrRepository.findStrValuesByNameIn(PROFILE_ATTR_NAMES))
+            .willReturn(
+                listOf(
+                    MemberAttrRepositoryPort.StrValue(20L, PROFILE_WORKSPACE_DRAFT, """{"avatar":"posts/2026/03/draft.png"}"""),
+                    MemberAttrRepositoryPort.StrValue(30L, PROFILE_WORKSPACE_PUBLISHED, """{"avatar":"posts/2026/03/pub.png"}"""),
+                ),
+            )
 
         val result = service.findReferencedObjectKeys(listOf(draftFile, publishedFile))
         assertThat(result).containsExactly("posts/2026/03/draft.png", "posts/2026/03/pub.png")
+        verify(memberAttrRepository, times(1)).findStrValuesByNameIn(PROFILE_ATTR_NAMES)
     }
 
     @Test
@@ -205,20 +212,24 @@ class UploadedFileReferenceQueryServiceTest {
                 ownerType = UploadedFileOwnerType.POST,
             )
 
-        given(postRepository.existsImageReferenceByObjectKey("posts/2026/03/profile-in-post.png")).willReturn(true)
-        given(
-            memberAttrRepository.existsByNameAndStrValueContaining(
-                PROFILE_WORKSPACE_PUBLISHED,
-                "posts/2026/03/post-in-profile.png",
-            ),
-        ).willReturn(true)
+        val keys = linkedSetOf("posts/2026/03/profile-in-post.png", "posts/2026/03/post-in-profile.png")
+        given(postRepository.findImageReferencesByObjectKeys(keys))
+            .willReturn(
+                listOf(PostImageReferenceRepositoryPort.Match("posts/2026/03/profile-in-post.png", postId = 77L, postActive = true)),
+            )
+        given(memberAttrRepository.findStrValuesByNameIn(PROFILE_ATTR_NAMES))
+            .willReturn(
+                listOf(
+                    MemberAttrRepositoryPort.StrValue(99L, PROFILE_WORKSPACE_PUBLISHED, """{"hero":"posts/2026/03/post-in-profile.png"}"""),
+                ),
+            )
 
         val result = service.findReferencedObjectKeys(listOf(profileFileInPost, postFileInProfile))
         assertThat(result).containsExactly("posts/2026/03/profile-in-post.png", "posts/2026/03/post-in-profile.png")
     }
 
     @Test
-    fun `fallbackLookupEnabled 활성화 시 모든 fallback 경로를 검사한다`() {
+    fun `fallbackLookupEnabled 활성화 시 모든 fallback 경로를 배치 1회 조회로 검사한다`() {
         val service =
             UploadedFileReferenceQueryService(
                 postRepository,
@@ -230,7 +241,6 @@ class UploadedFileReferenceQueryServiceTest {
         val key3 = "posts/2026/03/fb3.png"
         val key4 = "posts/2026/03/fb4.png"
         val key5 = "posts/2026/03/fb5.png"
-        val key6 = "posts/2026/03/fb6.png"
         val keyNone = "posts/2026/03/none.png"
 
         fun makeFile(key: String) =
@@ -243,67 +253,30 @@ class UploadedFileReferenceQueryServiceTest {
                 ownerType = null,
             )
 
-        val file1 = makeFile(key1)
-        val file2 = makeFile(key2)
-        val file3 = makeFile(key3)
-        val file4 = makeFile(key4)
-        val file5 = makeFile(key5)
-        val file6 = makeFile(key6)
-        val fileNone = makeFile(keyNone)
+        val files = listOf(key1, key2, key3, key4, key5, keyNone).map(::makeFile)
+        val allKeys = linkedSetOf(key1, key2, key3, key4, key5, keyNone)
 
-        // key1: post image reference by key
-        given(postRepository.existsImageReferenceByObjectKey(key1)).willReturn(true)
+        given(postRepository.findImageReferencesByObjectKeys(allKeys))
+            .willReturn(listOf(PostImageReferenceRepositoryPort.Match(key1, postId = 55L, postActive = true)))
+        given(memberAttrRepository.findStrValuesByNameIn(PROFILE_ATTR_NAMES))
+            .willReturn(
+                listOf(
+                    MemberAttrRepositoryPort.StrValue(
+                        1L,
+                        PROFILE_WORKSPACE_DRAFT,
+                        "k2=$key2 url4=${UploadedFileUrlCodec.buildImageUrl(key4)}",
+                    ),
+                    MemberAttrRepositoryPort.StrValue(
+                        1L,
+                        PROFILE_WORKSPACE_PUBLISHED,
+                        "k3=$key3 url5=${UploadedFileUrlCodec.buildImageUrl(key5)}",
+                    ),
+                ),
+            )
 
-        // key2: member attr draft by key
-        given(memberAttrRepository.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_DRAFT, key2)).willReturn(true)
-
-        // key3: member attr pub by key
-        given(memberAttrRepository.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_DRAFT, key3)).willReturn(false)
-        given(memberAttrRepository.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_PUBLISHED, key3)).willReturn(true)
-
-        // key4: member attr draft by imageUrl
-        given(memberAttrRepository.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_DRAFT, key4)).willReturn(false)
-        given(memberAttrRepository.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_PUBLISHED, key4)).willReturn(false)
-        given(
-            memberAttrRepository.existsByNameAndStrValueContaining(
-                PROFILE_WORKSPACE_DRAFT,
-                UploadedFileUrlCodec.buildImageUrl(key4),
-            ),
-        ).willReturn(true)
-
-        // key5: member attr pub by imageUrl
-        given(memberAttrRepository.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_DRAFT, key5)).willReturn(false)
-        given(memberAttrRepository.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_PUBLISHED, key5)).willReturn(false)
-        given(
-            memberAttrRepository.existsByNameAndStrValueContaining(
-                PROFILE_WORKSPACE_DRAFT,
-                UploadedFileUrlCodec.buildImageUrl(key5),
-            ),
-        ).willReturn(false)
-        given(
-            memberAttrRepository.existsByNameAndStrValueContaining(
-                PROFILE_WORKSPACE_PUBLISHED,
-                UploadedFileUrlCodec.buildImageUrl(key5),
-            ),
-        ).willReturn(true)
-
-        // keyNone: all false
-        given(memberAttrRepository.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_DRAFT, keyNone)).willReturn(false)
-        given(memberAttrRepository.existsByNameAndStrValueContaining(PROFILE_WORKSPACE_PUBLISHED, keyNone)).willReturn(false)
-        given(
-            memberAttrRepository.existsByNameAndStrValueContaining(
-                PROFILE_WORKSPACE_DRAFT,
-                UploadedFileUrlCodec.buildImageUrl(keyNone),
-            ),
-        ).willReturn(false)
-        given(
-            memberAttrRepository.existsByNameAndStrValueContaining(
-                PROFILE_WORKSPACE_PUBLISHED,
-                UploadedFileUrlCodec.buildImageUrl(keyNone),
-            ),
-        ).willReturn(false)
-
-        val result = service.findReferencedObjectKeys(listOf(file1, file2, file3, file4, file5, fileNone))
+        val result = service.findReferencedObjectKeys(files)
         assertThat(result).containsExactly(key1, key2, key3, key4, key5)
+        verify(postRepository, times(1)).findImageReferencesByObjectKeys(allKeys)
+        verify(memberAttrRepository, times(1)).findStrValuesByNameIn(PROFILE_ATTR_NAMES)
     }
 }

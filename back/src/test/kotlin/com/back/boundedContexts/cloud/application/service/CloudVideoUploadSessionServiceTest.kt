@@ -2274,6 +2274,8 @@ class CloudVideoUploadSessionServiceTest {
             return stored
         }
 
+        override fun saveAllCloudFiles(files: Collection<CloudFile>): List<CloudFile> = files.map(::save)
+
         override fun save(file: CloudFile): CloudFile {
             if (failSave) {
                 throw IllegalStateException("file save failed")

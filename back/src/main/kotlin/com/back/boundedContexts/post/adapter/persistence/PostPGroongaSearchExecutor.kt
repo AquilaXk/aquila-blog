@@ -238,27 +238,30 @@ internal class PostPGroongaSearchExecutor(
                 """.trimIndent()
             }
 
-        val countSql = "$matchedCte SELECT COUNT(*) FROM matched_posts"
-        val tagsSql =
+        val facetsSql =
             """
             $matchedCte
-            SELECT MIN(pti.tag) AS tag, COUNT(DISTINCT pti.post_id)::bigint AS cnt
-            FROM post_tag_index pti
-            JOIN matched_posts mp ON mp.id = pti.post_id
-            GROUP BY LOWER(pti.tag)
-            ORDER BY cnt DESC, LOWER(MIN(pti.tag)) ASC
-            LIMIT $MAX_FACET_ITEMS
-            """.trimIndent()
-        val seriesSql =
-            """
-            $matchedCte
-            SELECT MIN(BTRIM(mp.series_name)) AS series_name, COUNT(*)::bigint AS cnt
-            FROM matched_posts mp
-            WHERE mp.series_name IS NOT NULL
-              AND BTRIM(mp.series_name) <> ''
-            GROUP BY LOWER(BTRIM(mp.series_name))
-            ORDER BY cnt DESC, LOWER(MIN(BTRIM(mp.series_name))) ASC
-            LIMIT $MAX_FACET_ITEMS
+            SELECT 'total'::text AS kind, ''::text AS name, COUNT(*)::bigint AS cnt
+            FROM matched_posts
+            UNION ALL
+            SELECT kind, name, cnt FROM (
+                SELECT 'tag'::text AS kind, MIN(pti.tag)::text AS name, COUNT(DISTINCT pti.post_id)::bigint AS cnt
+                FROM post_tag_index pti
+                JOIN matched_posts mp ON mp.id = pti.post_id
+                GROUP BY LOWER(pti.tag)
+                ORDER BY cnt DESC, LOWER(MIN(pti.tag)) ASC
+                LIMIT $MAX_FACET_ITEMS
+            ) tag_facets
+            UNION ALL
+            SELECT kind, name, cnt FROM (
+                SELECT 'series'::text AS kind, MIN(BTRIM(mp.series_name))::text AS name, COUNT(*)::bigint AS cnt
+                FROM matched_posts mp
+                WHERE mp.series_name IS NOT NULL
+                  AND BTRIM(mp.series_name) <> ''
+                GROUP BY LOWER(BTRIM(mp.series_name))
+                ORDER BY cnt DESC, LOWER(MIN(BTRIM(mp.series_name))) ASC
+                LIMIT $MAX_FACET_ITEMS
+            ) series_facets
             """.trimIndent()
 
         fun bindCommon(query: Query) {
@@ -276,41 +279,53 @@ internal class PostPGroongaSearchExecutor(
             }
         }
 
-        val totalPosts =
-            (entityManager.createNativeQuery(countSql).also(::bindCommon).singleResult as? Number)?.toLong() ?: 0L
+        val usesPgroongaQuery = pgQuery != null && tokens.isNotEmpty()
+        val runQuery: () -> List<Array<Any?>> = {
+            @Suppress("UNCHECKED_CAST")
+            entityManager.createNativeQuery(facetsSql).also(::bindCommon).resultList as List<Array<Any?>>
+        }
+        val rows = if (usesPgroongaQuery) withIndexScanHint(runQuery) else runQuery()
+
+        var totalPosts = 0L
+        val tagFacets = mutableListOf<TagCountDto>()
+        val seriesFacets = mutableListOf<PublicSeriesFacetCountDto>()
+        for (row in rows) {
+            val kind = row.getOrNull(0)?.toString()?.trim() ?: continue
+            val count = (row.getOrNull(2) as? Number)?.toLong() ?: 0L
+            when (kind) {
+                "total" -> totalPosts = count
+                "tag" -> {
+                    val name =
+                        row
+                            .getOrNull(1)
+                            ?.toString()
+                            ?.trim()
+                            ?.takeIf(String::isNotEmpty) ?: continue
+                    val intCount = count.toInt()
+                    if (intCount > 0) {
+                        tagFacets += TagCountDto(tag = name, count = intCount)
+                    }
+                }
+                "series" -> {
+                    val name =
+                        row
+                            .getOrNull(1)
+                            ?.toString()
+                            ?.trim()
+                            ?.takeIf(String::isNotEmpty) ?: continue
+                    if (count > 0L) {
+                        seriesFacets += PublicSeriesFacetCountDto(seriesName = name, count = count)
+                    }
+                }
+            }
+        }
+
         if (totalPosts == 0L) {
             return PublicSearchFacetsResBody()
         }
 
-        @Suppress("UNCHECKED_CAST")
-        val tagRows = entityManager.createNativeQuery(tagsSql).also(::bindCommon).resultList as List<Array<Any?>>
-        val tagFacets =
-            tagRows.mapNotNull { row ->
-                val name =
-                    row
-                        .getOrNull(0)
-                        ?.toString()
-                        ?.trim()
-                        ?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
-                val cnt = (row.getOrNull(1) as? Number)?.toInt() ?: 0
-                if (cnt <= 0) return@mapNotNull null
-                TagCountDto(tag = name, count = cnt)
-            }
-
-        @Suppress("UNCHECKED_CAST")
-        val seriesRows = entityManager.createNativeQuery(seriesSql).also(::bindCommon).resultList as List<Array<Any?>>
-        val seriesFacets =
-            seriesRows.mapNotNull { row ->
-                val name =
-                    row
-                        .getOrNull(0)
-                        ?.toString()
-                        ?.trim()
-                        ?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
-                val cnt = (row.getOrNull(1) as? Number)?.toLong() ?: 0L
-                if (cnt <= 0L) return@mapNotNull null
-                PublicSeriesFacetCountDto(seriesName = name, count = cnt)
-            }
+        tagFacets.sortWith(compareByDescending<TagCountDto> { it.count }.thenBy { it.tag.lowercase() })
+        seriesFacets.sortWith(compareByDescending<PublicSeriesFacetCountDto> { it.count }.thenBy { it.seriesName.lowercase() })
 
         return PublicSearchFacetsResBody(
             tags = tagFacets,
@@ -400,9 +415,13 @@ internal class PostPGroongaSearchExecutor(
             return block()
         }
         entityManager.createNativeQuery("SET LOCAL enable_seqscan = off").executeUpdate()
-        val result = block()
-        entityManager.createNativeQuery("SET LOCAL enable_seqscan = on").executeUpdate()
-        return result
+        return try {
+            block()
+        } finally {
+            runCatching {
+                entityManager.createNativeQuery("SET LOCAL enable_seqscan = on").executeUpdate()
+            }
+        }
     }
 
     private companion object {

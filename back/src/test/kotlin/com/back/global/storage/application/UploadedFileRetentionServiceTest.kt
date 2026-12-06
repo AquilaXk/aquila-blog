@@ -1,7 +1,9 @@
 package com.back.global.storage.application
 
+import com.back.boundedContexts.member.application.port.output.MemberAttrRepositoryPort
 import com.back.boundedContexts.member.domain.shared.memberMixin.PROFILE_WORKSPACE_DRAFT
 import com.back.boundedContexts.member.domain.shared.memberMixin.PROFILE_WORKSPACE_PUBLISHED
+import com.back.boundedContexts.post.application.port.output.PostImageReferenceRepositoryPort
 import com.back.boundedContexts.post.application.port.output.PostImageStoragePort
 import com.back.global.app.AppConfig
 import com.back.global.storage.adapter.persistence.UploadedFileRepository
@@ -511,7 +513,8 @@ class UploadedFileRetentionServiceTest : BaseUploadedFileRetentionServiceIntegra
                 memberAttrRepository = memberAttrRepository,
                 retentionProperties = UploadedFileRetentionProperties(fallbackLookupEnabled = true),
             )
-        given(postRepository.existsImageReferenceByObjectKey(objectKey)).willReturn(true)
+        given(postRepository.findImageReferencesByObjectKeys(linkedSetOf(objectKey)))
+            .willReturn(listOf(PostImageReferenceRepositoryPort.Match(objectKey, postId = 1L, postActive = true)))
 
         val referencedObjectKeys = queryServiceWithFallback.findReferencedObjectKeys(listOf(uploadedFile))
 
@@ -548,7 +551,8 @@ class UploadedFileRetentionServiceTest : BaseUploadedFileRetentionServiceIntegra
             Instant.now(clock).minusSeconds(60),
         )
         uploadedFileRepository.save(uploadedFile)
-        given(postRepository.existsImageReference(44, objectKey)).willReturn(true)
+        given(postRepository.findImageReferencesByObjectKeys(linkedSetOf(objectKey)))
+            .willReturn(listOf(PostImageReferenceRepositoryPort.Match(objectKey, postId = 44L, postActive = true)))
 
         uploadedFileRetentionService.purgeExpiredFiles(limit = 10)
 
@@ -568,20 +572,8 @@ class UploadedFileRetentionServiceTest : BaseUploadedFileRetentionServiceIntegra
             Instant.now(clock).minusSeconds(60),
         )
         uploadedFileRepository.save(uploadedFile)
-        given(
-            memberAttrRepository.existsBySubjectIdAndNameAndStrValueContaining(
-                77,
-                PROFILE_WORKSPACE_DRAFT,
-                objectKey,
-            ),
-        ).willReturn(false)
-        given(
-            memberAttrRepository.existsBySubjectIdAndNameAndStrValueContaining(
-                77,
-                PROFILE_WORKSPACE_PUBLISHED,
-                objectKey,
-            ),
-        ).willReturn(true)
+        given(memberAttrRepository.findStrValuesByNameIn(listOf(PROFILE_WORKSPACE_DRAFT, PROFILE_WORKSPACE_PUBLISHED)))
+            .willReturn(listOf(MemberAttrRepositoryPort.StrValue(77L, PROFILE_WORKSPACE_PUBLISHED, profileUrl)))
 
         uploadedFileRetentionService.purgeExpiredFiles(limit = 10)
 
@@ -681,8 +673,8 @@ class UploadedFileRetentionServiceTest : BaseUploadedFileRetentionServiceIntegra
             currentFileObjectKeys = emptyList(),
             previousFileObjectKeys = emptyList(),
         )
-        given(postRepository.existsImageReference(10, sharedKey)).willReturn(true)
-        given(postRepository.findFirstReferencingPostId(sharedKey)).willReturn(10L)
+        given(postRepository.findImageReferencesByObjectKeys(linkedSetOf(sharedKey)))
+            .willReturn(listOf(PostImageReferenceRepositoryPort.Match(sharedKey, postId = 10L, postActive = true)))
 
         uploadedFileRetentionService.syncPostAttachmentKeys(
             postId = 20,
@@ -721,8 +713,8 @@ class UploadedFileRetentionServiceTest : BaseUploadedFileRetentionServiceIntegra
             currentFileObjectKeys = emptyList(),
             previousFileObjectKeys = emptyList(),
         )
-        given(postRepository.existsImageReference(10, sharedKey)).willReturn(false)
-        given(postRepository.findFirstReferencingPostId(sharedKey)).willReturn(20L)
+        given(postRepository.findImageReferencesByObjectKeys(linkedSetOf(sharedKey)))
+            .willReturn(listOf(PostImageReferenceRepositoryPort.Match(sharedKey, postId = 20L, postActive = true)))
 
         uploadedFileRetentionService.syncPostAttachmentKeys(
             postId = 10,
@@ -822,7 +814,14 @@ class UploadedFileRetentionServiceTest : BaseUploadedFileRetentionServiceIntegra
         uploadedFileRepository.save(thirdFile)
 
         var referenceActivatedDuringPurge = false
-        given(postRepository.existsImageReferenceByObjectKey(thirdKey)).willAnswer { referenceActivatedDuringPurge }
+        given(postRepository.findImageReferencesByObjectKeys(org.mockito.ArgumentMatchers.anyCollection())).willAnswer { invocation ->
+            val keys = invocation.getArgument<Collection<String>>(0)
+            if (referenceActivatedDuringPurge && thirdKey in keys) {
+                listOf(PostImageReferenceRepositoryPort.Match(thirdKey, postId = 99L, postActive = true))
+            } else {
+                emptyList()
+            }
+        }
 
         given(postImageStoragePort.deletePostImage(firstKey)).willAnswer {
             uploadedFileRetentionService.syncPostAttachmentKeys(

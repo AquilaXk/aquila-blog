@@ -2130,4 +2130,48 @@ class CloudFileServiceTest {
             )
         serviceWithBrokenQueue.delete(ownerMemberId = 7L, fileId = enqueueFailFile.id)
     }
+
+    @Test
+    @DisplayName("절대 최대 크기를 초과하는 업로드는 임시 파일 복사 전에 413으로 즉시 거부한다")
+    fun `upload rejects oversized payload before reading stream or creating temp file`() {
+        val limitedService =
+            CloudFileService(
+                cloudFileRepository = repository,
+                cloudStoragePort = storage,
+                cloudStorageProperties =
+                    CloudStorageProperties(
+                        maxFileSizeBytes = 1024,
+                        cloudPhotoMaxFileSizeBytes = 256,
+                        cloudVideoMaxFileSizeBytes = 512,
+                        cloudDocumentMaxFileSizeBytes = 512,
+                        cloudArchiveMaxFileSizeBytes = 512,
+                    ),
+                clock = Clock.fixed(Instant.parse("2026-06-12T00:00:00Z"), ZoneOffset.UTC),
+            )
+        var streamReadCalled = false
+        val trapStream =
+            object : java.io.InputStream() {
+                override fun read(): Int {
+                    streamReadCalled = true
+                    throw AssertionError("copyToTempFile must not read oversized stream")
+                }
+            }
+
+        assertThatThrownBy {
+            limitedService.upload(
+                ownerMemberId = 7L,
+                originalFilename = "huge.bin",
+                contentType = "application/octet-stream",
+                inputStream = trapStream,
+                contentLength = 513L,
+                folderPath = "docs",
+            )
+        }.isInstanceOf(AppException::class.java)
+            .extracting("errorCode")
+            .isEqualTo(com.back.global.exception.application.ErrorCode.PAYLOAD_TOO_LARGE)
+
+        assertThat(streamReadCalled).isFalse()
+        assertThat(storage.uploaded).isEmpty()
+        assertThat(repository.savedFiles).isEmpty()
+    }
 }

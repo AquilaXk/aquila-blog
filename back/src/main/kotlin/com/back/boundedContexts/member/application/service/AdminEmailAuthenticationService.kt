@@ -126,7 +126,13 @@ class AdminEmailAuthenticationService(
             } catch (exception: RuntimeException) {
                 throw dependencyUnavailable(exception)
             }
-        val matched = result as? AdminEmailChallengeStore.ConsumeResult.Matched ?: throw invalidChallenge()
+        val matched =
+            when (result) {
+                is AdminEmailChallengeStore.ConsumeResult.Matched -> result
+                AdminEmailChallengeStore.ConsumeResult.Invalid,
+                AdminEmailChallengeStore.ConsumeResult.Exhausted,
+                -> throw invalidChallenge()
+            }
         val currentRecipientHash = sha256(adminProperties.normalizedEmail)
         if (!MessageDigest.isEqual(matched.canonicalRecipientHash.toByteArray(), currentRecipientHash.toByteArray())) {
             throw invalidChallenge()

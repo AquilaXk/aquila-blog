@@ -148,19 +148,16 @@ class CloudFileReconcileService(
                 }
             }
         }
-        if (allowDbRepair) {
-            orphanDbRows.forEach { file ->
-                runCatching {
-                    file.markDeleted(now)
-                    cloudFileRepository.save(file)
-                    repairedDbOnlySoftDeletedCount++
-                }.onFailure {
-                    log.warn(
-                        "Cloud reconcile orphan metadata soft-delete failed (objectKey={})",
-                        file.objectKey,
-                        it,
-                    )
-                }
+        if (allowDbRepair && orphanDbRows.isNotEmpty()) {
+            orphanDbRows.forEach { file -> file.markDeleted(now) }
+            runCatching {
+                repairedDbOnlySoftDeletedCount = cloudFileRepository.saveAllCloudFiles(orphanDbRows).size
+            }.onFailure {
+                log.warn(
+                    "Cloud reconcile orphan metadata batch soft-delete failed (count={})",
+                    orphanDbRows.size,
+                    it,
+                )
             }
         }
 

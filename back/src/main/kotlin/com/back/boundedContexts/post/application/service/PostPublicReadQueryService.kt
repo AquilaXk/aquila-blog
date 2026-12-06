@@ -5,14 +5,11 @@ import com.back.boundedContexts.post.application.port.input.PostUseCase
 import com.back.boundedContexts.post.application.port.output.PostSlugHistoryRepositoryPort
 import com.back.boundedContexts.post.domain.PostSlugPolicy
 import com.back.boundedContexts.post.dto.AdjacentPostsDto
-import com.back.boundedContexts.post.dto.CachedPublicPostSeries
 import com.back.boundedContexts.post.dto.CursorFeedPageDto
 import com.back.boundedContexts.post.dto.FeedPostDto
 import com.back.boundedContexts.post.dto.PostDto
 import com.back.boundedContexts.post.dto.PostSlugResolution
 import com.back.boundedContexts.post.dto.PostWithContentDto
-import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
-import com.back.boundedContexts.post.dto.PublicPostBacklinkItemDto
 import com.back.boundedContexts.post.dto.PublicPostBacklinksResBody
 import com.back.boundedContexts.post.dto.PublicPostSeriesResBody
 import com.back.boundedContexts.post.dto.PublicPostsBootstrapDto
@@ -36,7 +33,6 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
-import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -84,6 +80,15 @@ class PostPublicReadQueryService(
             logger = logger,
         )
     private val seriesArchiveAssembler = PostPublicSeriesArchiveAssembler()
+    private val detailAndRelationSupport =
+        PostPublicDetailAndRelationReadSupport(
+            postUseCase = postUseCase,
+            postReadBulkheadService = postReadBulkheadService,
+            cacheSupport = cacheSupport,
+            feedDtoMapper = feedDtoMapper,
+            seriesArchiveAssembler = seriesArchiveAssembler,
+            executeReadOnlyTransaction = { action -> executeReadOnlyTransaction(action) },
+        )
 
     @Cacheable(
         cacheNames = [PostQueryCacheNames.FEED],
@@ -284,19 +289,25 @@ class PostPublicReadQueryService(
                 val bypass = shouldBypassSearchFacetsCache(kw, tag, series)
                 val cacheKey =
                     if (!bypass) PostPublicReadCacheSupport.buildSearchFacetsCacheKey(kw, tag, series) else null
-                if (cacheKey != null) {
-                    cacheSupport.readCachedSearchFacets(cacheKey)?.let { cached ->
-                        return@withSearchPermit cached
-                    }
-                }
-                val loaded =
-                    executeReadOnlyTransaction {
+                if (cacheKey == null) {
+                    return@withSearchPermit executeReadOnlyTransaction {
                         postUseCase.findPublicSearchFacets(kw, tag, series)
                     }
-                if (cacheKey != null) {
-                    cacheSupport.cacheSearchFacets(cacheKey, loaded)
                 }
-                loaded
+                cacheSupport.readCachedSearchFacets(cacheKey)?.let { cached ->
+                    return@withSearchPermit cached
+                }
+                cacheSupport.withSingleFlightLock("facets:$cacheKey") {
+                    cacheSupport.readCachedSearchFacets(cacheKey)?.let { cached ->
+                        return@withSingleFlightLock cached
+                    }
+                    val loaded =
+                        executeReadOnlyTransaction {
+                            postUseCase.findPublicSearchFacets(kw, tag, series)
+                        }
+                    cacheSupport.cacheSearchFacets(cacheKey, loaded)
+                    loaded
+                }
             }
         }
 
@@ -381,46 +392,7 @@ class PostPublicReadQueryService(
 
     override fun getPublicPostDetail(id: Long): PostWithContentDto =
         runReadQuery("detail", "id=$id") {
-            postReadBulkheadService.withDetailPermit {
-                if (cacheSupport.isDetailNegativeCached(id)) {
-                    throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-                }
-                cacheSupport.readCachedPublicPostDetailSnapshot(id)?.let { cachedSnapshot ->
-                    return@withDetailPermit cachedSnapshot.toPostWithContentDto()
-                }
-                val preloadedMeta = cacheSupport.readCachedDetailMeta(id)
-                val preloadedContent = if (preloadedMeta != null) cacheSupport.readCachedDetailContent(id) else null
-                if (preloadedMeta != null && preloadedContent != null) {
-                    val merged = preloadedMeta.merge(preloadedContent)
-                    cacheSupport.cachePublicPostDetailSnapshot(id, merged)
-                    return@withDetailPermit merged
-                }
-
-                executeReadOnlyTransaction {
-                    cacheSupport.withDetailCacheLock(id) {
-                        val doubleChecked = cacheSupport.readCachedPublicPostDetailSnapshot(id)
-                        if (doubleChecked != null) {
-                            return@withDetailCacheLock doubleChecked.toPostWithContentDto()
-                        }
-
-                        val (meta, loadedPost) =
-                            cacheSupport.getOrLoadPublicPostDetailMeta(
-                                id = id,
-                                findPublicDetailById = postUseCase::findPublicDetailById,
-                                findImageMetadataByPostId = postUseCase::findImageMetadataByPostId,
-                            )
-                        val content =
-                            cacheSupport.getOrLoadPublicPostDetailContent(
-                                id = id,
-                                loadedPost = loadedPost,
-                                findPublicDetailContentById = postUseCase::findPublicDetailContentById,
-                            )
-                        val merged = meta.merge(content)
-                        cacheSupport.cachePublicPostDetailSnapshot(id, merged)
-                        merged
-                    }
-                }
-            }
+            detailAndRelationSupport.getPublicPostDetail(id)
         }
 
     override fun getPublicRelatedByAuthor(
@@ -572,263 +544,22 @@ class PostPublicReadQueryService(
 
     override fun getPublicBacklinks(id: Long): PublicPostBacklinksResBody =
         runReadQuery("backlinks", "id=$id") {
-            if (cacheSupport.isDetailNegativeCached(id)) {
-                throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-            }
-            cacheSupport.readCachedBacklinks(id)?.let { cached ->
-                return@runReadQuery cached
-            }
-            executeReadOnlyTransaction {
-                if (!postUseCase.isPublicDetailReadable(id)) {
-                    cacheSupport.markDetailNegativeCache(id)
-                    throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-                }
-                cacheSupport.readCachedBacklinks(id)?.let { cached ->
-                    return@executeReadOnlyTransaction cached
-                }
-                val (meta, _) =
-                    cacheSupport.getOrLoadPublicPostDetailMeta(
-                        id = id,
-                        findPublicDetailById = postUseCase::findPublicDetailById,
-                        findImageMetadataByPostId = postUseCase::findImageMetadataByPostId,
-                    )
-                val normalizedTargetTitle = PostWikilinkScanner.normalizeTargetKey(meta.title)
-                val batch0 =
-                    postReadBulkheadService.withExplorePermit {
-                        postUseCase.findPublicBacklinkCandidates(id, BACKLINK_CANDIDATES_LIMIT)
-                    }
-                val matchedById = LinkedHashMap<Long, PublicPostBacklinkItemDto>()
-                val batch0Result =
-                    scanBacklinkCandidatesBatch(
-                        candidates = batch0,
-                        targetPostId = id,
-                        normalizedTargetTitle = normalizedTargetTitle,
-                        matchedById = matchedById,
-                        initialScannedCharsTotal = 0,
-                    )
-                var scannedCharsTotal = batch0Result.scannedCharsTotal
-                val needsDeepNarrowedScan =
-                    matchedById.size < MAX_BACKLINKS_RESULT &&
-                        scannedCharsTotal < BACKLINK_TOTAL_SCAN_BUDGET_CHARS &&
-                        (batch0.size >= BACKLINK_CANDIDATES_LIMIT || batch0Result.sawTruncatedCandidate)
-                var addedFromNarrowed = false
-                if (needsDeepNarrowedScan) {
-                    var cursorCreatedAt: Instant? = null
-                    var cursorId: Long? = null
-                    var batchIndex = 0
-                    while (
-                        batchIndex < MAX_BACKLINK_CANDIDATE_BATCHES &&
-                        matchedById.size < MAX_BACKLINKS_RESULT &&
-                        scannedCharsTotal < BACKLINK_TOTAL_SCAN_BUDGET_CHARS
-                    ) {
-                        val narrowedBatch =
-                            postReadBulkheadService.withExplorePermit {
-                                postUseCase.findPublicBacklinkCandidatesPage(
-                                    targetPostId = id,
-                                    targetTitle = meta.title,
-                                    cursorCreatedAt = cursorCreatedAt,
-                                    cursorId = cursorId,
-                                    limit = BACKLINK_CANDIDATES_LIMIT,
-                                    maxScanChars = BACKLINK_MAX_POST_SCAN_CHARS,
-                                )
-                            }
-                        if (narrowedBatch.isEmpty()) break
-                        val beforeSize = matchedById.size
-                        scannedCharsTotal =
-                            scanBacklinkCandidatesBatch(
-                                candidates = narrowedBatch,
-                                targetPostId = id,
-                                normalizedTargetTitle = normalizedTargetTitle,
-                                matchedById = matchedById,
-                                initialScannedCharsTotal = scannedCharsTotal,
-                            ).scannedCharsTotal
-                        if (matchedById.size > beforeSize) {
-                            addedFromNarrowed = true
-                        }
-                        if (narrowedBatch.size < BACKLINK_CANDIDATES_LIMIT) break
-                        val tail = narrowedBatch.last()
-                        cursorCreatedAt = tail.createdAt
-                        cursorId = tail.id
-                        batchIndex++
-                    }
-                }
-
-                val backlinks =
-                    if (addedFromNarrowed) {
-                        matchedById.values.sortedWith(
-                            compareByDescending<PublicPostBacklinkItemDto> { it.createdAt }.thenByDescending { it.id },
-                        )
-                    } else {
-                        matchedById.values.toList()
-                    }
-                val body = PublicPostBacklinksResBody(items = backlinks)
-                cacheSupport.cacheBacklinks(id, body)
-                body
-            }
+            detailAndRelationSupport.getPublicBacklinks(id)
         }
-
-    private fun scanBacklinkCandidatesBatch(
-        candidates: List<PublicBacklinkCandidateProjection>,
-        targetPostId: Long,
-        normalizedTargetTitle: String,
-        matchedById: LinkedHashMap<Long, PublicPostBacklinkItemDto>,
-        initialScannedCharsTotal: Int,
-    ): BacklinkScanBatchResult {
-        var scannedCharsTotal = initialScannedCharsTotal
-        var sawTruncatedCandidate = false
-        for (candidate in candidates) {
-            if (matchedById.size >= MAX_BACKLINKS_RESULT) break
-            if (scannedCharsTotal >= BACKLINK_TOTAL_SCAN_BUDGET_CHARS) break
-            if (matchedById.containsKey(candidate.id)) continue
-            if (candidate.content.length >= LEGACY_BACKLINK_SCAN_CHARS) {
-                sawTruncatedCandidate = true
-            }
-            scannedCharsTotal += minOf(candidate.content.length, BACKLINK_MAX_POST_SCAN_CHARS)
-            if (
-                PostWikilinkScanner.referencesTargetPost(
-                    markdown = candidate.content,
-                    targetPostId = targetPostId,
-                    normalizedTargetTitle = normalizedTargetTitle,
-                    maxScanChars = BACKLINK_MAX_POST_SCAN_CHARS,
-                )
-            ) {
-                val resolvedSummary =
-                    candidate.summaryText?.trim()?.takeIf { it.isNotBlank() }
-                        ?: PostSummaryResolver.resolveAutomatic(candidate.title, candidate.content).text
-                matchedById[candidate.id] =
-                    PublicPostBacklinkItemDto(
-                        id = candidate.id,
-                        title = candidate.title,
-                        summary = resolvedSummary,
-                        createdAt = candidate.createdAt,
-                        modifiedAt = candidate.modifiedAt,
-                        slug = candidate.slug,
-                    )
-            }
-        }
-        return BacklinkScanBatchResult(
-            scannedCharsTotal = scannedCharsTotal,
-            sawTruncatedCandidate = sawTruncatedCandidate,
-        )
-    }
-
-    private class BacklinkScanBatchResult(
-        val scannedCharsTotal: Int,
-        val sawTruncatedCandidate: Boolean,
-    )
 
     override fun getPostSeries(id: Long): PublicPostSeriesResBody =
         runReadQuery("series", "id=$id") {
-            postReadBulkheadService.withExplorePermit {
-                if (cacheSupport.isDetailNegativeCached(id)) {
-                    throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-                }
-                val preloadedMeta = cacheSupport.readCachedDetailMeta(id)
-                if (preloadedMeta != null) {
-                    val cachedSeriesName = preloadedMeta.seriesName?.trim()?.takeIf { it.isNotEmpty() }
-                    if (!preloadedMeta.listed || cachedSeriesName == null) {
-                        return@withExplorePermit PublicPostSeriesResBody(seriesName = null, items = emptyList())
-                    }
-                    cacheSupport.readCachedSeriesPosts(cachedSeriesName)?.let { cachedSeries ->
-                        return@withExplorePermit PublicPostSeriesResBody(
-                            seriesName = cachedSeriesName,
-                            items = cachedSeries.items,
-                        )
-                    }
-                }
-                executeReadOnlyTransaction {
-                    val meta =
-                        preloadedMeta
-                            ?: run {
-                                val (loadedMeta, _) =
-                                    cacheSupport.getOrLoadPublicPostDetailMeta(
-                                        id = id,
-                                        findPublicDetailById = postUseCase::findPublicDetailById,
-                                        findImageMetadataByPostId = postUseCase::findImageMetadataByPostId,
-                                    )
-                                loadedMeta
-                            }
-                    val seriesName = meta.seriesName?.trim()?.takeIf { it.isNotEmpty() }
-                    if (!meta.listed || seriesName == null) {
-                        return@executeReadOnlyTransaction PublicPostSeriesResBody(seriesName = null, items = emptyList())
-                    }
-                    cacheSupport.readCachedSeriesPosts(seriesName)?.let { cachedSeries ->
-                        return@executeReadOnlyTransaction PublicPostSeriesResBody(
-                            seriesName = seriesName,
-                            items = cachedSeries.items,
-                        )
-                    }
-                    val items = postUseCase.findPublishedSeriesPosts(seriesName)
-                    cacheSupport.cacheSeriesPosts(seriesName, CachedPublicPostSeries(items))
-                    PublicPostSeriesResBody(seriesName = seriesName, items = items)
-                }
-            }
+            detailAndRelationSupport.getPostSeries(id)
         }
 
     override fun getPublicSeriesArchive(): PublicSeriesArchiveListResBody =
         runReadQuery("series-archive", "public=true") {
-            postReadBulkheadService.withFeedPermit {
-                cacheSupport.readCachedSeriesArchive()?.let { cached ->
-                    return@withFeedPermit cached
-                }
-                executeReadOnlyTransaction {
-                    cacheSupport.readCachedSeriesArchive()?.let { cached ->
-                        return@executeReadOnlyTransaction cached
-                    }
-                    val rows = postUseCase.findPublicSeriesArchiveRows()
-                    val body =
-                        if (rows.isEmpty()) {
-                            PublicSeriesArchiveListResBody()
-                        } else {
-                            val tagsByPostId = postUseCase.findPublicSeriesPostTags()
-                            seriesArchiveAssembler.assemble(rows, tagsByPostId)
-                        }
-                    cacheSupport.cacheSeriesArchive(body)
-                    body
-                }
-            }
+            detailAndRelationSupport.getPublicSeriesArchive()
         }
 
     override fun getAdjacentPosts(id: Long): AdjacentPostsDto =
         runReadQuery("adjacent", "id=$id") {
-            postReadBulkheadService.withExplorePermit {
-                if (cacheSupport.isDetailNegativeCached(id)) {
-                    throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-                }
-                cacheSupport.readCachedAdjacentPosts(id)?.let { cached ->
-                    return@withExplorePermit cached
-                }
-                executeReadOnlyTransaction {
-                    if (!postUseCase.isPublicDetailReadable(id)) {
-                        cacheSupport.markDetailNegativeCache(id)
-                        throw AppException(ErrorCode.NOT_FOUND, "존재하지 않는 글입니다.")
-                    }
-                    cacheSupport.readCachedAdjacentPosts(id)?.let { cached ->
-                        return@executeReadOnlyTransaction cached
-                    }
-
-                    val (meta, _) =
-                        cacheSupport.getOrLoadPublicPostDetailMeta(
-                            id = id,
-                            findPublicDetailById = postUseCase::findPublicDetailById,
-                            findImageMetadataByPostId = postUseCase::findImageMetadataByPostId,
-                        )
-                    if (!meta.listed) {
-                        val empty = AdjacentPostsDto(null, null)
-                        cacheSupport.cacheAdjacentPosts(id, empty)
-                        return@executeReadOnlyTransaction empty
-                    }
-
-                    val (prevPost, nextPost) = postUseCase.findAdjacentPublicPosts(meta.createdAt, meta.id)
-                    val result =
-                        AdjacentPostsDto(
-                            previousPost = prevPost?.let { feedDtoMapper.toFeedPostDto(it, null) },
-                            nextPost = nextPost?.let { feedDtoMapper.toFeedPostDto(it, null) },
-                        )
-                    cacheSupport.cacheAdjacentPosts(id, result)
-                    result
-                }
-            }
+            detailAndRelationSupport.getAdjacentPosts(id)
         }
 
     override fun resolvePublicPostSlug(rawSlug: String): PostSlugResolution {
@@ -841,14 +572,18 @@ class PostPublicReadQueryService(
                 cacheSupport.readCachedSlugResolution(normalizedSlug)?.let { cached ->
                     return@withDetailPermit cached
                 }
-                val resolved =
-                    executeReadOnlyTransaction {
-                        cacheSupport.readCachedSlugResolution(normalizedSlug)
-                            ?: postSlugHistoryRepository?.resolvePublicSlug(normalizedSlug)
-                            ?: PostSlugResolution.NotFound
+                cacheSupport.withSingleFlightLock("slug:$normalizedSlug") {
+                    cacheSupport.readCachedSlugResolution(normalizedSlug)?.let { cached ->
+                        return@withSingleFlightLock cached
                     }
-                cacheSupport.cacheSlugResolution(normalizedSlug, resolved)
-                resolved
+                    val resolved =
+                        executeReadOnlyTransaction {
+                            postSlugHistoryRepository?.resolvePublicSlug(normalizedSlug)
+                                ?: PostSlugResolution.NotFound
+                        }
+                    cacheSupport.cacheSlugResolution(normalizedSlug, resolved)
+                    resolved
+                }
             }
         }
     }
@@ -971,22 +706,10 @@ class PostPublicReadQueryService(
         @JvmStatic
         fun buildSeriesCacheKey(seriesName: String): String = PostPublicReadCacheSupport.buildSeriesCacheKey(seriesName)
 
-        // 임의·조정 가능 값: 공개 조회 로그 절단·커서 페이지 크기·사이트맵/위키링크/백링크 스캔 상한이다.
+        // 임의·조정 가능 값: 공개 조회 로그 절단·커서 페이지 크기·사이트맵/위키링크 상한이다.
         private const val MAX_LOG_FIELD_LENGTH = 240
         private const val MAX_CURSOR_PAGE_SIZE = 30
         private const val MAX_SITEMAP_LIMIT = 10_000
         private const val WIKILINK_CATALOG_LIMIT = 5_000
-        private const val BACKLINK_CANDIDATES_LIMIT = 200
-        private const val MAX_BACKLINKS_RESULT = 20
-
-        // 기존 2-인자 역링크 후보 쿼리가 본문을 절삭하는 한계(128 Ki chars, PostSummaryProjectionIntegrationTest 기준)
-        private const val LEGACY_BACKLINK_SCAN_CHARS = 131_072
-
-        // 장문 게시글 역링크 스캔 1건당 상한(1 Mi chars, OOM 방지 Fail-Closed)
-        private const val BACKLINK_MAX_POST_SCAN_CHARS = PostWikilinkScanner.HARD_MAX_SCAN_CHARS
-
-        // 요청당 역링크 후보 페이지네이션 최대 배치 수 및 누적 스캔 상한(Fail-Closed)
-        private const val MAX_BACKLINK_CANDIDATE_BATCHES = 10
-        private const val BACKLINK_TOTAL_SCAN_BUDGET_CHARS = 8_388_608
     }
 }

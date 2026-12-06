@@ -82,6 +82,7 @@ class CloudFileService(
                     clientOriginalFilename?.takeIf(String::isNotBlank) ?: originalFilename,
                     "cloud-file",
                 )
+            validateAbsoluteMaxFileSizeBeforeCopy(contentLength, contentType, safeFilename)
             val tempFile = copyToTempFile(source, contentLength)
             try {
                 val detected = detectContent(tempFile, contentType, safeFilename)
@@ -437,6 +438,49 @@ class CloudFileService(
         }
     }
 
+    private fun validateAbsoluteMaxFileSizeBeforeCopy(
+        byteSize: Long,
+        declaredContentType: String?,
+        filename: String,
+    ) {
+        val absoluteMaxBytes = resolveAbsoluteMaxUploadBytes()
+        if (byteSize <= absoluteMaxBytes) return
+
+        val label = resolvePrecheckLimitLabel(declaredContentType, filename)
+        val subject = if (label.isNotEmpty()) "클라우드 $label 파일은" else "클라우드 파일은"
+        throw AppException(
+            ErrorCode.PAYLOAD_TOO_LARGE,
+            "$subject ${formatFileSizeLimit(absoluteMaxBytes)} 이하여야 합니다.",
+        )
+    }
+
+    private fun resolveAbsoluteMaxUploadBytes(): Long =
+        minOf(
+            cloudStorageProperties.maxFileSizeBytes,
+            maxOf(
+                cloudStorageProperties.cloudPhotoMaxFileSizeBytes,
+                cloudStorageProperties.cloudVideoMaxFileSizeBytes,
+                cloudStorageProperties.cloudDocumentMaxFileSizeBytes,
+                cloudStorageProperties.cloudArchiveMaxFileSizeBytes,
+            ),
+        )
+
+    private fun resolvePrecheckLimitLabel(
+        declaredContentType: String?,
+        filename: String,
+    ): String {
+        val normalizedDeclared = resolveDeclaredContentType(declaredContentType)
+        val extension = extractLowerExtension(filename)
+        return when {
+            normalizedDeclared == ZIP_CONTENT_TYPE || extension == "zip" -> "ZIP"
+            normalizedDeclared in ARCHIVE_CONTENT_TYPES || extension in ARCHIVE_EXTENSIONS -> "압축"
+            normalizedDeclared?.startsWith("image/") == true || extension in PHOTO_EXTENSIONS -> "사진"
+            normalizedDeclared?.startsWith("video/") == true || extension in VIDEO_EXTENSIONS -> "동영상"
+            normalizedDeclared != null || extension.isNotEmpty() -> "문서"
+            else -> ""
+        }
+    }
+
     private fun validateFileSize(
         byteSize: Long,
         detected: DetectedContent,
@@ -646,6 +690,9 @@ class CloudFileService(
                 CloudArchiveAndDocumentInspector.GZIP_CONTENT_TYPE,
                 CloudArchiveAndDocumentInspector.SEVEN_ZIP_CONTENT_TYPE,
             )
+        private val ARCHIVE_EXTENSIONS = setOf("tar", "gz", "tgz", "7z")
+        private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "ico", "avif", "svg")
+        private val VIDEO_EXTENSIONS = setOf("mp4", "mov", "webm", "mkv")
         private val AUDIO_CONTENT_TYPES =
             setOf(
                 "audio/mpeg",

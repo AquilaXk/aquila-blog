@@ -48,6 +48,7 @@ is_digest_image() {
 }
 
 is_canonical_positive_long() {
+  local LC_ALL=C
   local value="$1"
   [[ "${value}" =~ ^[1-9][0-9]*$ ]] || return 1
   if (( ${#value} < 19 )); then
@@ -56,6 +57,7 @@ is_canonical_positive_long() {
   if (( ${#value} > 19 )); then
     return 1
   fi
+  # shellcheck disable=SC2071
   [[ "${value}" < "9223372036854775807" || "${value}" == "9223372036854775807" ]]
 }
 
@@ -253,8 +255,9 @@ verify_policy_semantics() {
 }
 
 wait_for_ready() {
-  local attempt
-  for attempt in $(seq 1 30); do
+  local _attempt
+  # shellcheck disable=SC2034
+  for _attempt in $(seq 1 30); do
     if run_mc "${ADMIN_ENV_FILE}" ready admin >/dev/null 2>&1; then
       echo "[MINIO_SERVICE_IDENTITY] ready=true"
       return 0

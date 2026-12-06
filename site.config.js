@@ -86,10 +86,8 @@ const CONFIG = {
       siteVerification: process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION || "",
     },
   },
-  // 운영 사이트 URL이 빌드에 명시적으로 주입된 경우에만 production으로 본다. 홈서버 이미지가
-  // 유일한 운영 빌드 경로이고, NEXT_PUBLIC_*는 빌드 시점에 번들로 인라인되므로 이 값은 이미지
-  // 빌드 인자로 넘어온 것이어야 한다. 호스팅 provider 환경변수를 두 번째 판정 소스로 두면
-  // 운영이 아닌 빌드에서 GA와 web-vitals가 조용히 켜진다.
+  // 운영 사이트 URL이 빌드에 명시적으로 주입된 경우에만 production으로 본다. GitHub Pages
+  // 배포 워크플로(deploy-pages.yml)가 NEXT_PUBLIC_SITE_URL을 주입하는 유일한 운영 빌드 경로다.
   isProd: INJECTED_SITE_URL === PRODUCTION_SITE_URL,
 }
 

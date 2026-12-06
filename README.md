@@ -2,7 +2,7 @@
   <img src="public/brand-mascot.d43c0dc3.png" alt="AquilaLog 아이콘" width="80" height="80" />
 </p>
 
-<h1 align="center">AquilaLog (`aquila-blog`)</h1>
+<h1 align="center">AquilaLog (<code>aquila-blog</code>)</h1>
 
 <p align="center">
   <strong>Notion 데이터베이스를 CMS로 삼아 정적 HTML로 빌드·배포하는 기술 블로그</strong>

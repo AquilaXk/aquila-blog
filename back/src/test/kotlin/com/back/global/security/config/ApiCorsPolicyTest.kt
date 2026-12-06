@@ -262,4 +262,36 @@ class ApiCorsPolicyTest {
             "Access-Control-Request-Headers",
         )
     }
+
+    @Test
+    @DisplayName("SameOriginAwareCorsProcessor는 config가 null이면 통과하고 비정상 Origin 헤더는 기본 프로세서에 Fail-Closed 위임한다")
+    fun `same origin aware cors processor handles null config and malformed origin header`() {
+        val policy =
+            ApiCorsPolicy(
+                environment = MockEnvironment().withProperty("spring.profiles.active", "prod"),
+                siteFrontUrl = "https://blog.aquilaxk.site",
+                siteBackUrl = "https://blog.aquilaxk.site",
+            )
+        val processor = SameOriginAwareCorsProcessor(policy)
+
+        val plainRequest = MockHttpServletRequest("GET", "/post/api/v1/posts/feed")
+        val nullConfigResponse = MockHttpServletResponse()
+        assertThat(processor.processRequest(null, plainRequest, nullConfigResponse)).isTrue()
+        assertThat(nullConfigResponse.getHeader(HttpHeaders.VARY)).isNull()
+
+        val malformedOriginRequest =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                scheme = "https"
+                isSecure = true
+                serverName = "blog.aquilaxk.site"
+                serverPort = 443
+                addHeader(HttpHeaders.ORIGIN, "http://[invalid")
+            }
+        val malformedOriginResponse = MockHttpServletResponse()
+        val config = policy.corsConfiguration()
+
+        assertThat(processor.processRequest(config, malformedOriginRequest, malformedOriginResponse)).isFalse()
+        assertThat(malformedOriginResponse.status).isEqualTo(403)
+        assertThat(malformedOriginResponse.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isNull()
+    }
 }

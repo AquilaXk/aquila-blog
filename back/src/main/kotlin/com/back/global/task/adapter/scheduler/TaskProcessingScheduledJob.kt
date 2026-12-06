@@ -121,6 +121,7 @@ class TaskProcessingScheduledJob(
         TaskPerTypePermitCoordinator(
             concurrencyPolicy = concurrencyPolicy,
             taskHandlerRegistry = taskHandlerRegistry,
+            clock = clock,
             perTypeMaxConcurrentRaw = perTypeMaxConcurrentRaw,
             perTypeAutoTuneEnabled = perTypeAutoTuneEnabled,
             perTypeAutoTuneRefreshMs = perTypeAutoTuneRefreshMs,

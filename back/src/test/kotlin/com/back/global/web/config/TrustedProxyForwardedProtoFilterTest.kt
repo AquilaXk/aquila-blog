@@ -1,6 +1,7 @@
 package com.back.global.web.config
 
 import com.back.global.web.application.ClientIpResolver
+import jakarta.servlet.DispatcherType
 import jakarta.servlet.http.HttpServlet
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -186,6 +187,46 @@ class TrustedProxyForwardedProtoFilterTest {
 
             assertThat(requireNotNull(observedInvalid).serverPort).isEqualTo(443)
         }
+    }
+
+    @Test
+    @DisplayName("ASYNC 디스패치와 비괄호 IPv6 호스트에서도 스킴·포트·requestURL을 일관되게 복원한다")
+    fun `async dispatch and unbracketed ipv6 serverName restore requestURL safely`() {
+        val asyncRequest =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                dispatcherType = DispatcherType.ASYNC
+                scheme = "http"
+                isSecure = false
+                serverName = "2001:db8::1"
+                serverPort = 80
+                remoteAddr = "172.18.0.2"
+                addHeader("X-Forwarded-Proto", "https")
+                addHeader("X-Forwarded-Port", "8443")
+            }
+
+        var observedAsync: HttpServletRequest? = null
+        filter.doFilter(asyncRequest, MockHttpServletResponse(), capturingChain { observedAsync = it })
+
+        val asyncDownstream = requireNotNull(observedAsync)
+        assertThat(asyncDownstream.scheme).isEqualTo("https")
+        assertThat(asyncDownstream.isSecure).isTrue()
+        assertThat(asyncDownstream.serverPort).isEqualTo(8443)
+        assertThat(asyncDownstream.requestURL.toString())
+            .isEqualTo("https://[2001:db8::1]:8443/post/api/v1/posts/feed")
+
+        val bracketedIpv6Request =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                serverName = "[2001:db8::1]"
+                remoteAddr = "172.18.0.2"
+                addHeader("X-Forwarded-Proto", "https")
+                addHeader("X-Forwarded-Port", "443")
+            }
+
+        var observedBracketed: HttpServletRequest? = null
+        filter.doFilter(bracketedIpv6Request, MockHttpServletResponse(), capturingChain { observedBracketed = it })
+
+        assertThat(requireNotNull(observedBracketed).requestURL.toString())
+            .isEqualTo("https://[2001:db8::1]/post/api/v1/posts/feed")
     }
 
     private fun createFilter(): TrustedProxyForwardedProtoFilter {

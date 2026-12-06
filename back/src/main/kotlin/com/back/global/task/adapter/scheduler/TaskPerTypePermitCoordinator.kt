@@ -1,6 +1,7 @@
 package com.back.global.task.adapter.scheduler
 
 import com.back.global.task.application.TaskHandlerRegistry
+import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -14,6 +15,7 @@ private const val MAX_CONFIGURED_PER_TYPE_CONCURRENT = 256
 internal class TaskPerTypePermitCoordinator(
     private val concurrencyPolicy: TaskProcessorConcurrencyPolicy,
     private val taskHandlerRegistry: TaskHandlerRegistry,
+    private val clock: Clock,
     perTypeMaxConcurrentRaw: String,
     private val perTypeAutoTuneEnabled: Boolean,
     private val perTypeAutoTuneRefreshMs: Long,
@@ -77,7 +79,7 @@ internal class TaskPerTypePermitCoordinator(
     fun refreshDynamicLimitsIfNeeded() {
         if (!perTypeAutoTuneEnabled) return
 
-        val nowEpochMs = System.currentTimeMillis()
+        val nowEpochMs = clock.millis()
         val refreshWindowMs = perTypeAutoTuneRefreshMs.coerceIn(1_000, 300_000)
         if (nowEpochMs - perTypeDynamicRefreshedAtEpochMs < refreshWindowMs) return
 

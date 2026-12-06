@@ -2173,5 +2173,23 @@ class CloudFileServiceTest {
         assertThat(streamReadCalled).isFalse()
         assertThat(storage.uploaded).isEmpty()
         assertThat(repository.savedFiles).isEmpty()
+
+        assertThatThrownBy {
+            limitedService.upload(
+                ownerMemberId = 7L,
+                originalFilename = "noextension",
+                contentType = null,
+                inputStream = trapStream,
+                contentLength = 513L,
+                folderPath = "docs",
+            )
+        }.isInstanceOf(AppException::class.java)
+            .satisfies({ ex ->
+                val appEx = ex as AppException
+                assertThat(appEx.errorCode).isEqualTo(com.back.global.exception.application.ErrorCode.PAYLOAD_TOO_LARGE)
+                assertThat(appEx.message).isEqualTo("413-1 : 클라우드 파일은 512 B 이하여야 합니다.")
+            })
+
+        assertThat(streamReadCalled).isFalse()
     }
 }

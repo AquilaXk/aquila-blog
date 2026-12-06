@@ -202,7 +202,7 @@ internal class PostMutationSupport(
             ),
         )
 
-    fun writeNewPost(
+    private fun writeNewPost(
         persistenceAuthor: Member,
         title: String,
         content: String,
@@ -212,7 +212,7 @@ internal class PostMutationSupport(
         summary: String?,
         summaryMode: PostSummaryMode,
         normalizedMetadata: PostPublishingMetadataValidator.NormalizedMetadata,
-        explicitBaseSlug: String? = null,
+        explicitBaseSlug: String?,
     ): WrittenPostResult {
         val resolvedSummary = summaryWritePolicy.resolveForCreate(title, content, summary, summaryMode)
         val contentHtmlTrust = HtmlContentSanitizer.sanitizeForPersistence(contentHtml)

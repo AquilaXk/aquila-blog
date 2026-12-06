@@ -12,7 +12,7 @@ import { useRouter } from "next/router"
 import { CONFIG } from "site.config"
 import { useAdminProfile, type AdminProfile } from "src/hooks/useAdminProfile"
 import { isNavigationCancelledError, isRequestCancelledError } from "src/libs/router"
-import { isStandaloneSurfacePathname } from "src/libs/publicSurfaceUrl"
+import { isFullBleedBlogPathname, isStandaloneSurfacePathname } from "src/libs/publicSurfaceUrl"
 import { LanguageProvider, useLanguage, type SiteLanguage } from "src/libs/language"
 import { zIndexes } from "src/styles/zIndexes"
 
@@ -47,6 +47,8 @@ export const resolveShouldRefetchAdminProfile = ({
 export const isPublicBlogRoutePath = (pathname: string): boolean =>
   pathname === "/" ||
   pathname === "/series" ||
+  pathname === "/projects" ||
+  pathname === "/company" ||
   pathname === "/about" ||
   pathname === "/posts/[id]"
 
@@ -60,8 +62,8 @@ const RootLayout = ({
   const { pathname } = useRouter()
   const isPublicBlogRoute = isPublicBlogRoutePath(pathname)
   const isStandaloneSurfaceRoute = isStandaloneSurfacePathname(pathname)
-  const isFullBleedRoute = isStandaloneSurfaceRoute
-  const LayoutShell = isStandaloneSurfaceRoute ? StandaloneShell : StyledMain
+  const isFullBleedRoute = isStandaloneSurfaceRoute || isFullBleedBlogPathname(pathname)
+  const LayoutShell = isFullBleedRoute ? StandaloneShell : StyledMain
   const adminProfile = useAdminProfile(initialAdminProfile)
   const effectiveScheme = "light"
   const effectiveBlogDesign = "legacy"

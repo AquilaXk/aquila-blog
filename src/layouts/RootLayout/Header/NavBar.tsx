@@ -83,6 +83,11 @@ const NavBar = () => {
     (id === "notes" && router.pathname === "/" && activeHash !== "topics") ||
     (id === "series" && router.pathname === "/series") ||
     (id === "topics" && router.pathname === "/" && activeHash === "topics") ||
+    (id === "projects" &&
+      (router.pathname === "/projects" ||
+        router.pathname === "/company" ||
+        router.pathname === "/easysubway" ||
+        router.pathname === "/download")) ||
     (id === "about" && router.pathname === "/about")
 
   useEffect(() => {

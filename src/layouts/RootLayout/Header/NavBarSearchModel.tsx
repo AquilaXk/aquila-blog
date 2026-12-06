@@ -10,6 +10,7 @@ export const primaryLinks = [
   ["notes", "Notes", "/", "navNotes"],
   ["series", "Series", "/series", "navSeries"],
   ["topics", "Topics", "/#topics", "navTopics"],
+  ["projects", "Projects", "/projects", "navProjects"],
   ["about", "About", "/about", "navAbout"],
 ] as const
 

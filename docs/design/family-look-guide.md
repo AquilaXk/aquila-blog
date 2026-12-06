@@ -21,7 +21,7 @@
 
 ## 2. 3대 표면 체계 정량 규격
 
-| 항목 | 공개 에디토리얼 (`/`, `/posts/[id]`, `/series`, `/about`) | 회사·제품 쇼케이스 (`/company`, `/download`, `/easysubway`) | 관리자 스튜디오 (`/admin/*`, `MarkdownEditor`) |
+| 항목 | 공개 에디토리얼 (`/`, `/posts/[id]`, `/series`, `/about`) | 프로젝트·제품 쇼케이스 (`/projects`, `/company`, `/download`, `/easysubway`) | 관리자 스튜디오 (`/admin/*`, `MarkdownEditor`) |
 | --- | --- | --- | --- |
 | 기본 배경 | `#f7f7f5` (`--aq-page-bg`), 본문 면 `#ffffff` (`--aq-surface`) | `#f8f9ff` ~ `#1f2340` (`marketingPalette.ts` 브랜드 스케일) | `adminSurface` / `#ffffff` (`readableSurface`) |
 | 랜드마크 | RootLayout `<main>` 공유 (`64rem` 단일 컨테이너) | 독립 `<main>` (`StandaloneShell`로 중첩 방지) | Full-bleed 워크스페이스 (`--admin-app-bg`) |

@@ -201,7 +201,7 @@ const EasySubwayPageView: React.FC<Props> = ({ surfaceUrl }) => {
           <S.HeaderLinks aria-label="제품 소개 둘러보기">
             <S.NavLink href="#features">기능</S.NavLink>
             <S.NavLink href="#scope">제공 범위</S.NavLink>
-            <S.NavLink href={COMPANY_URL}>회사 소개</S.NavLink>
+            <S.NavLink href={COMPANY_URL}>프로젝트들</S.NavLink>
             <S.HeaderAction href={CONTACT_MAILTO}>
               <span>문의</span>
               <ArrowRightGlyph size={14} />

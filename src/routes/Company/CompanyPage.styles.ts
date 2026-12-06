@@ -172,12 +172,12 @@ export const GridBand = styled.section<{ $muted?: boolean; $lines?: boolean }>`
   border-bottom: 1px solid ${light.gridBorder};
   padding: 0 1.5rem;
   overflow-x: clip;
-  scroll-margin-top: 4.25rem;
+  scroll-margin-top: calc(var(--app-header-height, 4.25rem) + 0.5rem);
   background-color: ${({ $muted }) => ($muted ? light.surfaceScaffold : light.surface)};
 
   @media (max-width: ${breakpoint.md - 1}px) {
     padding: 0 1rem;
-    scroll-margin-top: 6.25rem;
+    scroll-margin-top: calc(var(--app-header-height, 5.25rem) + 0.5rem);
   }
 `
 

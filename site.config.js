@@ -1,5 +1,5 @@
-// 블로그 표면의 정본 URL. NEXT_PUBLIC_SITE_URL 기본값이자 isProd 판정 기준이다.
-const PRODUCTION_SITE_URL = "https://blog.aquilaxk.site"
+// 사이트 정본 URL. NEXT_PUBLIC_SITE_URL 기본값이자 isProd 판정 기준이다.
+const PRODUCTION_SITE_URL = "https://www.aquilaxk.site"
 const INJECTED_SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/+$/, "")
 const SITE_URL = INJECTED_SITE_URL || PRODUCTION_SITE_URL
 const CANONICAL_NOTION_DATABASE_ID = "42ededd9-d0ff-8124-b408-c3dc5700cbd4"
@@ -14,15 +14,11 @@ const isCanonicalNotionDatabase =
 const NOTION_DATA_SOURCE_ID =
   ENV_NOTION_DATA_SOURCE_ID || (isCanonicalNotionDatabase ? CANONICAL_NOTION_DATA_SOURCE_ID : "")
 
-// 같은 홈서버 이미지가 서빙하는 다른 두 공개 표면의 정본 URL이다. 회사 표면이 사이트 canonical이고
-// apex는 그쪽으로 308한다 (2026-08-02 오너 결정 · docs/ops/homeserver-front-domain-cutover.md).
-//
-// 이 값들은 NEXT_PUBLIC_* 로 주입되지 않는다. 주입 대상은 브라우저 번들에 인라인되는 한 개의
-// 빌드 인자뿐이고, 한 이미지가 세 호스트를 동시에 서빙하는 이상 "빌드 시점의 한 값"으로는 요청
-// 호스트를 알 수 없다. 그래서 표면별 정본은 여기 고정하고, 실제 canonical/OG는 요청 호스트를
-// 이 표와 대조해 고른다 (src/libs/publicSurfaceUrl.ts).
-const COMPANY_SITE_URL = "https://www.aquilaxk.site"
-const PRODUCT_SITE_URL = "https://easysubway.aquilaxk.site"
+// GitHub Pages 단일 정본 도메인(www.aquilaxk.site) 아래 내부 경로로 프로젝트·제품 표면을 서빙한다.
+const COMPANY_ROUTE = "/projects"
+const PRODUCT_ROUTE = "/easysubway"
+const COMPANY_SITE_URL = `${SITE_URL}${COMPANY_ROUTE}`
+const PRODUCT_SITE_URL = `${SITE_URL}${PRODUCT_ROUTE}`
 const CONTACT_EMAIL = "aquila@aquilaxk.site"
 
 const CONFIG = {
@@ -45,19 +41,18 @@ const CONFIG = {
     homeIntroDescription: "비밀스러운 지식들을 탐구하는데 목적을 두고 있습니다",
   },
 
-  // 홈서버 단일 이미지가 함께 서빙하는 공개 표면들. `link`(블로그)와 나란한 정본 URL 표이며,
-  // `route`는 Caddy가 그 호스트의 루트 요청을 rewrite하는 Next 라우트다.
+  // 단일 정적 사이트(www.aquilaxk.site)가 내부 경로로 함께 서빙하는 프로젝트·제품 쇼케이스 표면.
   surfaces: {
     company: {
       name: "Aquila Software",
       url: COMPANY_SITE_URL,
-      route: "/company",
+      route: COMPANY_ROUTE,
       contactEmail: CONTACT_EMAIL,
     },
     product: {
       name: "EasySubway",
       url: PRODUCT_SITE_URL,
-      route: "/easysubway",
+      route: PRODUCT_ROUTE,
       contactEmail: CONTACT_EMAIL,
       releaseStatus: "전국 정식 출시 준비 중",
       screenshot: {

@@ -3,17 +3,13 @@ import { CONFIG } from "site.config"
 export const PRODUCT_SURFACE = CONFIG.surfaces.product
 export const COMPANY_SURFACE = CONFIG.surfaces.company
 
-export const BLOG_URL = CONFIG.link
+export const BLOG_URL = "/"
 export const CONTACT_MAILTO = `mailto:${PRODUCT_SURFACE.contactEmail}`
 
 /**
- * 회사 표면 링크는 절대 URL이다.
- *
- * 회사는 자기 canonical 호스트를 가진 별개의 공개 표면이다. 상대 경로 `/company`로 두면 제품
- * 호스트에서 그 경로가 그대로 서빙되고(표면 vhost의 catch-all), canonical이 회사 호스트인 페이지가
- * 제품 호스트 밑에 중복 노출된다. 회사 표면이 제품을 가리킬 때도 같은 규칙을 쓴다.
+ * 단일 도메인(www.aquilaxk.site) 내부 프로젝트 쇼케이스 경로(`/projects`)로 이동한다.
  */
-export const COMPANY_URL = COMPANY_SURFACE.url
+export const COMPANY_URL = COMPANY_SURFACE.route
 
 export const PRODUCT_RELEASE_STATUS = PRODUCT_SURFACE.releaseStatus
 
@@ -146,7 +142,7 @@ export const TECH_SPEC_ITEMS: TechSpecItem[] = [
 ]
 
 export const PRODUCT_FOOTER_LINKS = [
-  { label: "회사 소개", href: COMPANY_URL },
+  { label: "프로젝트들", href: COMPANY_URL },
   { label: "기술 블로그", href: BLOG_URL },
 ] as const
 

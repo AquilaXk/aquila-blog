@@ -33,6 +33,7 @@ import {
 import { marketingLight } from "../../src/design-system/marketingPalette"
 import * as Sec from "../../src/routes/Company/CompanySection.styles"
 import {
+  BLOG_HOME_URL,
   BLOG_URL,
   COMPANY_FEATURE_CARDS,
   COMPANY_FOOTER_LINK_GROUPS,
@@ -40,6 +41,7 @@ import {
   COMPANY_STATS,
   EASYCONVERT_URL,
   PRODUCT_URL,
+  toCompanyNewsThumbnail,
   type CompanyNewsItem,
 } from "../../src/routes/Company/CompanyPageModel"
 import {
@@ -183,13 +185,13 @@ test("썸네일이 있는 소식 카드는 NewsMedia와 지연 로딩 속성을 
     summary: "WebSocket은 연결만 열어준다고 해서 실시간 채팅이 완성되지 않습니다.",
     date: "2026.09.08",
     href: `${BLOG_URL}/posts/2`,
-    thumbnail: "https://blog.aquilaxk.site/sample.webp",
+    thumbnail: "https://www.aquilaxk.site/sample.webp",
   }
 
   const markup = renderNewsCard(item)
 
   expect(markup).toContain("<img")
-  expect(markup).toContain('src="https://blog.aquilaxk.site/sample.webp"')
+  expect(markup).toContain('src="https://www.aquilaxk.site/sample.webp"')
   expect(markup).toContain('loading="lazy"')
   expect(markup).toContain('decoding="async"')
   expect(markup).toMatch(/<div\b[^>]*data-ui="company-news-media"/)
@@ -344,11 +346,13 @@ test("COMPANY_STATS는 중복 100% 수치 없이 4개 고유 운영 지표를 �
 
   expect(COMPANY_FOOTER_LINK_GROUPS).toHaveLength(2)
   expect(COMPANY_FOOTER_LINK_GROUPS.map((group) => group.title)).toEqual(["제품", "탐색 & 문의"])
+  expect(PRODUCT_URL).toBe("/easysubway")
+  expect(BLOG_HOME_URL).toBe("/")
   expect(COMPANY_FOOTER_LINK_GROUPS[0].links).toEqual([
     { label: "EasySubway", href: PRODUCT_URL },
     { label: "EasyOffice 다운로드", href: "/download" },
     { label: "EasyConvert", href: EASYCONVERT_URL },
-    { label: "AquilaLog 기술 블로그", href: BLOG_URL },
+    { label: "AquilaLog 기술 블로그", href: BLOG_HOME_URL },
   ])
 })
 
@@ -360,11 +364,21 @@ test("COMPANY_PRODUCT_SHOWCASES는 EasySubway·EasyOffice·EasyConvert·AquilaLo
     "aquilalog",
   ])
   expect(COMPANY_PRODUCT_SHOWCASES.map((item) => item.action.href)).toEqual([
-    PRODUCT_URL,
+    "/easysubway",
     "/download",
     "https://convert.aquilaxk.site",
-    BLOG_URL,
+    "/",
   ])
+  const aquilaLogShowcase = COMPANY_PRODUCT_SHOWCASES.find((item) => item.id === "aquilalog")
+  expect(aquilaLogShowcase?.frame).toEqual({ kind: "window", chromeLabel: "www.aquilaxk.site" })
+
+  // toCompanyNewsThumbnail은 같은 origin 정적 경로를 유지하고 위험 스킴은 차단한다
+  expect(toCompanyNewsThumbnail("/post-images/sample.jpg")).toBe("/post-images/sample.jpg")
+  expect(toCompanyNewsThumbnail("post-images/sample.jpg")).toBe("/post-images/sample.jpg")
+  expect(toCompanyNewsThumbnail("https://www.aquilaxk.site/sample.webp")).toBe(
+    "https://www.aquilaxk.site/sample.webp"
+  )
+  expect(toCompanyNewsThumbnail("javascript:alert(1)")).toBe("")
 
   const publicRoot = path.resolve(__dirname, "../../public")
   for (const showcase of COMPANY_PRODUCT_SHOWCASES) {
@@ -609,6 +623,7 @@ test("CompanyCapabilityOrbWave와 CompanyFeatureExplorerView 및 페이지 뷰�
     "utf8"
   )
   expect(pageViewSource).toContain('data-spotlight="true"')
+  expect(pageViewSource).toContain("showSurfaceHeader")
 
   const downloadViewSource = fs.readFileSync(
     path.resolve(__dirname, "../../src/routes/Company/CompanyDownloadPageView.tsx"),

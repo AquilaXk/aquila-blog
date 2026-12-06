@@ -18,7 +18,7 @@ body:
         - 블로그 공개 화면 (홈 피드 / 글 상세 / 검색 / 태그 / 시리즈)
         - 마크다운 렌더러 (수식 / 코드 블록 / Mermaid / 커스텀 디렉티브)
         - Notion 동기화 및 정적 빌드 (GitHub Pages)
-        - 회사·서비스 소개 및 다운로드 (/company / /download / /easysubway)
+        - 프로젝트·서비스 소개 및 다운로드 (/projects / /company / /download / /easysubway)
         - 기타 / Other
     validations:
       required: true
@@ -27,7 +27,7 @@ body:
     id: environment
     attributes:
       label: 실행 환경 / Environment
-      placeholder: "예: macOS 15.4 / Chrome 135 / https://www.aquilaxk.site 또는 https://blog.aquilaxk.site"
+      placeholder: "예: macOS 15.4 / Chrome 135 / https://www.aquilaxk.site"
     validations:
       required: true
 

@@ -14,7 +14,7 @@ import CompanyFeatureCarousel from "src/routes/Company/CompanyFeatureCarousel"
 import CompanyHeroParticles from "src/routes/Company/CompanyHeroParticles"
 import { CheckGlyph, SparklesGlyph } from "src/routes/Company/CompanyIcons"
 import {
-  BLOG_URL,
+  BLOG_HOME_URL,
   COMPANY_FOOTER_LINK_GROUPS,
   COMPANY_NOTICE,
   COMPANY_PRINCIPLES,
@@ -32,6 +32,7 @@ import { useCompanySurfaceMotion } from "src/routes/Company/useCompanySurfaceMot
 type Props = {
   news: CompanyNewsItem[]
   surfaceUrl: string
+  showSurfaceHeader?: boolean
 }
 
 const NEWS_SECTION_ID = "news"
@@ -40,7 +41,7 @@ const NAV_ITEMS = [
   { id: "product", label: "제품", href: "#work" },
   { id: "capabilities", label: "역량", href: "#capabilities" },
   { id: NEWS_SECTION_ID, label: "소식", href: `#${NEWS_SECTION_ID}` },
-  { id: "blog", label: "기술 블로그", href: BLOG_URL },
+  { id: "blog", label: "기술 블로그", href: BLOG_HOME_URL },
 ] as const
 
 const OPS_ITEMS = [
@@ -84,30 +85,32 @@ const FooterWordmarkBannerText: React.FC = () => (
 const visibleNavItems = (hasNews: boolean) =>
   NAV_ITEMS.filter((item) => item.id !== NEWS_SECTION_ID || hasNews)
 
-const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl }) => {
+const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl, showSurfaceHeader = true }) => {
   const surfaceRef = useCompanySurfaceMotion<HTMLDivElement>()
 
   return (
     <S.CompanySurface ref={surfaceRef}>
-      <S.SurfaceHeader data-header data-scroll-reactive="true">
-        <S.HeaderInner>
-          <S.BrandLink href={surfaceUrl} aria-current="page" style={{ minHeight: 44 }}>
-            <BrandMark priority />
-            <span>{COMPANY_SURFACE.name}</span>
-          </S.BrandLink>
-          <S.SurfaceNav aria-label="회사 소개 둘러보기">
-            {visibleNavItems(news.length > 0).map((item) => (
-              <S.NavLink key={item.id} href={item.href}>
-                {item.label}
-              </S.NavLink>
-            ))}
-          </S.SurfaceNav>
-          <S.HeaderAction href={CONTACT_MAILTO}>
-            <span>문의하기</span>
-            <ArrowRightGlyph size={14} />
-          </S.HeaderAction>
-        </S.HeaderInner>
-      </S.SurfaceHeader>
+      {showSurfaceHeader ? (
+        <S.SurfaceHeader data-header data-scroll-reactive="true">
+          <S.HeaderInner>
+            <S.BrandLink href={surfaceUrl} aria-current="page" style={{ minHeight: 44 }}>
+              <BrandMark priority />
+              <span>{COMPANY_SURFACE.name}</span>
+            </S.BrandLink>
+            <S.SurfaceNav aria-label="회사 소개 둘러보기">
+              {visibleNavItems(news.length > 0).map((item) => (
+                <S.NavLink key={item.id} href={item.href}>
+                  {item.label}
+                </S.NavLink>
+              ))}
+            </S.SurfaceNav>
+            <S.HeaderAction href={CONTACT_MAILTO}>
+              <span>문의하기</span>
+              <ArrowRightGlyph size={14} />
+            </S.HeaderAction>
+          </S.HeaderInner>
+        </S.SurfaceHeader>
+      ) : null}
 
       <main>
         <S.GridBand>
@@ -279,7 +282,7 @@ const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl }) => {
                   <S.SectionEyebrow>소식</S.SectionEyebrow>
                   <S.SectionHeading>만들면서 남긴 기록</S.SectionHeading>
                 </div>
-                <News.NewsHeaderAction href={BLOG_URL}>
+                <News.NewsHeaderAction href={BLOG_HOME_URL}>
                   <span>기술 블로그 전체 보기</span>
                   <ArrowRightGlyph size={15} />
                 </News.NewsHeaderAction>
@@ -325,7 +328,7 @@ const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl }) => {
                     <span>이메일로 문의하기</span>
                     <ArrowRightGlyph size={15} />
                   </Sec.InversePrimaryPill>
-                  <Sec.InverseSecondaryPill href={BLOG_URL}>기술 블로그 읽기</Sec.InverseSecondaryPill>
+                  <Sec.InverseSecondaryPill href={BLOG_HOME_URL}>기술 블로그 읽기</Sec.InverseSecondaryPill>
                 </S.HeroActions>
               </div>
               <Sec.DarkProofCard>

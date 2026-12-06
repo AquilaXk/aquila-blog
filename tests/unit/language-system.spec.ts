@@ -39,6 +39,8 @@ test.describe("language system and translations", () => {
     expect(translations.en.navNotes).toBe("Posts")
     expect(translations.ko.navTopics).toBe("태그")
     expect(translations.en.navTopics).toBe("Tags")
+    expect(translations.ko.navProjects).toBe("프로젝트들")
+    expect(translations.en.navProjects).toBe("Projects")
     expect(translations.ko.metaDate).toBe("작성일:")
     expect(translations.en.metaDate).toBe("Date:")
     expect(translations.ko.metaAuthor).toBe("글쓴이:")

@@ -22,7 +22,7 @@ const REPO_ROOT = path.resolve(SCRIPT_DIR, "../..")
 const DEFAULT_POSTS_DIR = path.join(REPO_ROOT, "content", "posts")
 const DEFAULT_PROFILE_PATH = path.join(REPO_ROOT, "content", "profile.json")
 const DEFAULT_PUBLIC_DIR = path.join(REPO_ROOT, "public")
-const DEFAULT_SITE_URL = String(CONFIG.link || "https://blog.aquilaxk.site").replace(/\/+$/, "")
+const DEFAULT_SITE_URL = String(CONFIG.link || "https://www.aquilaxk.site").replace(/\/+$/, "")
 
 // 임의·조정 가능 값: 검색 인덱스 항목당 본문 평문 최대 길이(장문 기술 글 2만 자 이상도 끝부분까지 누락 없이 검색되도록 설정).
 const MAX_SEARCH_BODY_CHARS = 32_000
@@ -222,6 +222,9 @@ export const buildStaticArtifacts = ({
 
   const sitemapEntries = [
     { loc: normalizedSiteUrl, lastmod: latestLastmod, changefreq: "daily", priority: "1" },
+    { loc: `${normalizedSiteUrl}/projects`, lastmod: latestLastmod, changefreq: "monthly", priority: "0.7" },
+    { loc: `${normalizedSiteUrl}/easysubway`, lastmod: latestLastmod, changefreq: "monthly", priority: "0.6" },
+    { loc: `${normalizedSiteUrl}/download`, lastmod: latestLastmod, changefreq: "monthly", priority: "0.6" },
     { loc: `${normalizedSiteUrl}/about`, lastmod: latestLastmod, changefreq: "monthly", priority: "0.6" },
     { loc: `${normalizedSiteUrl}/series`, lastmod: latestLastmod, changefreq: "weekly", priority: "0.8" },
     ...listedPosts.map((post) => ({
@@ -343,6 +346,8 @@ export const buildStaticArtifacts = ({
     "",
     "## Primary Pages",
     `- [Home](${normalizedSiteUrl})`,
+    `- [Projects](${normalizedSiteUrl}/projects)`,
+    `- [EasySubway](${normalizedSiteUrl}/easysubway)`,
     `- [About](${normalizedSiteUrl}/about)`,
     `- [Series](${normalizedSiteUrl}/series)`,
     `- [RSS Feed](${normalizedSiteUrl}/rss.xml)`,

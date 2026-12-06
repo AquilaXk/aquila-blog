@@ -26,7 +26,7 @@ const EasySubwayPage: NextPageWithLayout<EasySubwayPageProps> = ({ canonicalUrl 
       siteName={PRODUCT_SURFACE.name}
       image="/easysubway/og-image.png"
     />
-    <EasySubwayPageView surfaceUrl={canonicalUrl} />
+    <EasySubwayPageView surfaceUrl={PRODUCT_SURFACE.route} />
   </>
 )
 

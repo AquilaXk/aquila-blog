@@ -9,7 +9,7 @@
   <br />
   Next.js 15.5 (Static Export) · React 19.2 · TypeScript 5 · Emotion · <code>@notionhq/client</code> · GitHub Pages
   <br />
-  <a href="https://blog.aquilaxk.site"><b>blog.aquilaxk.site에서 바로 보기 ↗</b></a>
+  <a href="https://www.aquilaxk.site"><b>www.aquilaxk.site에서 바로 보기 ↗</b></a>
 </p>
 
 <p align="center">
@@ -23,13 +23,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License MIT" /></a>
 </p>
 
-`AquilaLog`는 Notion 데이터베이스에 작성한 글을 공식 `@notionhq/client` SDK로 동기화해 마크다운 스냅샷(`content/posts/*.md`)과 로컬 정적 이미지(`public/post-images/*`)로 저장하고 Next.js 정적 내보내기(`output: "export"`)로 GitHub Pages([blog.aquilaxk.site](https://blog.aquilaxk.site))에 배포하는 단일 저장소다.
+`AquilaLog`는 Notion 데이터베이스에 작성한 글을 공식 `@notionhq/client` SDK로 동기화해 마크다운 스냅샷(`content/posts/*.md`)과 로컬 정적 이미지(`public/post-images/*`)로 저장하고 Next.js 정적 내보내기(`output: "export"`)로 GitHub Pages([www.aquilaxk.site](https://www.aquilaxk.site))에 배포하는 단일 저장소다.
 
 ## 아키텍처와 주요 기능
 
 - **Notion CMS 동기화 (`@notionhq/client`)** — `site.config.js`의 `notion.databaseId`·`notion.dataSourceId`를 기준으로 `Published` 글을 조회해 마크다운과 ThumbHash 메타데이터를 생성한다. `NOTION_TOKEN`이 없으면 커밋된 `content/posts/` 스냅샷으로 오프라인 빌드를 진행한다.
 - **정적 생성(SSG)과 GitHub Pages 자동 배포** — `main` 푸시, 6시간 주기 스케줄, 수동 트리거 시 Notion 동기화 뒤 `out/` 산출물(`CNAME`, `.nojekyll`, `sitemap.xml`, `robots.txt`, `rss.xml`, `feed.json`, `llms.txt`, `search-index.json`)을 생성해 GitHub Pages에 게시한다.
-- **기술 블로그와 클라이언트 검색** (`/`, `/posts/[id]`, `/series`, `/about`) — 정적 `search-index.json` 기반 즉시 검색(제목·태그·요약·본문 스니펫), 카테고리·태그 필터, 연재 시리즈 탐색, 목차, KaTeX 수식, Mermaid 다이어그램, Prism 코드 하이라이팅, 커스텀 디렉티브(`:::callout`, `:::toggle`, `:::bookmark`, `:::embed`)를 제공한다.
+- **기술 블로그·프로젝트 쇼케이스·클라이언트 검색** (`/`, `/posts/[id]`, `/series`, `/projects`, `/easysubway`, `/download`, `/about`) — 정적 `search-index.json` 기반 즉시 검색(제목·태그·요약·본문 스니펫), 카테고리·태그 필터, 연재 시리즈 탐색, 상단 `프로젝트들`/`Projects` 탭 진입 쇼케이스(`/company` 호환 유지), 목차, KaTeX 수식, Mermaid 다이어그램, Prism 코드 하이라이팅, 커스텀 디렉티브(`:::callout`, `:::toggle`, `:::bookmark`, `:::embed`)를 제공한다.
 - **기존 URL 호환성** — 정본 슬러그(`/posts/<slug>`)와 기존 숫자 ID(`/posts/<id>`, `/posts/<id>-<slug>`) 경로를 모두 정적 생성해 외부 유입 링크가 깨지지 않는다.
 - **Fail-Closed 동기화·품질 가드** — 이미지 다운로드 시 사설 IPv4/IPv6·NAT64·DNS 리바인딩·리다이렉트 SSRF를 차단하고 스트리밍 바이트 상한과 메모리 내 `sharp` 디코딩·픽셀 상한을 선검증한다. CI에서 경계·라이트 전용 토큰·번들 예산·이미지 페이로드·단위·Playwright 스모크 테스트를 강제한다.
 
@@ -68,7 +68,7 @@ yarn lint
 yarn type-check
 yarn check:refactor-boundaries
 yarn check:design-colors
-NEXT_PUBLIC_SITE_URL=https://blog.aquilaxk.site yarn build
+NEXT_PUBLIC_SITE_URL=https://www.aquilaxk.site yarn build
 yarn check:bundle-size
 yarn check:runtime-image-payload
 yarn test:unit
@@ -86,7 +86,7 @@ aquila-blog/
 │   ├── posts/                   # Notion 동기화 마크다운 스냅샷
 │   └── profile.json             # 프로필 및 소개 메타데이터
 ├── public/
-│   ├── CNAME                    # GitHub Pages 커스텀 도메인 (blog.aquilaxk.site)
+│   ├── CNAME                    # GitHub Pages 커스텀 도메인 (www.aquilaxk.site)
 │   ├── .nojekyll                # GitHub Pages 정적 자산 그대로 서빙
 │   └── post-images/             # 동기화된 정적 게시글 이미지
 ├── scripts/
@@ -115,4 +115,4 @@ aquila-blog/
 
 ## 라이선스
 
-오픈소스 출처와 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 기록했다. 블로그 본문과 미디어 콘텐츠([blog.aquilaxk.site](https://blog.aquilaxk.site))는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)을 따르며, 저장소 코드는 [MIT](LICENSE) 라이선스로 배포한다.
+오픈소스 출처와 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 기록했다. 블로그 본문과 미디어 콘텐츠([www.aquilaxk.site](https://www.aquilaxk.site))는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)을 따르며, 저장소 코드는 [MIT](LICENSE) 라이선스로 배포한다.

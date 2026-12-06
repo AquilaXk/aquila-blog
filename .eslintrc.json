@@ -5,6 +5,7 @@
     {
       "files": ["src/**/*.{ts,tsx}"],
       "excludedFiles": [
+        "src/pages/projects/index.tsx",
         "src/pages/company/index.tsx",
         "src/pages/download/index.tsx",
         "src/pages/easysubway/index.tsx",

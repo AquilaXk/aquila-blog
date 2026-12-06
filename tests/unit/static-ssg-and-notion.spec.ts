@@ -135,7 +135,7 @@ test.describe("Notion blocks to Markdown converter", () => {
         id: "bm1",
         type: "bookmark",
         bookmark: {
-          url: "https://blog.aquilaxk.site",
+          url: "https://www.aquilaxk.site",
           caption: [{ plain_text: "AquilaLog" }],
         },
       },
@@ -164,7 +164,7 @@ test.describe("Notion blocks to Markdown converter", () => {
     expect(md).toContain("| 항목 | 값 \\| 비고 |\n| --- | --- |\n| SSG | 100% |")
     expect(md).toContain("$$\nE = mc^2\n$$")
     expect(md).toContain("![구조 다이어그램](/post-images/notion-abc123.png)")
-    expect(md).toContain(':::bookmark https://blog.aquilaxk.site title="AquilaLog"\n:::')
+    expect(md).toContain(':::bookmark https://www.aquilaxk.site title="AquilaLog"\n:::')
     expect(md).toContain(":::embed https://www.youtube.com/watch?v=dQw4w9WgXcQ\n:::")
   })
 
@@ -274,7 +274,7 @@ test.describe("Notion seed script robustness & DB schema compatibility", () => {
         {
           name: "sample.png",
           type: "external",
-          external: { url: "https://blog.aquilaxk.site/post-images/sample.png" },
+          external: { url: "https://www.aquilaxk.site/post-images/sample.png" },
         },
       ],
     })
@@ -1009,15 +1009,17 @@ test.describe("ThumbHash, image URL policy, and static artifact generator", () =
     }>("scripts/notion/build-static-artifacts.mjs")
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "static-artifacts-test-"))
     try {
-      const result = buildStaticArtifacts({ publicDir: tempDir, siteUrl: "https://blog.aquilaxk.site" })
+      const result = buildStaticArtifacts({ publicDir: tempDir, siteUrl: "https://www.aquilaxk.site" })
       expect(result.postCount).toBe(11)
 
       const sitemap = fs.readFileSync(path.join(tempDir, "sitemap.xml"), "utf8")
-      expect(sitemap).toContain("https://blog.aquilaxk.site/posts/stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80")
-      expect(sitemap).toContain("https://blog.aquilaxk.site/about")
+      expect(sitemap).toContain("https://www.aquilaxk.site/posts/stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80")
+      expect(sitemap).toContain("https://www.aquilaxk.site/projects")
+      expect(sitemap).toContain("https://www.aquilaxk.site/easysubway")
+      expect(sitemap).toContain("https://www.aquilaxk.site/about")
 
       const robots = fs.readFileSync(path.join(tempDir, "robots.txt"), "utf8")
-      expect(robots).toContain("Sitemap: https://blog.aquilaxk.site/sitemap.xml")
+      expect(robots).toContain("Sitemap: https://www.aquilaxk.site/sitemap.xml")
 
       const rss = fs.readFileSync(path.join(tempDir, "rss.xml"), "utf8")
       expect(rss).toContain("<rss version=\"2.0\"")

@@ -9,7 +9,7 @@ import {
 test.describe("markdown image CLS dimension model", () => {
   test("parses both width and height from markdown metadata curly braces", () => {
     const parsed = parseStandaloneMarkdownImageLine(
-      '![System Architecture](https://blog.aquilaxk.site/post/api/v1/images/posts/arch.png "Architecture") {width=800 height=450 align=center}'
+      '![System Architecture](https://www.aquilaxk.site/post/api/v1/images/posts/arch.png "Architecture") {width=800 height=450 align=center}'
     )
     expect(parsed).not.toBeNull()
     expect(parsed?.widthPx).toBe(800)
@@ -21,7 +21,7 @@ test.describe("markdown image CLS dimension model", () => {
 
   test("parses dimensions from image URL query parameters when metadata is absent", () => {
     const parsed = parseStandaloneMarkdownImageLine(
-      '![Diagram](https://blog.aquilaxk.site/post/api/v1/images/posts/diag.png?width=640&height=360)'
+      '![Diagram](https://www.aquilaxk.site/post/api/v1/images/posts/diag.png?width=640&height=360)'
     )
     expect(parsed).not.toBeNull()
     expect(parsed?.widthPx).toBe(640)
@@ -31,7 +31,7 @@ test.describe("markdown image CLS dimension model", () => {
 
   test("parses dimensions from image URL shorthand w and h query parameters", () => {
     const parsed = parseStandaloneMarkdownImageLine(
-      '![Diagram](https://blog.aquilaxk.site/post/api/v1/images/posts/diag.png?w=720&h=480)'
+      '![Diagram](https://www.aquilaxk.site/post/api/v1/images/posts/diag.png?w=720&h=480)'
     )
     expect(parsed).not.toBeNull()
     expect(parsed?.widthPx).toBe(720)
@@ -41,7 +41,7 @@ test.describe("markdown image CLS dimension model", () => {
 
   test("proportionally scales large landscape images (1920x1080) to max width without aspect ratio distortion", () => {
     const parsed = parseStandaloneMarkdownImageLine(
-      '![Landscape](https://blog.aquilaxk.site/post/api/v1/images/posts/hero.png?w=1920&h=1080)'
+      '![Landscape](https://www.aquilaxk.site/post/api/v1/images/posts/hero.png?w=1920&h=1080)'
     )
     expect(parsed).not.toBeNull()
     expect(parsed?.widthPx).toBe(960)
@@ -51,7 +51,7 @@ test.describe("markdown image CLS dimension model", () => {
 
   test("preserves intrinsic aspect ratio when custom width is specified on image with URL dimensions", () => {
     const parsed = parseStandaloneMarkdownImageLine(
-      '![Custom](https://blog.aquilaxk.site/post/api/v1/images/posts/hero.png?w=1920&h=1080) {width=600}'
+      '![Custom](https://www.aquilaxk.site/post/api/v1/images/posts/hero.png?w=1920&h=1080) {width=600}'
     )
     expect(parsed).not.toBeNull()
     expect(parsed?.widthPx).toBe(600)
@@ -61,7 +61,7 @@ test.describe("markdown image CLS dimension model", () => {
 
   test("ignores non-numeric query parameters and falls back gracefully", () => {
     const parsed = parseStandaloneMarkdownImageLine(
-      '![Diagram](https://blog.aquilaxk.site/post/api/v1/images/posts/diag.png?w=invalid&h=bad)'
+      '![Diagram](https://www.aquilaxk.site/post/api/v1/images/posts/diag.png?w=invalid&h=bad)'
     )
     expect(parsed).not.toBeNull()
     expect(parsed?.widthPx).toBeUndefined()
@@ -72,14 +72,14 @@ test.describe("markdown image CLS dimension model", () => {
   test("serializes standalone image line preserving width and height metadata", () => {
     const serialized = serializeStandaloneMarkdownImageLine({
       alt: "System Architecture",
-      src: "https://blog.aquilaxk.site/post/api/v1/images/posts/arch.png",
+      src: "https://www.aquilaxk.site/post/api/v1/images/posts/arch.png",
       title: "Architecture",
       widthPx: 800,
       heightPx: 450,
       align: "center",
     })
     expect(serialized).toBe(
-      '![System Architecture](https://blog.aquilaxk.site/post/api/v1/images/posts/arch.png "Architecture") {width=800 height=450 align=center}'
+      '![System Architecture](https://www.aquilaxk.site/post/api/v1/images/posts/arch.png "Architecture") {width=800 height=450 align=center}'
     )
   })
 

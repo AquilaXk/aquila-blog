@@ -164,8 +164,8 @@ const MARKETING_MODULE_EXTERNAL_ALLOWLIST = [
 const MARKETING_MODULES = [
   {
     dir: "src/routes/Company",
-    entrypoint: "src/pages/company/index.tsx",
-    extraEntrypoints: ["src/pages/download/index.tsx"],
+    entrypoint: "src/pages/projects/index.tsx",
+    extraEntrypoints: ["src/pages/company/index.tsx", "src/pages/download/index.tsx"],
   },
   { dir: "src/routes/EasySubway", entrypoint: "src/pages/easysubway/index.tsx", extraEntrypoints: [] },
 ]
@@ -267,7 +267,7 @@ const MARKETING_ENTRYPOINT_HINT =
   "Marketing page entrypoints own the seam between blog infrastructure and one marketing module, and pass plain props down. Styling and design tokens stay inside the module."
 
 const MARKETING_REVERSE_HINT =
-  "Only the marketing entrypoints src/pages/company and src/pages/easysubway may import the marketing surface modules. Blog code must not depend on them so the surface stays extractable into its own repository."
+  "Only the marketing entrypoints src/pages/projects, src/pages/company, src/pages/download, and src/pages/easysubway may import the marketing surface modules. Blog code must not depend on them so the surface stays extractable into its own repository."
 
 const ownershipRules = [
   {
@@ -329,7 +329,7 @@ const ownershipRules = [
     hint: MARKETING_MODULE_HINT,
   },
   {
-    file: "src/pages/company/index.tsx",
+    file: "src/pages/projects/index.tsx",
     required: [
       'from "src/routes/Company/CompanyPageView"',
       'from "src/routes/Company/CompanyPageModel"',

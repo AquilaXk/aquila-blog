@@ -41,11 +41,14 @@ jobs:
       - name: Build static site
         run: yarn build
         env:
-          NEXT_PUBLIC_SITE_URL: https://blog.aquilaxk.site
+          NEXT_PUBLIC_SITE_URL: https://www.aquilaxk.site
           AQUILA_BUILD_SHA: ${{ github.sha }}
       - name: Verify GitHub Pages export artifacts
         run: |
           test -f out/index.html
+          test -f out/projects.html
+          test -f out/company.html
+          test -f out/easysubway.html
           test -f out/CNAME
           test -f out/.nojekyll
           test -f out/sitemap.xml

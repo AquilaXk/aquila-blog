@@ -15,6 +15,11 @@ type ParsedKnownHost = {
 
 const hostOf = (absoluteUrl: string) => absoluteUrl.replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase()
 
+const originOf = (absoluteUrl: string) => {
+  const match = /^(https?:\/\/[^/]+)/i.exec(absoluteUrl)
+  return match ? match[1] : CONFIG.link
+}
+
 const defaultPortOf = (absoluteUrl: string) => (absoluteUrl.startsWith("http://") ? "80" : "443")
 
 /**
@@ -59,9 +64,8 @@ const matchesCanonicalHost = (parsed: ParsedKnownHost | null, absoluteUrl: strin
 /**
  * 표면의 공개 URL을 요청 호스트 기준으로 고른다.
  *
- * 전용 호스트로 들어온 요청은 Caddy가 루트를 그 표면 라우트로 rewrite한 것이므로 공개 URL은
- * 호스트 루트다. 블로그 호스트나 로컬(dev/e2e)로 들어온 요청은 라우트 경로 자신이 공개 URL이다.
- * 그 밖의 값은 전용 호스트 정본으로 떨어진다 — 알 수 없는 호스트를 canonical로 승격시키지 않는다.
+ * 단일 정본 도메인(www.aquilaxk.site) 또는 전용 호스트로 들어온 요청은 표면 정본 URL을 쓴다.
+ * 로컬(dev/e2e) 호스트는 자기 origin + 라우트 경로를 반환하고, 알 수 없는 호스트는 정본으로 떨어뜨린다.
  */
 export const resolvePublicSurfaceUrl = (surface: PublicSurface, requestHost: string | undefined) => {
   const { url, route } = CONFIG.surfaces[surface]
@@ -73,36 +77,45 @@ export const resolvePublicSurfaceUrl = (surface: PublicSurface, requestHost: str
   return url
 }
 
-/** 이 표면의 전용 호스트로 들어온 요청인지. 블로그 전용 라우트(sitemap·feed 등)의 Fail-Closed 분기에 쓴다. */
+/**
+ * 이 표면이 블로그와 분리된 전용 호스트를 가지며 요청이 그 호스트로 들어왔는지 판정한다.
+ * 단일 도메인(www.aquilaxk.site)에서 함께 서빙되는 표면은 전용 호스트가 아니므로 false다.
+ */
 export const isPublicSurfaceHost = (surface: PublicSurface, requestHost: string | undefined) => {
   const parsed = parseKnownHost(requestHost)
   if (!parsed) return false
   const targetHost = hostOf(CONFIG.surfaces[surface].url)
+  if (targetHost === hostOf(CONFIG.link)) return false
   return targetHost.includes(":") ? parsed.hostWithPort === targetHost : parsed.hostname === targetHost
 }
 
 /**
- * 독립 표면 라우트(전용 호스트의 루트로 서빙되는 랜딩)인지.
- *
- * 블로그 전용 chrome과 메타(RootLayout의 `<main>` 껍데기, `_document`의 RSS alternate)를 이 라우트
- * 에서만 끄기 위한 판정이다. 라우트 목록은 표면 정본 표에서 파생한다 - 경로를 여기에 다시 적으면
- * 표면이 하나 늘 때 한쪽만 갱신된다.
+ * 독립 표면 라우트(블로그 상단 헤더 없이 자체 헤더와 `<main>`을 렌더링하는 제품/다운로드 랜딩)인지.
+ * `/projects`와 `/company`는 블로그 상단 `Projects` 탭으로 진입하는 full-bleed 블로그 경로다.
  */
-const STANDALONE_SURFACE_ROUTES: ReadonlySet<string> = new Set(
-  Object.values(CONFIG.surfaces).map((surface) => surface.route)
-)
+const STANDALONE_SURFACE_ROUTES: ReadonlySet<string> = new Set([
+  CONFIG.surfaces.product.route,
+])
 
 const COMPANY_SUBPAGE_ROUTES: ReadonlySet<string> = new Set(["/download"])
 
+const FULL_BLEED_BLOG_ROUTES: ReadonlySet<string> = new Set([
+  CONFIG.surfaces.company.route,
+  "/company",
+])
+
 export const resolveCompanySubpageUrl = (subpagePath: "/download", requestHost: string | undefined) => {
-  const companyUrl = CONFIG.surfaces.company.url
+  const companyOrigin = originOf(CONFIG.surfaces.company.url)
   const parsed = parseKnownHost(requestHost)
 
-  if (matchesCanonicalHost(parsed, companyUrl)) return `${companyUrl}${subpagePath}`
+  if (matchesCanonicalHost(parsed, companyOrigin)) return `${companyOrigin}${subpagePath}`
   if (matchesCanonicalHost(parsed, CONFIG.link)) return `${CONFIG.link}${subpagePath}`
   if (parsed && LOCAL_HOST_PATTERN.test(parsed.hostWithPort)) return `http://${parsed.hostWithPort}${subpagePath}`
-  return `${companyUrl}${subpagePath}`
+  return `${companyOrigin}${subpagePath}`
 }
 
 export const isStandaloneSurfacePathname = (pathname: string) =>
   STANDALONE_SURFACE_ROUTES.has(pathname) || COMPANY_SUBPAGE_ROUTES.has(pathname)
+
+export const isFullBleedBlogPathname = (pathname: string) =>
+  FULL_BLEED_BLOG_ROUTES.has(pathname)

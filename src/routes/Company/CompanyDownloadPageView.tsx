@@ -32,7 +32,7 @@ import {
   WindowsOsGlyph,
 } from "src/routes/Company/CompanyIcons"
 import {
-  BLOG_URL,
+  BLOG_HOME_URL,
   COMPANY_FOOTER_LINK_GROUPS,
   COMPANY_SURFACE,
   CONTACT_MAILTO,
@@ -151,12 +151,12 @@ const CompanyDownloadPageView: React.FC<Props> = ({
             <span>{COMPANY_SURFACE.name}</span>
           </S.BrandLink>
           <S.SurfaceNav aria-label="다운로드 둘러보기">
-            <S.NavLink href={companyUrl}>회사 소개</S.NavLink>
+            <S.NavLink href={companyUrl}>프로젝트들</S.NavLink>
             <S.NavLink href={`${companyUrl}#work`}>제품</S.NavLink>
             <S.NavLink href={surfaceUrl} aria-current="page">
               다운로드
             </S.NavLink>
-            <S.NavLink href={BLOG_URL}>기술 블로그</S.NavLink>
+            <S.NavLink href={BLOG_HOME_URL}>기술 블로그</S.NavLink>
           </S.SurfaceNav>
           <S.HeaderAction href={CONTACT_MAILTO}>
             <span>문의하기</span>

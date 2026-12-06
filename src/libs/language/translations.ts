@@ -5,6 +5,7 @@ const translationTable = {
   navNotes: ["글", "Posts"],
   navSeries: ["시리즈", "Series"],
   navTopics: ["태그", "Tags"],
+  navProjects: ["프로젝트들", "Projects"],
   navAbout: ["소개", "About"],
   navSearch: ["검색", "Search"],
   navSearchShortcut: ["글과 태그 검색", "Search posts & tags"],

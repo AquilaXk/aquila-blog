@@ -85,9 +85,31 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     await dialog.locator(".qsCloseBtn").click()
     await expect(dialog).toBeHidden()
 
-    // Language toggle KO -> EN
+    // Language toggle KO -> EN also updates Projects tab label
+    const projectsTab = page.locator('.desktopLinks a[data-nav-id="projects"]')
+    await expect(projectsTab).toHaveText("프로젝트들")
     await page.locator(".langToggleBtn").click()
     await expect(page.locator(".feedHeading")).toContainText("Recent Posts")
+    await expect(projectsTab).toHaveText("Projects")
+
+    // Clicking Projects tab opens /projects with active nav tab and internal EasySubway link
+    await projectsTab.click()
+    await expect(page).toHaveURL(/\/projects$/)
+    await expect(page.locator('.desktopLinks a[data-nav-id="projects"]')).toHaveAttribute(
+      "aria-current",
+      "page"
+    )
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      "https://www.aquilaxk.site/projects"
+    )
+    await expect(page.locator('a[href="/easysubway"]').first()).toBeVisible()
+    await page.locator('a[href="/easysubway"]').first().click()
+    await expect(page).toHaveURL(/\/easysubway$/)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      "https://www.aquilaxk.site/easysubway"
+    )
 
     expect(pageErrors).toEqual([])
     expect(failedResponses).toEqual([])
@@ -97,7 +119,7 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     page,
   }) => {
     const expectedCanonical =
-      "https://blog.aquilaxk.site/posts/stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80"
+      "https://www.aquilaxk.site/posts/stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80"
 
     for (const route of [
       "/posts/stateless란-무엇인가",
@@ -120,7 +142,7 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     }
   })
 
-  test("about, series, company, easysubway, static export files work and removed admin/api routes return 404", async ({
+  test("about, series, projects, company, easysubway, static export files work and removed admin/api routes return 404", async ({
     page,
     request,
   }) => {
@@ -133,10 +155,21 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     })
     expect(avatarLoaded).toBe(true)
 
-    for (const surface of ["/series", "/company", "/easysubway"]) {
+    for (const surface of ["/series", "/projects", "/company", "/easysubway", "/download"]) {
       const res = await page.goto(surface)
       expect(res?.status()).toBe(200)
     }
+
+    // Legacy /company stays compatible and highlights Projects tab
+    await page.goto("/company")
+    await expect(page.locator('.desktopLinks a[data-nav-id="projects"]')).toHaveAttribute(
+      "aria-current",
+      "page"
+    )
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      "https://www.aquilaxk.site/projects"
+    )
 
     // Removed routes return 404
     for (const removed of ["/admin", "/admin/cloud", "/api/backend/ping"]) {
@@ -147,15 +180,18 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     // Required static export artifacts
     const cname = await request.get("/CNAME")
     expect(cname.status()).toBe(200)
-    expect((await cname.text()).trim()).toBe("blog.aquilaxk.site")
+    expect((await cname.text()).trim()).toBe("www.aquilaxk.site")
 
     const sitemap = await request.get("/sitemap.xml")
     expect(sitemap.status()).toBe(200)
-    expect(await sitemap.text()).toContain("stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80")
+    const sitemapBody = await sitemap.text()
+    expect(sitemapBody).toContain("https://www.aquilaxk.site/posts/stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80")
+    expect(sitemapBody).toContain("https://www.aquilaxk.site/projects")
+    expect(sitemapBody).toContain("https://www.aquilaxk.site/easysubway")
 
     const robots = await request.get("/robots.txt")
     expect(robots.status()).toBe(200)
-    expect(await robots.text()).toContain("Sitemap: https://blog.aquilaxk.site/sitemap.xml")
+    expect(await robots.text()).toContain("Sitemap: https://www.aquilaxk.site/sitemap.xml")
 
     const rss = await request.get("/rss.xml")
     expect(rss.status()).toBe(200)
@@ -167,12 +203,23 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     expect(parsedIndex.totalCount).toBe(11)
   })
 
-  test("mobile viewport (390x844) has no horizontal overflow on home, about, and post detail", async ({
+  test("mobile viewport (390x844) has no horizontal overflow on home, projects, about, and post detail and opens Projects from mobile menu", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/", { waitUntil: "networkidle" })
+    await page.locator(".mobileMenuButton").click()
+    const mobileMenu = page.locator('[data-ui="mobile-nav-menu"]')
+    await expect(mobileMenu).toBeVisible()
+    const mobileProjectsLink = mobileMenu.locator('a[data-nav-id="projects"]')
+    await expect(mobileProjectsLink).toHaveText("프로젝트들")
+    await mobileProjectsLink.click()
+    await expect(page).toHaveURL(/\/projects$/)
+    await expect(page.locator("h1").first()).toBeVisible()
+
     for (const [route, readySelector] of [
       ["/", ".feedHeading"],
+      ["/projects", "h1"],
       ["/about", "main"],
       ["/posts/507", "h1.title"],
     ] as const) {

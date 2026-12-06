@@ -1,10 +1,11 @@
 import type { GetStaticProps } from "next"
 import MetaConfig from "src/components/MetaConfig"
-import { resolveCompanySubpageUrl, resolvePublicSurfaceUrl } from "src/libs/publicSurfaceUrl"
+import { resolveCompanySubpageUrl } from "src/libs/publicSurfaceUrl"
 import {
   type DownloadOsKey,
   type EasyOfficeReleaseInfo,
 } from "src/routes/Company/CompanyDownloadModel"
+import { COMPANY_SURFACE } from "src/routes/Company/CompanyPageModel"
 import CompanyDownloadPageView from "src/routes/Company/CompanyDownloadPageView"
 import type { NextPageWithLayout } from "../../types"
 
@@ -19,7 +20,7 @@ type DownloadPageProps = {
 export const getStaticProps: GetStaticProps<DownloadPageProps> = async () => ({
   props: {
     canonicalUrl: resolveCompanySubpageUrl("/download", undefined),
-    companyUrl: resolvePublicSurfaceUrl("company", undefined),
+    companyUrl: COMPANY_SURFACE.route,
     initialOs: "macos",
     hasExplicitOsQuery: false,
     release: null,
@@ -49,7 +50,7 @@ const DownloadPage: NextPageWithLayout<DownloadPageProps> = ({
     <CompanyDownloadPageView
       initialOs={initialOs}
       hasExplicitOsQuery={hasExplicitOsQuery}
-      surfaceUrl={canonicalUrl}
+      surfaceUrl="/download"
       companyUrl={companyUrl}
       release={release}
     />

@@ -28,7 +28,7 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "../..")
 const CONTENT_POSTS_DIR = path.join(REPO_ROOT, "content", "posts")
 const PUBLIC_IMAGES_DIR = path.join(REPO_ROOT, "public", "post-images")
-const DEFAULT_SITE_URL = String(CONFIG.link || "https://blog.aquilaxk.site").replace(/\/+$/, "")
+const DEFAULT_SITE_URL = String(CONFIG.link || "https://www.aquilaxk.site").replace(/\/+$/, "")
 
 // 근거·제약 고정 값: Notion API 리치텍스트(2,000자), 블록 append(100개), 기존 행 조회 상한 안전 마진이다.
 const MAX_RICH_TEXT_LEN = 1_900

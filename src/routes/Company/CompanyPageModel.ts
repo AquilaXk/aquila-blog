@@ -9,18 +9,16 @@ export const PRODUCT_SURFACE = CONFIG.surfaces.product
 export const PRODUCT_SCREENSHOT = PRODUCT_SURFACE.screenshot.src
 export const PRODUCT_SCREENSHOT_ALT = PRODUCT_SURFACE.screenshot.alt
 
-/** 블로그는 별개의 canonical 표면이라 회사 표면에서는 절대 URL로 나간다. */
+/** 블로그 정본 origin. 메타·외부 참조용 절대 URL이다. */
 export const BLOG_URL = CONFIG.link
+/** 단일 도메인(www.aquilaxk.site) 내부 블로그 홈 경로. */
+export const BLOG_HOME_URL = "/"
 export const CONTACT_MAILTO = `mailto:${COMPANY_SURFACE.contactEmail}`
 
 /**
- * 제품 표면 링크도 절대 URL이다.
- *
- * 제품은 자기 canonical 호스트를 가진 별개의 공개 표면이고, 회사 사이트의 내비는 그 호스트를
- * 가리켜야 한다 - 상대 경로로 두면 회사 호스트가 제품 URL을 자기 경로로 광고한다. 대가로 이 링크는
- * 제품 호스트 DNS가 붙기 전까지 도달하지 않는다(오너 승인된 컷오버 게이트 이후 유효).
+ * 제품 표면은 단일 도메인(www.aquilaxk.site) 내부 경로(`/easysubway`)로 이동한다.
  */
-export const PRODUCT_URL = PRODUCT_SURFACE.url
+export const PRODUCT_URL = PRODUCT_SURFACE.route
 export const EASYOFFICE_URL = "/download"
 export const EASYOFFICE_REPO_URL = "https://github.com/AquilaXk/easyoffice"
 export const EASYCONVERT_URL = "https://convert.aquilaxk.site"
@@ -196,7 +194,7 @@ export const COMPANY_PRODUCT_SHOWCASES: CompanyProductShowcase[] = [
       "백엔드 설계, 문서·변환 엔진 구현, 홈서버 블루그린 배포와 공공데이터 검증 과정을 기록합니다.",
     specs: ["시스템 아키텍처", "Blue-Green 무중단 배포", "데이터 정합성 검증"],
     stageTone: "cool",
-    frame: { kind: "window", chromeLabel: "blog.aquilaxk.site" },
+    frame: { kind: "window", chromeLabel: "www.aquilaxk.site" },
     image: {
       src: BLOG_CAPTURE,
       alt: BLOG_CAPTURE_ALT,
@@ -205,7 +203,7 @@ export const COMPANY_PRODUCT_SHOWCASES: CompanyProductShowcase[] = [
     },
     action: {
       label: "AquilaLog 기술 블로그 읽기",
-      href: BLOG_URL,
+      href: BLOG_HOME_URL,
     },
   },
 ]
@@ -287,7 +285,7 @@ export const COMPANY_FOOTER_LINK_GROUPS = [
       { label: "EasySubway", href: PRODUCT_URL },
       { label: "EasyOffice 다운로드", href: EASYOFFICE_URL },
       { label: "EasyConvert", href: EASYCONVERT_URL },
-      { label: "AquilaLog 기술 블로그", href: BLOG_URL },
+      { label: "AquilaLog 기술 블로그", href: BLOG_HOME_URL },
     ],
   },
   {
@@ -305,9 +303,9 @@ export const COMPANY_FOOTER_LINK_GROUPS = [
 export const toCompanyNewsSummary = (summary: string | undefined) => summary ?? ""
 
 /**
- * 소식 썸네일 URL을 블로그 절대 도메인 기준으로 정규화한다.
- * 상대 경로인 경우 BLOG_URL(https://blog.aquilaxk.site)을 붙여 회사 호스트(www.aquilaxk.site)에서의 404를 방지한다.
- * 프로토콜 상대 경로(//)나 data/blob URL은 온전히 유지한다.
+ * 소식 썸네일 URL을 단일 도메인 정적 경로 기준으로 정규화한다.
+ * 상대 경로(/post-images/...)는 같은 origin 경로로 유지하고, 프로토콜 상대 경로(//)나
+ * http(s)/data/blob URL은 그대로 유지하며 알 수 없는 스킴은 거부한다.
  */
 export const toCompanyNewsThumbnail = (thumbnail: string | undefined): string => {
   if (!thumbnail) return ""
@@ -322,12 +320,7 @@ export const toCompanyNewsThumbnail = (thumbnail: string | undefined): string =>
     }
     return ""
   }
-  let baseUrl = BLOG_URL
-  while (baseUrl.endsWith("/")) {
-    baseUrl = baseUrl.slice(0, -1)
-  }
-  const cleanPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`
-  return `${baseUrl}${cleanPath}`
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`
 }
 
 export const toCompanyNewsDate = (isoDate: string) => {

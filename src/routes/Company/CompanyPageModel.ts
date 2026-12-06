@@ -333,3 +333,13 @@ export const toCompanyNewsDate = (isoDate: string) => {
 }
 
 export const toCompanyNewsIndex = (position: number) => String(position + 1).padStart(2, "0")
+
+/**
+ * `/download` 같은 하위 표면 푸터에서 `#work` 같은 섹션 해시 링크를 프로젝트 루트 경로(`/projects#work`)로
+ * 해석한다. 절대 URL·루트 경로·`mailto:` 링크는 그대로 유지한다.
+ */
+export const resolveCompanySubpageFooterHref = (href: string, companyUrl: string): string => {
+  if (!href.startsWith("#")) return href
+  const base = companyUrl.replace(/\/+$/, "")
+  return base ? `${base}${href}` : href
+}

@@ -49,6 +49,7 @@ jobs:
           test -f out/projects.html
           test -f out/company.html
           test -f out/easysubway.html
+          test -f out/download.html
           test -f out/CNAME
           test -f out/.nojekyll
           test -f out/sitemap.xml

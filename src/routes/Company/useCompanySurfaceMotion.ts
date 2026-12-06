@@ -29,8 +29,10 @@ export const useCompanySurfaceMotion = <T extends HTMLElement = HTMLDivElement>(
       }
     }
 
-    syncHeaderScroll()
-    window.addEventListener("scroll", syncHeaderScroll, { passive: true })
+    if (headerEl) {
+      syncHeaderScroll()
+      window.addEventListener("scroll", syncHeaderScroll, { passive: true })
+    }
 
     const revealElements = container.querySelectorAll<HTMLElement>("[data-reveal]")
     const isReducedMotion =
@@ -86,7 +88,9 @@ export const useCompanySurfaceMotion = <T extends HTMLElement = HTMLDivElement>(
     if (isReducedMotion || !finePointer) {
       return () => {
         observer?.disconnect()
-        window.removeEventListener("scroll", syncHeaderScroll)
+        if (headerEl) {
+          window.removeEventListener("scroll", syncHeaderScroll)
+        }
       }
     }
 
@@ -193,7 +197,9 @@ export const useCompanySurfaceMotion = <T extends HTMLElement = HTMLDivElement>(
 
     return () => {
       observer?.disconnect()
-      window.removeEventListener("scroll", syncHeaderScroll)
+      if (headerEl) {
+        window.removeEventListener("scroll", syncHeaderScroll)
+      }
       window.removeEventListener("scroll", markRectsDirty)
       window.removeEventListener("resize", markRectsDirty)
       container.removeEventListener("pointermove", onPointerMove)

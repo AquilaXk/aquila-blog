@@ -37,6 +37,7 @@ import {
   COMPANY_SURFACE,
   CONTACT_MAILTO,
   EASYCONVERT_URL,
+  resolveCompanySubpageFooterHref,
 } from "src/routes/Company/CompanyPageModel"
 import * as S from "src/routes/Company/CompanyPage.styles"
 import * as Sec from "src/routes/Company/CompanySection.styles"
@@ -390,7 +391,7 @@ const CompanyDownloadPageView: React.FC<Props> = ({
             <S.FooterGroup as="nav" key={group.id} aria-label={group.title}>
               <h2>{group.title}</h2>
               {group.links.map((link) => (
-                <a key={link.label} href={link.href}>
+                <a key={link.label} href={resolveCompanySubpageFooterHref(link.href, companyUrl)}>
                   {link.label}
                 </a>
               ))}

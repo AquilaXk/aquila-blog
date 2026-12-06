@@ -41,6 +41,7 @@ import {
   COMPANY_STATS,
   EASYCONVERT_URL,
   PRODUCT_URL,
+  resolveCompanySubpageFooterHref,
   toCompanyNewsThumbnail,
   type CompanyNewsItem,
 } from "../../src/routes/Company/CompanyPageModel"
@@ -680,6 +681,17 @@ test("업스트림 UI·SVG 개편 후 Bento 프리뷰 6종·Safari/Android 목�
   )
   expect(defaultProfileSvg).toContain("lucide-icons/lucide")
   expect(defaultProfileSvg).not.toContain("<linearGradient")
+})
+
+test("resolveCompanySubpageFooterHref는 하위 페이지(/download) 푸터의 해시 앵커를 /projects 기준으로 해석한다", () => {
+  expect(resolveCompanySubpageFooterHref("#work", "/projects")).toBe("/projects#work")
+  expect(resolveCompanySubpageFooterHref("#capabilities", "/projects/")).toBe("/projects#capabilities")
+  expect(resolveCompanySubpageFooterHref("#approach", "/projects")).toBe("/projects#approach")
+  expect(resolveCompanySubpageFooterHref("/easysubway", "/projects")).toBe("/easysubway")
+  expect(resolveCompanySubpageFooterHref("mailto:aquila@aquilaxk.site", "/projects")).toBe(
+    "mailto:aquila@aquilaxk.site"
+  )
+  expect(resolveCompanySubpageFooterHref("#work", "")).toBe("#work")
 })
 
 

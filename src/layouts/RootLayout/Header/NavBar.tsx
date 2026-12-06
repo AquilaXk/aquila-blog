@@ -357,13 +357,17 @@ const StyledWrapper = styled.div`
   min-width: 0;
 
   @media (min-width: 640px) {
+    gap: 0.5rem;
+  }
+
+  @media (min-width: 768px) {
     gap: 1.5rem;
   }
 
   .desktopLinks {
     display: none;
     align-items: center;
-    gap: 1rem;
+    gap: 0.375rem;
     overflow-x: auto;
     scrollbar-width: none;
 
@@ -375,18 +379,27 @@ const StyledWrapper = styled.div`
       display: flex;
     }
 
+    @media (min-width: 768px) {
+      gap: 1rem;
+    }
+
     a {
-      margin: 0.25rem;
+      margin: 0;
       display: inline-flex;
       align-items: center;
       min-height: 44px;
       padding: 0 0.25rem;
-      font-size: 1rem;
+      font-size: 0.9375rem;
       font-weight: 500;
       color: var(--aq-text);
       text-decoration: none;
       white-space: nowrap;
       transition: color 0.15s ease;
+
+      @media (min-width: 768px) {
+        margin: 0.25rem;
+        font-size: 1rem;
+      }
 
       &:hover {
         color: var(--aq-accent-link, var(--aq-accent));

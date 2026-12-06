@@ -110,6 +110,10 @@ test.describe("Static GitHub Pages export smoke suite", () => {
       "href",
       "https://www.aquilaxk.site/easysubway"
     )
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      "https://www.aquilaxk.site/easysubway/og-image.png"
+    )
 
     expect(pageErrors).toEqual([])
     expect(failedResponses).toEqual([])
@@ -170,6 +174,38 @@ test.describe("Static GitHub Pages export smoke suite", () => {
       "href",
       "https://www.aquilaxk.site/projects"
     )
+
+    // /download footer resolves fragment anchors against /projects instead of dead local hashes
+    await page.goto("/download")
+    const downloadFooterHrefs = await page
+      .locator("footer a")
+      .evaluateAll((anchors) => anchors.map((anchor) => anchor.getAttribute("href")))
+    expect(downloadFooterHrefs).toContain("/projects#work")
+    expect(downloadFooterHrefs).toContain("/projects#capabilities")
+    expect(downloadFooterHrefs).toContain("/projects#approach")
+    expect(downloadFooterHrefs).not.toContain("#work")
+
+    // Desktop nav breakpoint (640px) keeps all 5 primary tabs unclipped in both KO and EN
+    await page.setViewportSize({ width: 640, height: 800 })
+    await page.goto("/", { waitUntil: "networkidle" })
+    const measureDesktopNav = () =>
+      page.evaluate(() => {
+        const container = document.querySelector<HTMLElement>(".desktopLinks")
+        if (!container) return { overflow: -1, clipped: ["missing"] }
+        const containerRect = container.getBoundingClientRect()
+        const clipped = Array.from(container.querySelectorAll<HTMLAnchorElement>("a"))
+          .filter((anchor) => anchor.getBoundingClientRect().right > containerRect.right + 1)
+          .map((anchor) => anchor.getAttribute("data-nav-id"))
+        return {
+          overflow: container.scrollWidth - container.clientWidth,
+          clipped,
+        }
+      })
+    expect(await measureDesktopNav()).toEqual({ overflow: 0, clipped: [] })
+    await page.locator(".langToggleBtn").click()
+    await expect(page.locator('.desktopLinks a[data-nav-id="projects"]')).toHaveText("Projects")
+    expect(await measureDesktopNav()).toEqual({ overflow: 0, clipped: [] })
+    await page.setViewportSize({ width: 1280, height: 720 })
 
     // Removed routes return 404
     for (const removed of ["/admin", "/admin/cloud", "/api/backend/ping"]) {

@@ -128,6 +128,10 @@ const StyledWrapper = styled.header`
     gap: 1rem;
 
     @media (min-width: 640px) {
+      padding: 1.25rem 1rem;
+    }
+
+    @media (min-width: 768px) {
       padding: 1.5rem 1.5rem;
     }
 

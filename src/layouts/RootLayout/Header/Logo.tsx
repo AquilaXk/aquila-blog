@@ -70,6 +70,11 @@ const StyledWrapper = styled(Link)`
     text-overflow: ellipsis;
     white-space: nowrap;
 
+    @media (max-width: 767px) {
+      font-size: 1.25rem;
+      line-height: 1.75rem;
+    }
+
     @media (max-width: 639px) {
       font-size: 1.125rem;
       line-height: 1.5rem;

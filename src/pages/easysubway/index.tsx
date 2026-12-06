@@ -1,5 +1,5 @@
 import type { GetStaticProps } from "next"
-import MetaConfig from "src/components/MetaConfig"
+import MetaConfig, { resolveMetadataImageUrl } from "src/components/MetaConfig"
 import { resolvePublicSurfaceUrl } from "src/libs/publicSurfaceUrl"
 import EasySubwayPageView from "src/routes/EasySubway/EasySubwayPageView"
 import { PRODUCT_SURFACE } from "src/routes/EasySubway/EasySubwayPageModel"
@@ -24,7 +24,7 @@ const EasySubwayPage: NextPageWithLayout<EasySubwayPageProps> = ({ canonicalUrl 
       url={canonicalUrl}
       canonicalUrl={canonicalUrl}
       siteName={PRODUCT_SURFACE.name}
-      image="/easysubway/og-image.png"
+      image={resolveMetadataImageUrl("/easysubway/og-image.png")}
     />
     <EasySubwayPageView surfaceUrl={PRODUCT_SURFACE.route} />
   </>

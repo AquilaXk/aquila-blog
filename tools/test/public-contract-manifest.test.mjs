@@ -194,10 +194,6 @@ test("canonical OpenAPI and active k6 defaults use the current same-origin host"
     "perf/k6/post-read-load.js",
     "perf/k6/post-read-chaos-smoke.js",
     "perf/k6/run-chaos-suite.sh",
-    "perf/k6/cloud-playback-load.js",
-    "perf/k6/cloud-upload-parts-load.js",
-    "perf/k6/cloud-upload-5gb-measure.sh",
-    "perf/k6/examples/cloud-playback.example.json",
     "perf/k6/README.md",
   ]
 

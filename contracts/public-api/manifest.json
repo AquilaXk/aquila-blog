@@ -4,11 +4,11 @@
   "artifacts": {
     "openapi": {
       "path": "openapi.json",
-      "sha256": "4e8db625efaa47d6944abaa0d188ec2b42432bf0b507c187dbb98f1872fff7a8"
+      "sha256": "6d504b02c6fc030de09c1164c50ff3831dc5206b63f6d30bebdaa6654744b3f4"
     },
     "errorCodes": {
       "path": "error-codes.json",
-      "sha256": "14db83b92c450219fc89060e2db48148dbb487d09b99ce9a323bb1110d8a21c5"
+      "sha256": "b4bee1663d0d8c96033ee9890106cb489b105c17c50cf43ad7c00f8b86270790"
     },
     "summaryFixtures": {
       "path": "summary-fixtures.json",

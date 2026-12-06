@@ -567,6 +567,149 @@ class FlywayTestcontainersIntegrationTest {
         }
     }
 
+    @Test
+    @Order(7)
+    fun `drop cloud tables migration removes all cloud tables sequences and cloud delete tasks while preserving core schema`() {
+        val migrationFile = "V20261207_01__drop_cloud_tables.sql"
+        val prodSql = Files.readString(Path.of("src/main/resources/db/migration/$migrationFile"))
+        val testSql = Files.readString(Path.of("src/main/resources/db/migration-test/$migrationFile"))
+        assertEquals(prodSql, testSql, "Expected prod and test drop cloud migrations to stay identical")
+
+        val dropDbName = "blog_testcontainers_drop_cloud"
+        postgres.createConnection("").use { adminConn ->
+            adminConn.autoCommit = true
+            adminConn.createStatement().use { stmt ->
+                stmt.execute("DROP DATABASE IF EXISTS $dropDbName")
+                stmt.execute("CREATE DATABASE $dropDbName")
+            }
+        }
+        val dropJdbcUrl = postgres.jdbcUrl.replace("/blog_testcontainers", "/$dropDbName")
+        Flyway
+            .configure()
+            .dataSource(dropJdbcUrl, postgres.username, postgres.password)
+            .locations("classpath:db/migration-test")
+            .target("20261202.06")
+            .baselineOnMigrate(true)
+            .validateOnMigrate(true)
+            .load()
+            .migrate()
+
+        openConnection(dropJdbcUrl).use { conn ->
+            conn.autoCommit = false
+            conn.createStatement().use { stmt ->
+                stmt.execute(
+                    "INSERT INTO member (id, login_id, nickname, api_key) VALUES (1, 'cloud-drop-tester', 'tester', 'cloud-drop-key')",
+                )
+                stmt.execute(
+                    "INSERT INTO cloud_file (id, owner_member_id, object_key, original_filename, content_type, byte_size, media_kind) " +
+                        "VALUES (1, 1, 'cloud/1/a.bin', 'a.bin', 'application/octet-stream', 10, 'DOCUMENT')",
+                )
+                stmt.execute(
+                    """
+                    INSERT INTO cloud_video_upload_session (
+                        id, owner_member_id, object_key, upload_id, original_filename,
+                        content_type, byte_size, part_size_bytes, total_parts, expires_at, status, completed_file_id
+                    ) VALUES (
+                        1, 1, 'cloud/1/v.mp4', 'u1', 'v.mp4',
+                        'video/mp4', 100, 100, 1, CURRENT_TIMESTAMP, 'COMPLETED', 1
+                    )
+                    """.trimIndent(),
+                )
+                stmt.execute(
+                    "INSERT INTO cloud_video_upload_part (id, session_id, part_number, e_tag, byte_size, part_sha256) " +
+                        "VALUES (1, 1, 1, 'etag-1', 100, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')",
+                )
+                stmt.execute(
+                    "INSERT INTO cloud_external_playback_token (id, token_hash, file_id, member_id, purpose, expires_at) " +
+                        "VALUES (1, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 1, 1, 'PLAYBACK', CURRENT_TIMESTAMP)",
+                )
+                stmt.execute(
+                    """
+                    INSERT INTO task (
+                        id, uid, aggregate_type, aggregate_id, task_type, payload, status,
+                        retry_count, max_retries, next_retry_at
+                    ) VALUES
+                        (
+                            1, '00000000-0000-0000-0000-000000000001', 'CloudFile', 1,
+                            'cloud.file.object-delete', '{"redacted":true}', 'PENDING', 0, 5, CURRENT_TIMESTAMP
+                        ),
+                        (
+                            2, '00000000-0000-0000-0000-000000000002', 'Post', 1,
+                            'post.search-index.sync', '{"redacted":true}', 'PENDING', 0, 3, CURRENT_TIMESTAMP
+                        )
+                    """.trimIndent(),
+                )
+            }
+            conn.commit()
+        }
+
+        val dropResult =
+            Flyway
+                .configure()
+                .dataSource(dropJdbcUrl, postgres.username, postgres.password)
+                .locations("classpath:db/migration-test")
+                .target("20261207.01")
+                .baselineOnMigrate(true)
+                .validateOnMigrate(true)
+                .load()
+                .migrate()
+        assertEquals(1, dropResult.migrationsExecuted)
+        assertEquals("20261207.01", dropResult.targetSchemaVersion)
+
+        openConnection(dropJdbcUrl).use { conn ->
+            listOf(
+                "cloud_file",
+                "cloud_video_upload_session",
+                "cloud_video_upload_part",
+                "cloud_external_playback_token",
+            ).forEach { table ->
+                assertFalse(hasTable(conn, table), "Expected dropped cloud table $table to be absent")
+            }
+            listOf(
+                "cloud_file_seq",
+                "cloud_video_upload_session_seq",
+                "cloud_video_upload_part_seq",
+                "cloud_external_playback_token_seq",
+            ).forEach { seq ->
+                assertFalse(hasSequence(conn, seq), "Expected dropped cloud sequence $seq to be absent")
+            }
+            listOf("member", "post", "post_slug_history", "post_revision", "task", "uploaded_file").forEach { table ->
+                assertTrue(hasTable(conn, table), "Expected core table $table to remain")
+            }
+            conn.createStatement().use { stmt ->
+                stmt.executeQuery("SELECT COUNT(*) FROM task WHERE task_type = 'cloud.file.object-delete'").use { rs ->
+                    rs.next()
+                    assertEquals(0, rs.getInt(1))
+                }
+                stmt.executeQuery("SELECT COUNT(*) FROM task WHERE task_type = 'post.search-index.sync'").use { rs ->
+                    rs.next()
+                    assertEquals(1, rs.getInt(1))
+                }
+            }
+        }
+    }
+
+    private fun hasSequence(
+        conn: Connection,
+        sequenceName: String,
+    ): Boolean =
+        conn
+            .prepareStatement(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.sequences
+                    WHERE sequence_schema = 'public' AND sequence_name = ?
+                )
+                """.trimIndent(),
+            ).use { stmt ->
+                stmt.setString(1, sequenceName)
+                stmt.executeQuery().use { rs ->
+                    rs.next()
+                    rs.getBoolean(1)
+                }
+            }
+
     private fun createInvalidRemnantIndex(jdbcUrl: String) {
         openConnection(jdbcUrl).use { blocker ->
             blocker.transactionIsolation = Connection.TRANSACTION_REPEATABLE_READ

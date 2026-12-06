@@ -1,7 +1,7 @@
 package com.back.global.storage.adapter
 
 import com.back.boundedContexts.post.adapter.storage.PostImageStorageAdapter
-import com.back.global.storage.config.CloudStorageProperties
+import com.back.global.storage.config.StorageProperties
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -50,7 +50,7 @@ class StorageRuntimeIdentityContractTest {
         val postClient = MissingBucketS3Client()
         val postAdapter =
             PostImageStorageAdapter(
-                CloudStorageProperties(
+                StorageProperties(
                     enabled = true,
                     endpoint = "http://minio:9000",
                     region = "us-east-1",
@@ -62,32 +62,14 @@ class StorageRuntimeIdentityContractTest {
             )
         ReflectionTestUtils.setField(postAdapter, "s3Client", postClient)
 
-        val cloudClient = MissingBucketS3Client()
-        val cloudAdapter =
-            CloudStorageAdapter(
-                CloudStorageProperties(
-                    enabled = true,
-                    endpoint = "http://minio:9000",
-                    region = "us-east-1",
-                    bucket = "contract-bucket",
-                    accessKey = "contract-access",
-                    secretKey = "contract-secret",
-                    credentialVersion = "1",
-                ),
-            )
-        ReflectionTestUtils.setField(cloudAdapter, "s3Client", cloudClient)
-
         postAdapter.initializeDependency()
-        cloudAdapter.initializeDependency()
 
         assertThat(postClient.createBucketCalls).isZero()
-        assertThat(cloudClient.createBucketCalls).isZero()
     }
 
     private fun runtimeAdapterSources(): List<String> =
         listOf(
             Path.of("src/main/kotlin/com/back/boundedContexts/post/adapter/storage/PostImageStorageAdapter.kt"),
-            Path.of("src/main/kotlin/com/back/global/storage/adapter/CloudStorageAdapter.kt"),
         ).map(Path::readText)
 
     private class MissingBucketS3Client : S3Client {

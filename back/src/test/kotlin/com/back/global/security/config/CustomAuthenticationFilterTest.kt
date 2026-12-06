@@ -3,7 +3,6 @@ package com.back.global.security.config
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.back.boundedContexts.cloud.config.CloudSecurityConfigurer
 import com.back.boundedContexts.member.application.service.ActorApplicationService
 import com.back.boundedContexts.member.application.service.CanonicalAdminPolicy
 import com.back.boundedContexts.member.domain.shared.Member
@@ -326,31 +325,6 @@ class CustomAuthenticationFilterTest {
             .contains("reason=RuntimeException")
             .doesNotContain("RAW_AUTH_CANARY")
         assertThat(event.throwableProxy).isNull()
-    }
-
-    @Test
-    @DisplayName("외부 cloud content 공개 route는 GET/HEAD stale 인증 정보가 있어도 token 검증 경로로 진행한다")
-    fun `cloud external content public route proceeds with stale auth credentials`() {
-        listOf("GET", "HEAD").forEach { method ->
-            val fixture =
-                CustomAuthenticationFilterFixture(
-                    publicApiRequestMatcherOverride =
-                        PublicApiRequestMatcher(listOf(CloudSecurityConfigurer())),
-                )
-            val request = MockHttpServletRequest(method, "/system/api/v1/public/cloud/files/12/playback")
-
-            fixture.givenEmptyAuthorizationHeader()
-            fixture.givenCookieTokens(accessToken = "broken-access-token")
-            fixture.givenClientIp(request, "203.0.113.12")
-            given(fixture.actorApplicationService.payload("broken-access-token")).willThrow(RuntimeException("jwt down"))
-
-            val response = MockHttpServletResponse()
-            val filterChain = fixture.noContentFilterChain()
-
-            fixture.authenticationFilter().doFilter(request, response, filterChain)
-
-            assertThat(response.status).isEqualTo(HttpServletResponse.SC_NO_CONTENT)
-        }
     }
 
     @Test

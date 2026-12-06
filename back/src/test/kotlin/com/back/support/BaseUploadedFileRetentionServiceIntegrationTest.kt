@@ -12,7 +12,7 @@ import com.back.global.storage.application.UploadedFileReferenceQueryService
 import com.back.global.storage.application.UploadedFileRegistrationService
 import com.back.global.storage.application.UploadedFileRetentionProperties
 import com.back.global.storage.application.UploadedFileRetentionService
-import com.back.global.storage.config.CloudStorageProperties
+import com.back.global.storage.config.StorageProperties
 import com.back.global.storage.config.StoragePropertiesPort
 import org.junit.jupiter.api.BeforeAll
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
@@ -61,7 +61,7 @@ abstract class BaseUploadedFileRetentionServiceIntegrationTest : BaseIntegration
     @TestConfiguration
     class TestConfig {
         @Bean
-        fun storageProperties(): StoragePropertiesPort = CloudStorageProperties()
+        fun storageProperties(): StoragePropertiesPort = StorageProperties()
 
         @Bean
         fun uploadedFileRetentionProperties(): UploadedFileRetentionProperties = UploadedFileRetentionProperties()

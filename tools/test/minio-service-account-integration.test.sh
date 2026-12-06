@@ -104,7 +104,6 @@ docker run -d --name "${container_name}" --network "${network_name}" --network-a
   printf 'CUSTOM_STORAGE_CREDENTIAL_VERSION=1\n'
   printf 'CUSTOM_STORAGE_PATHSTYLEACCESS=true\n'
   printf 'CUSTOM_STORAGE_KEYPREFIX=posts\n'
-  printf 'CUSTOM_STORAGE_CLOUD_KEY_PREFIX=cloud\n'
 } > "${env_file}"
 chmod 600 "${env_file}"
 

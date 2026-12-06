@@ -55,8 +55,8 @@ if ! run_with_temp_index "git update-index --add --cacheinfo 100644 '${readme_bl
   exit 1
 fi
 
-if ! run_with_temp_index "git update-index --add --cacheinfo 100644 '${readme_blob}' docs/ops/cloud-transfer-limits-and-recovery.md && bash '${guard}' >'${guard_output}' 2>&1"; then
-  echo "[test] expected tracked docs/ops/cloud-transfer-limits-and-recovery.md to be allowed" >&2
+if ! run_with_temp_index "git update-index --add --cacheinfo 100644 '${readme_blob}' docs/ops/backup-restore-runbook.md && bash '${guard}' >'${guard_output}' 2>&1"; then
+  echo "[test] expected tracked docs/ops/backup-restore-runbook.md to be allowed" >&2
   exit 1
 fi
 
@@ -90,8 +90,8 @@ if ! run_with_temp_index "git update-index --add --cacheinfo 100644 '${readme_bl
   exit 1
 fi
 
-if ! run_with_temp_index "git update-index --add --cacheinfo 100644 '${readme_blob}' docs/ops/cloud-transfer-limits-and-recovery.md && bash '${guard}' --staged >'${guard_output}' 2>&1"; then
-  echo "[test] expected staged docs/ops/cloud-transfer-limits-and-recovery.md to be allowed" >&2
+if ! run_with_temp_index "git update-index --add --cacheinfo 100644 '${readme_blob}' docs/ops/backup-restore-runbook.md && bash '${guard}' --staged >'${guard_output}' 2>&1"; then
+  echo "[test] expected staged docs/ops/backup-restore-runbook.md to be allowed" >&2
   exit 1
 fi
 

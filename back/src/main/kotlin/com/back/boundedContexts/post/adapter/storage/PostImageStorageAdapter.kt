@@ -7,6 +7,7 @@ import com.back.global.storage.config.StoragePropertiesPort
 import com.back.global.storage.health.StorageDependencyDownCache
 import com.back.global.storage.health.StorageDependencyFailureClassifier
 import com.back.global.storage.health.StorageDependencyOperationGuard
+import com.back.global.storage.health.StorageDependencyProbePort
 import com.back.global.storage.health.StorageDependencyProbeResult
 import com.back.global.storage.health.StorageDependencyProber
 import com.back.global.storage.health.StorageRuntimeConfigurationValidator
@@ -35,7 +36,8 @@ import java.util.UUID
 @Service
 class PostImageStorageAdapter(
     private val properties: StoragePropertiesPort,
-) : PostImageStoragePort {
+) : PostImageStoragePort,
+    StorageDependencyProbePort {
     private val datePathFormatter = DateTimeFormatter.ofPattern("yyyy/MM")
     private val logger = LoggerFactory.getLogger(javaClass)
     private val initLock = Any()
@@ -53,7 +55,7 @@ class PostImageStorageAdapter(
         probeStorageDependency()
     }
 
-    private fun probeStorageDependency(): StorageDependencyProbeResult =
+    override fun probeStorageDependency(): StorageDependencyProbeResult =
         synchronized(initLock) {
             dependencyDownCache.reusableDown()?.let { return@synchronized it }
             val outcome =
@@ -433,7 +435,7 @@ class PostImageStorageAdapter(
         return if (normalized.endsWith("/")) normalized else "$normalized/"
     }
 
-    /** blank/whitespace keyPrefix는 cloud 어댑터와 같이 안전 기본값으로 강제한다. */
+    /** blank/whitespace keyPrefix는 안전 기본값으로 강제한다. */
     private fun resolvedKeyPrefix(): String =
         properties.keyPrefix
             .trim()

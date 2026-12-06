@@ -480,6 +480,89 @@ test("REQUIRES_N_MINUS_1_TEST routes N-1 while EXPAND_SAFE does not", () => {
   }
 })
 
+test("MAINTENANCE_CONTRACT requires bounded approval metadata, allows approved destructive DDL, and routes N-1", () => {
+  const file = "back/src/main/resources/db/migration/V20261207_01__drop_cloud_tables.sql"
+  const root = createRepo({
+    files: {
+      [file]: "DROP TABLE IF EXISTS cloud_file; DROP SEQUENCE IF EXISTS cloud_file_seq;",
+    },
+  })
+
+  try {
+    const missingApproval = runSafety({
+      root,
+      changedFiles: [file],
+      policy: compatibilityPolicy({
+        migrations: [{ file, class: "MAINTENANCE_CONTRACT" }],
+      }),
+    })
+    assert.equal(missingApproval.status, 1)
+    assert.deepEqual(missingApproval.json.findings, [
+      { rule: "invalid-compatibility-policy" },
+      { file, rule: "missing-compatibility-class" },
+    ])
+
+    const blankReason = runSafety({
+      root,
+      changedFiles: [file],
+      policy: compatibilityPolicy({
+        migrations: [{ file, class: "MAINTENANCE_CONTRACT", approvalReason: "   ", approvedDate: "2026-12-07" }],
+      }),
+    })
+    assert.equal(blankReason.status, 1)
+    assert.equal(blankReason.json.blocked, true)
+
+    const impossibleDate = runSafety({
+      root,
+      changedFiles: [file],
+      policy: compatibilityPolicy({
+        migrations: [{ file, class: "MAINTENANCE_CONTRACT", approvalReason: "QA approved", approvedDate: "2026-02-30" }],
+      }),
+    })
+    assert.equal(impossibleDate.status, 1)
+    assert.equal(impossibleDate.json.blocked, true)
+
+    const expandWithApproval = runSafety({
+      root,
+      changedFiles: [file],
+      policy: compatibilityPolicy({
+        migrations: [{ file, class: "EXPAND_SAFE", approvalReason: "QA approved", approvedDate: "2026-12-07" }],
+      }),
+    })
+    assert.equal(expandWithApproval.status, 1)
+    assert.equal(expandWithApproval.json.blocked, true)
+
+    const accepted = runSafety({
+      root,
+      changedFiles: [file],
+      policy: compatibilityPolicy({
+        migrations: [
+          {
+            file,
+            class: "MAINTENANCE_CONTRACT",
+            approvalReason: "QA approved single-step retirement",
+            approvedDate: "2026-12-07",
+          },
+        ],
+      }),
+    })
+    assert.equal(accepted.status, 0, accepted.stderr)
+    assert.equal(accepted.json.ok, true)
+    assert.equal(accepted.json.blocked, false)
+    assert.equal(accepted.json.runNMinusOne, true)
+    assert.deepEqual(accepted.json.classifications, [
+      {
+        file,
+        class: "MAINTENANCE_CONTRACT",
+        approvalReason: "QA approved single-step retirement",
+        approvedDate: "2026-12-07",
+      },
+    ])
+  } finally {
+    rmSync(root, { force: true, recursive: true })
+  }
+})
+
 test("non migration changed files are ignored", () => {
   const root = createRepo({
     files: {

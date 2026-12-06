@@ -128,7 +128,6 @@ validate_inputs() {
   STORAGE_ENDPOINT="$(env_value "CUSTOM_STORAGE_ENDPOINT")"
   STORAGE_BUCKET="$(env_value "CUSTOM_STORAGE_BUCKET")"
   POST_PREFIX="$(env_value "CUSTOM_STORAGE_KEYPREFIX")"
-  CLOUD_PREFIX="$(env_value "CUSTOM_STORAGE_CLOUD_KEY_PREFIX")"
   CURRENT_ACCESS_KEY="$(env_value "CUSTOM_STORAGE_ACCESSKEY")"
   CURRENT_SECRET_KEY="$(env_value "CUSTOM_STORAGE_SECRETKEY")"
   CURRENT_VERSION="$(env_value "CUSTOM_STORAGE_CREDENTIAL_VERSION")"
@@ -147,10 +146,6 @@ validate_inputs() {
   [[ "${STORAGE_BUCKET}" != *".."* ]] || fail "storage_bucket_invalid"
   [[ "${POST_PREFIX}" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && "${POST_PREFIX}" != */ && "${POST_PREFIX}" != *".."* ]] ||
     fail "post_prefix_invalid"
-  [[ "${CLOUD_PREFIX}" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && "${CLOUD_PREFIX}" != */ && "${CLOUD_PREFIX}" != *".."* ]] ||
-    fail "cloud_prefix_invalid"
-  [[ "${POST_PREFIX}" != "${CLOUD_PREFIX}" && "${POST_PREFIX}" != "${CLOUD_PREFIX}/"* && "${CLOUD_PREFIX}" != "${POST_PREFIX}/"* ]] ||
-    fail "storage_prefix_overlap"
 
   if [[ "${MODE}" == "wait" || "${MODE}" == "create-rotation" ]]; then
     return 0
@@ -178,7 +173,6 @@ render_policy() {
   sed \
     -e "s|{{BUCKET}}|${STORAGE_BUCKET}|g" \
     -e "s|{{POST_PREFIX}}|${POST_PREFIX}|g" \
-    -e "s|{{CLOUD_PREFIX}}|${CLOUD_PREFIX}|g" \
     "${POLICY_TEMPLATE}" > "${POLICY_FILE}"
   chmod 600 "${POLICY_FILE}"
   [[ "$(compact_json_file "${POLICY_FILE}")" != *"{{"* ]] || fail "policy_placeholder_unresolved"
@@ -333,7 +327,7 @@ audit_permissions() {
   local probe_object
   printf 'aquila-storage-policy-probe\n' > "${object_file}"
 
-  for prefix in "$(env_value "CUSTOM_STORAGE_KEYPREFIX")" "$(env_value "CUSTOM_STORAGE_CLOUD_KEY_PREFIX")"; do
+  for prefix in "$(env_value "CUSTOM_STORAGE_KEYPREFIX")"; do
     probe_object="${prefix}/.identity-probe-${CURRENT_VERSION}-$$"
     AUDIT_PROBE_OBJECTS+=("${probe_object}")
     run_mc_with_probe_file "${APP_ENV_FILE}" "${object_file}" cp /identity-probe.txt "app/${STORAGE_BUCKET}/${probe_object}" >/dev/null 2>&1 ||

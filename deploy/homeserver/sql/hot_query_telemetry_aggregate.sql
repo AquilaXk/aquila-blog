@@ -59,7 +59,7 @@ WITH metadata_before AS MATERIALIZED (
             WHEN source.query ~* E'\\m(post|post_attr|post_tag_index|post_write_request_idempotency)\\M' THEN 'post'
             WHEN source.query ~* E'\\mmember_session\\M' THEN 'session'
             WHEN source.query ~* E'\\m(member|member_attr)\\M' THEN 'member'
-            WHEN source.query ~* E'\\m(cloud_file|cloud_video_upload_session|cloud_video_upload_part|cloud_external_playback_token|uploaded_file)\\M' THEN 'storage'
+            WHEN source.query ~* E'\\m(uploaded_file)\\M' THEN 'storage'
             WHEN source.query ~* E'\\mtask_queue\\M' THEN 'task'
             WHEN source.query ~* E'\\m(auth_security_event|admin_operation_receipt|search_runtime_control_state|flyway_schema_history|information_schema|pg_catalog)\\M' THEN 'system'
             ELSE 'other'

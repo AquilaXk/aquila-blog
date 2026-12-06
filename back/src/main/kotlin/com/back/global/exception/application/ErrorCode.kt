@@ -8,7 +8,7 @@ import org.springframework.http.HttpStatus
  * 신규 코드는 대역 확인 → enum 추가 → docs/design/error-codes.md 갱신 순서로만 추가한다.
  *
  * 대역(두 번째 숫자): 1–9 global/security, 10–19 post, 20–29 member/auth,
- * 30–39 cloud/storage, 40–49 admin/system, 50+ 예약.
+ * 30–39 storage(예약), 40–49 admin/system, 50+ 예약.
  */
 enum class ErrorCode(
     val code: String,
@@ -111,12 +111,6 @@ enum class ErrorCode(
         "작성자만 글을 삭제할 수 있습니다.",
         ErrorKind.USER,
     ),
-    CLOUD_PLAYBACK_DENIED(
-        "403-30",
-        HttpStatus.FORBIDDEN,
-        "공유 또는 재생 링크가 올바르지 않거나 만료되었습니다.",
-        ErrorKind.USER,
-    ),
 
     // --- 404 ---
     NOT_FOUND(
@@ -173,12 +167,6 @@ enum class ErrorCode(
         "409-21",
         HttpStatus.CONFLICT,
         "이미 탈퇴 처리된 계정입니다.",
-        ErrorKind.USER,
-    ),
-    CLOUD_UPLOAD_CONFLICT(
-        "409-30",
-        HttpStatus.CONFLICT,
-        "대용량 업로드 상태가 변경되었습니다.",
         ErrorKind.USER,
     ),
     ADMIN_OPERATION_CONFLICT(

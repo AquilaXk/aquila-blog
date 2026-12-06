@@ -207,20 +207,6 @@ class ProdSequenceGuardService(
                 "pk_task" to SequenceTarget("task", "task_seq", 50),
                 "uploaded_file_pkey" to SequenceTarget("uploaded_file", "uploaded_file_seq", 1),
                 "pk_uploaded_file" to SequenceTarget("uploaded_file", "uploaded_file_seq", 1),
-                "cloud_file_pkey" to SequenceTarget("cloud_file", "cloud_file_seq", 1),
-                "pk_cloud_file" to SequenceTarget("cloud_file", "cloud_file_seq", 1),
-                "cloud_video_upload_session_pkey" to
-                    SequenceTarget("cloud_video_upload_session", "cloud_video_upload_session_seq", 1),
-                "pk_cloud_video_upload_session" to
-                    SequenceTarget("cloud_video_upload_session", "cloud_video_upload_session_seq", 1),
-                "cloud_video_upload_part_pkey" to
-                    SequenceTarget("cloud_video_upload_part", "cloud_video_upload_part_seq", 1),
-                "pk_cloud_video_upload_part" to
-                    SequenceTarget("cloud_video_upload_part", "cloud_video_upload_part_seq", 1),
-                "cloud_external_playback_token_pkey" to
-                    SequenceTarget("cloud_external_playback_token", "cloud_external_playback_token_seq", 1),
-                "pk_cloud_external_playback_token" to
-                    SequenceTarget("cloud_external_playback_token", "cloud_external_playback_token_seq", 1),
                 "post_slug_history_pkey" to
                     SequenceTarget("post_slug_history", "post_slug_history_seq", 1),
                 "pk_post_slug_history" to

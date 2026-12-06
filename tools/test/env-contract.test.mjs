@@ -318,15 +318,7 @@ const baseHomeServerEnv = [
   "CUSTOM_STORAGE_CREDENTIAL_VERSION=1",
   "CUSTOM_STORAGE_PATHSTYLEACCESS=true",
   "CUSTOM_STORAGE_KEYPREFIX=posts",
-  "CUSTOM_STORAGE_CLOUD_KEY_PREFIX=cloud",
   "CUSTOM_STORAGE_MAXFILESIZEBYTES=99614720",
-  "CUSTOM_STORAGE_CLOUD_DOCUMENT_MAXFILESIZEBYTES=99614720",
-  "CUSTOM_STORAGE_CLOUD_PHOTO_MAXFILESIZEBYTES=52428800",
-  "CUSTOM_STORAGE_CLOUD_ARCHIVE_MAXFILESIZEBYTES=99614720",
-  "CUSTOM_STORAGE_CLOUD_VIDEO_MAXFILESIZEBYTES=99614720",
-  "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_MAXFILESIZEBYTES=5368709120",
-  "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_PARTSIZEBYTES=67108864",
-  "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_EXPIRESSECONDS=86400",
   "CUSTOM_STORAGE_MULTIPART_MAX_FILE_SIZE=95MB",
   "CUSTOM_STORAGE_MULTIPART_MAX_REQUEST_SIZE=100MB",
   "BACKEND_PROXY_MAX_BODY_BYTES=104857600",
@@ -605,9 +597,7 @@ test("공개 API 게이트는 두 vhost가 같은 snippet을 공유하고 front 
   for (const gate of [
     "@denyPrometheus",
     "@denyAdminEmailAuthReadiness",
-    "@publicCloudStream",
     "@publicReadFallback",
-    "@adminCloudTransfer",
     "@adminApi",
     "max_size 100MiB",
   ]) {
@@ -673,32 +663,20 @@ test("관리자 이메일 readiness는 public edge에서 backend로 전달하지
   assert(denyIndex !== -1 && denyIndex < catchAllIndex, "readiness deny gate must precede the catch-all backend proxy")
 })
 
-test("Caddy routes tokenized cloud external content through public read upstream before admin API", () => {
+test("Caddy routes public read paths through read upstream before admin API without retired cloud matchers", () => {
   const caddyfile = readFileSync(caddyfilePath, "utf8")
-  const sensitiveMatcherIndex = caddyfile.indexOf("@cloudPlaybackSensitive path /system/api/v1/public/cloud/files/*/playback")
-  const logSkipIndex = caddyfile.indexOf("log_skip @cloudPlaybackSensitive")
-  const publicCloudStreamIndex = caddyfile.indexOf("@publicCloudStream")
   const publicReadMatcherIndex = caddyfile.indexOf("@publicReadFallback")
-  const externalContentIndex = caddyfile.indexOf("/system/api/v1/public/cloud/files/*/playback", publicReadMatcherIndex)
-  const shareContentIndex = caddyfile.indexOf("/system/api/v1/public/cloud/files/*/share", publicReadMatcherIndex)
   const readProxyIndex = caddyfile.indexOf("reverse_proxy {$READ_API_UPSTREAM:back_blue}:8080", publicReadMatcherIndex)
-  const adminCloudTransferIndex = caddyfile.indexOf("@adminCloudTransfer")
   const adminMatcherIndex = caddyfile.indexOf("@adminApi")
 
-  assert.notEqual(sensitiveMatcherIndex, -1, "cloud playback sensitive matcher must be configured")
-  assert.notEqual(logSkipIndex, -1, "cloud playback access log skip must be configured")
-  assert.notEqual(publicCloudStreamIndex, -1, "public cloud stream matcher must be configured")
   assert.notEqual(publicReadMatcherIndex, -1, "public read matcher must be configured")
-  assert.notEqual(externalContentIndex, -1, "cloud playback route must be in the public read matcher")
-  assert.notEqual(shareContentIndex, -1, "cloud share route must be in the public read matcher")
   assert.notEqual(readProxyIndex, -1, "public read matcher must proxy to READ_API_UPSTREAM")
-  assert.notEqual(adminCloudTransferIndex, -1, "admin cloud transfer matcher must be configured")
   assert.notEqual(adminMatcherIndex, -1, "admin API matcher must be configured")
-  assert(logSkipIndex > sensitiveMatcherIndex, "cloud playback log_skip must reference the sensitive matcher")
-  assert(logSkipIndex < publicCloudStreamIndex, "cloud playback log_skip must be declared before routing")
-  assert(externalContentIndex < readProxyIndex, "cloud playback route must be matched before read proxy handling")
-  assert(readProxyIndex < adminCloudTransferIndex, "public read proxy must precede admin cloud transfer handle")
-  assert(adminCloudTransferIndex < adminMatcherIndex, "admin cloud transfer handle must precede admin API matcher")
+  assert(readProxyIndex < adminMatcherIndex, "public read proxy must precede admin API matcher")
+  assert.equal(caddyfile.includes("@cloudPlaybackSensitive"), false)
+  assert.equal(caddyfile.includes("@publicCloudStream"), false)
+  assert.equal(caddyfile.includes("@adminCloudTransfer"), false)
+  assert.equal(caddyfile.includes("/cloud/files"), false)
 })
 
 test("backend vhost keeps only the internal entry point after legacy API domain retirement", () => {
@@ -1598,15 +1576,7 @@ test("external storage values reject unsafe paths and non-positive retention", a
 
 test("external storage upload limits reject non-positive values", async () => {
   const { loadContract, validateEnvText } = await import("../env/validate-env.mjs")
-  const text = baseHomeServerEnv
-    .replace("CUSTOM_STORAGE_MAXFILESIZEBYTES=99614720", "CUSTOM_STORAGE_MAXFILESIZEBYTES=0")
-    .replace("CUSTOM_STORAGE_CLOUD_DOCUMENT_MAXFILESIZEBYTES=99614720", "CUSTOM_STORAGE_CLOUD_DOCUMENT_MAXFILESIZEBYTES=0")
-    .replace("CUSTOM_STORAGE_CLOUD_PHOTO_MAXFILESIZEBYTES=52428800", "CUSTOM_STORAGE_CLOUD_PHOTO_MAXFILESIZEBYTES=0")
-    .replace("CUSTOM_STORAGE_CLOUD_ARCHIVE_MAXFILESIZEBYTES=99614720", "CUSTOM_STORAGE_CLOUD_ARCHIVE_MAXFILESIZEBYTES=0")
-    .replace("CUSTOM_STORAGE_CLOUD_VIDEO_MAXFILESIZEBYTES=99614720", "CUSTOM_STORAGE_CLOUD_VIDEO_MAXFILESIZEBYTES=0")
-    .replace("CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_MAXFILESIZEBYTES=5368709120", "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_MAXFILESIZEBYTES=0")
-    .replace("CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_PARTSIZEBYTES=67108864", "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_PARTSIZEBYTES=0")
-    .replace("CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_EXPIRESSECONDS=86400", "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_EXPIRESSECONDS=0")
+  const text = baseHomeServerEnv.replace("CUSTOM_STORAGE_MAXFILESIZEBYTES=99614720", "CUSTOM_STORAGE_MAXFILESIZEBYTES=0")
 
   const result = validateEnvText({
     contract: loadContract(contractPath),
@@ -1616,52 +1586,6 @@ test("external storage upload limits reject non-positive values", async () => {
 
   assert.equal(result.ok, false)
   assert(result.errors.some((error) => error.key === "CUSTOM_STORAGE_MAXFILESIZEBYTES"))
-  assert(result.errors.some((error) => error.key === "CUSTOM_STORAGE_CLOUD_DOCUMENT_MAXFILESIZEBYTES"))
-  assert(result.errors.some((error) => error.key === "CUSTOM_STORAGE_CLOUD_PHOTO_MAXFILESIZEBYTES"))
-  assert(result.errors.some((error) => error.key === "CUSTOM_STORAGE_CLOUD_ARCHIVE_MAXFILESIZEBYTES"))
-  assert(result.errors.some((error) => error.key === "CUSTOM_STORAGE_CLOUD_VIDEO_MAXFILESIZEBYTES"))
-  assert(result.errors.some((error) => error.key === "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_MAXFILESIZEBYTES"))
-  assert(result.errors.some((error) => error.key === "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_PARTSIZEBYTES"))
-  assert(result.errors.some((error) => error.key === "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_EXPIRESSECONDS"))
-})
-
-test("대용량 동영상 resumable 설정은 part 크기와 세션 만료 경계를 검증한다", async () => {
-  const { loadContract, validateEnvText } = await import("../env/validate-env.mjs")
-  const contract = loadContract(contractPath)
-  const belowBoundary = baseHomeServerEnv
-    .replace(
-      "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_PARTSIZEBYTES=67108864",
-      "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_PARTSIZEBYTES=5242879",
-    )
-    .replace(
-      "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_EXPIRESSECONDS=86400",
-      "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_EXPIRESSECONDS=59",
-    )
-  const atBoundary = baseHomeServerEnv
-    .replace(
-      "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_PARTSIZEBYTES=67108864",
-      "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_PARTSIZEBYTES=5242880",
-    )
-    .replace(
-      "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_EXPIRESSECONDS=86400",
-      "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_EXPIRESSECONDS=60",
-    )
-
-  const belowResult = validateEnvText({
-    contract,
-    target: "home-server-source",
-    text: belowBoundary,
-  })
-  const boundaryResult = validateEnvText({
-    contract,
-    target: "home-server-source",
-    text: atBoundary,
-  })
-
-  assert.equal(belowResult.ok, false)
-  assert(belowResult.errors.some((error) => error.key === "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_PARTSIZEBYTES"))
-  assert(belowResult.errors.some((error) => error.key === "CUSTOM_STORAGE_CLOUD_VIDEO_RESUMABLE_EXPIRESSECONDS"))
-  assert.equal(boundaryResult.ok, true)
 })
 
 test("external backup root must stay strictly inside the default or configured storage root", async () => {

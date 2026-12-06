@@ -64,7 +64,6 @@ const envText = ({ currentAccess = "storage-app-v1", currentSecret = firstSecret
     `CUSTOM_STORAGE_CREDENTIAL_VERSION=${version}`,
     "CUSTOM_STORAGE_PATHSTYLEACCESS=true",
     "CUSTOM_STORAGE_KEYPREFIX=posts",
-    "CUSTOM_STORAGE_CLOUD_KEY_PREFIX=cloud",
     `WEB_METRICS_TOKEN=${webMetricsToken}`,
   ].join("\n")
 
@@ -129,7 +128,6 @@ test("storage identity env contract pins immutable images and closes the root/cu
     "CUSTOM_STORAGE_ROTATION_STARTED_AT_EPOCH_SECONDS",
     "CUSTOM_STORAGE_PATHSTYLEACCESS",
     "CUSTOM_STORAGE_KEYPREFIX",
-    "CUSTOM_STORAGE_CLOUD_KEY_PREFIX",
   ])
   const storageContract = {
     placeholderPattern: loaded.placeholderPattern,
@@ -213,7 +211,7 @@ test("policy renderer emits the exact bucket and prefix allowlist without admini
             "s3:AbortMultipartUpload",
             "s3:ListMultipartUploadParts",
           ],
-          Resource: ["arn:aws:s3:::blog-images/posts/*", "arn:aws:s3:::blog-images/cloud/*"],
+          Resource: ["arn:aws:s3:::blog-images/posts/*"],
         },
       ],
     })
@@ -233,7 +231,7 @@ test("policy verifier compares policy semantics while rejecting any permission e
     Version: "2012-10-17",
     Statement: [
       { Effect: "Allow", Action: ["s3:ListBucket", "s3:GetBucketLocation"], Resource: ["bucket"] },
-      { Effect: "Allow", Action: ["s3:GetObject", "s3:PutObject"], Resource: ["posts/*", "cloud/*"] },
+      { Effect: "Allow", Action: ["s3:GetObject", "s3:PutObject"], Resource: ["posts/*"] },
     ],
   }
   assert.doesNotThrow(() =>
@@ -241,7 +239,7 @@ test("policy verifier compares policy semantics while rejecting any permission e
       info: {
         policy: {
           Statement: [
-            { Resource: ["cloud/*", "posts/*"], Action: ["s3:PutObject", "s3:GetObject"], Effect: "Allow" },
+            { Resource: ["posts/*"], Action: ["s3:PutObject", "s3:GetObject"], Effect: "Allow" },
             { Resource: ["bucket"], Action: ["s3:GetBucketLocation", "s3:ListBucket"], Effect: "Allow" },
           ],
           Version: "2012-10-17",

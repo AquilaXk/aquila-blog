@@ -18,12 +18,12 @@ class BackendTestConventionBacklogTest {
     }
 
     @Test
-    @DisplayName("failure injection backlog는 cache, task, cloud, retention 도메인을 모두 포함한다")
+    @DisplayName("failure injection backlog는 cache, task, storage, retention 도메인을 모두 포함한다")
     fun `failure injection backlog covers core backend domains`() {
         val backlogDomains = BackendFailureInjectionBacklog.items.map { it.domain }.toSet()
 
         assertThat(backlogDomains)
-            .containsExactlyInAnyOrder("cache", "task", "cloud", "retention")
+            .containsExactlyInAnyOrder("cache", "task", "storage", "retention")
         assertThat(BackendFailureInjectionBacklog.items)
             .allSatisfy { item ->
                 assertThat(item.scenario).isNotBlank()
@@ -51,9 +51,9 @@ class BackendTestConventionBacklogTest {
                     validationTarget = "task scheduler failure injection test",
                 ),
                 FailureInjectionBacklogItem(
-                    domain = "cloud",
-                    scenario = "cloud upload/delete provider 실패가 도메인 상태와 재시도 정책을 불일치시키지 않는지 검증한다",
-                    validationTarget = "cloud storage failure injection test",
+                    domain = "storage",
+                    scenario = "storage upload/delete provider 실패가 도메인 상태와 재시도 정책을 불일치시키지 않는지 검증한다",
+                    validationTarget = "storage adapter failure injection test",
                 ),
                 FailureInjectionBacklogItem(
                     domain = "retention",

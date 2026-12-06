@@ -39,8 +39,6 @@
 | `PostApplicationService` | `post_create_completed`, `post_update_completed`, `post_delete_completed` |
 | `PostLikeApplicationService` | `post_like_completed`, `post_unlike_completed`, `post_like_sync_reconciled` |
 | `MemberApplicationService` | `member_signup_completed` |
-| `CloudFileService` | `cloud_file_upload_completed`, `cloud_file_delete_completed` |
-| `CloudVideoUploadSessionService` | `cloud_video_session_create_completed`, `cloud_video_session_complete_completed`, `cloud_video_session_expire_completed` |
 
 권한 변경(admin grant)은 현재 런타임 유스케이스 API가 없고 bootstrap 경로만 있어 대상에서 제외한다.
 

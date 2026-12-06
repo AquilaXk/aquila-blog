@@ -470,7 +470,7 @@ test("web runtime dashboard keeps only raw current producer signals", () => {
 })
 
 // One malformed expr makes Prometheus reject the whole file, and all 45 alerts in it go silent
-// while every dashboard still looks normal. Mirrors tools/test/cloud-media-alerts.test.sh.
+// while every dashboard still looks normal.
 test("task alert rules parse", { skip: promtoolAvailable() ? false : "promtool is not installed" }, () => {
   const result = spawnSync("promtool", ["check", "rules", taskAlertsPath], { encoding: "utf8" })
 

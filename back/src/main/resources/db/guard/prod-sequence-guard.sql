@@ -64,33 +64,6 @@ SELECT
         false
     );
 
-ALTER SEQUENCE IF EXISTS cloud_file_seq INCREMENT BY 1;
-SELECT setval('public.cloud_file_seq', COALESCE((SELECT MAX(id) FROM public.cloud_file), 0) + 1, false);
-
-ALTER SEQUENCE IF EXISTS cloud_video_upload_session_seq INCREMENT BY 1;
-SELECT
-    setval(
-        'public.cloud_video_upload_session_seq',
-        COALESCE((SELECT MAX(id) FROM public.cloud_video_upload_session), 0) + 1,
-        false
-    );
-
-ALTER SEQUENCE IF EXISTS cloud_video_upload_part_seq INCREMENT BY 1;
-SELECT
-    setval(
-        'public.cloud_video_upload_part_seq',
-        COALESCE((SELECT MAX(id) FROM public.cloud_video_upload_part), 0) + 1,
-        false
-    );
-
-ALTER SEQUENCE IF EXISTS cloud_external_playback_token_seq INCREMENT BY 1;
-SELECT
-    setval(
-        'public.cloud_external_playback_token_seq',
-        COALESCE((SELECT MAX(id) FROM public.cloud_external_playback_token), 0) + 1,
-        false
-    );
-
 ALTER SEQUENCE IF EXISTS post_slug_history_seq INCREMENT BY 1;
 SELECT
     setval(

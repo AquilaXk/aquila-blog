@@ -3,7 +3,12 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
 const policyFile = "back/config/flyway-compatibility-policy.json"
-const supportedClasses = new Set(["EXPAND_SAFE", "CONTRACT_AFTER_CUTOVER", "REQUIRES_N_MINUS_1_TEST"])
+const supportedClasses = new Set([
+  "EXPAND_SAFE",
+  "CONTRACT_AFTER_CUTOVER",
+  "REQUIRES_N_MINUS_1_TEST",
+  "MAINTENANCE_CONTRACT",
+])
 const frameworkFiles = new Set([
   "tools/ci/check-flyway-deploy-safety.mjs",
   ".github/workflows/reusable-backend-quality.yml",
@@ -164,7 +169,13 @@ const inspectFile = ({ repoRoot, file }) => {
 }
 
 const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value)
-const isBoundedText = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max
+const isBoundedText = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max
+const isCanonicalIsoDate = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [year, month, day] = value.split("-").map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
 const hasOnlyKeys = (value, keys) => Object.keys(value).every((key) => keys.includes(key))
 const hasSameCutoverEvidence = (current, base) =>
   current.repository === base.repository && current.mergeSha === base.mergeSha && current.deployRunId === base.deployRunId
@@ -186,7 +197,7 @@ const validatePolicy = ({ policy, repoRoot, checkMigrationFiles }) => {
   for (const entry of policy.migrations) {
     if (
       !isPlainObject(entry) ||
-      !hasOnlyKeys(entry, ["file", "class", "cutoverEvidenceId"]) ||
+      !hasOnlyKeys(entry, ["file", "class", "cutoverEvidenceId", "approvalReason", "approvedDate"]) ||
       !isBoundedText(entry.file, 240) ||
       !isVersionedMigration(entry.file) ||
       !supportedClasses.has(entry.class)
@@ -195,8 +206,18 @@ const validatePolicy = ({ policy, repoRoot, checkMigrationFiles }) => {
     }
     if (migrations.has(entry.file)) return { error: "duplicate-compatibility-migration" }
     if (entry.class === "CONTRACT_AFTER_CUTOVER") {
-      if (!isBoundedText(entry.cutoverEvidenceId, 120)) return { error: "invalid-compatibility-policy" }
-    } else if ("cutoverEvidenceId" in entry) {
+      if (!isBoundedText(entry.cutoverEvidenceId, 120) || "approvalReason" in entry || "approvedDate" in entry) {
+        return { error: "invalid-compatibility-policy" }
+      }
+    } else if (entry.class === "MAINTENANCE_CONTRACT") {
+      if (
+        "cutoverEvidenceId" in entry ||
+        !isBoundedText(entry.approvalReason, 240) ||
+        !isCanonicalIsoDate(entry.approvedDate)
+      ) {
+        return { error: "invalid-compatibility-policy" }
+      }
+    } else if ("cutoverEvidenceId" in entry || "approvalReason" in entry || "approvedDate" in entry) {
       return { error: "invalid-compatibility-policy" }
     }
     if (checkMigrationFiles && !existsSync(path.join(repoRoot, entry.file))) return { error: "policy-migration-file-missing", file: entry.file }
@@ -274,7 +295,16 @@ const main = () => {
       findings.push({ file, rule: "java-migration-expand-safe-unsupported" })
       continue
     }
-    classifications.push({ file, class: entry.class, ...(entry.cutoverEvidenceId ? { cutoverEvidenceId: entry.cutoverEvidenceId } : {}) })
+    classifications.push({
+      file,
+      class: entry.class,
+      ...(entry.cutoverEvidenceId ? { cutoverEvidenceId: entry.cutoverEvidenceId } : {}),
+      ...(entry.approvalReason ? { approvalReason: entry.approvalReason } : {}),
+      ...(entry.approvedDate ? { approvedDate: entry.approvedDate } : {}),
+    })
+    if (entry.class === "MAINTENANCE_CONTRACT") {
+      continue
+    }
     if (entry.class !== "CONTRACT_AFTER_CUTOVER") {
       findings.push(...destructive)
       continue
@@ -287,7 +317,9 @@ const main = () => {
   }
 
   const runNMinusOne = classifications.some(({ class: classification }) =>
-    classification === "CONTRACT_AFTER_CUTOVER" || classification === "REQUIRES_N_MINUS_1_TEST",
+    classification === "CONTRACT_AFTER_CUTOVER" ||
+    classification === "REQUIRES_N_MINUS_1_TEST" ||
+    classification === "MAINTENANCE_CONTRACT",
   )
   const result = {
     version: 2,

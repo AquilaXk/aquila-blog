@@ -327,17 +327,17 @@ class CustomAuthenticationFilterHardeningTest {
     }
 
     @Test
-    @DisplayName("일반 쿼리 파라미터와 미디어 재생용 token 파라미터 및 깨진 퍼센트 인코딩 키는 차단하지 않는다")
-    fun `benign query parameters and playback token parameter are allowed`() {
+    @DisplayName("일반 쿼리 파라미터와 비인증 token 파라미터 및 깨진 퍼센트 인코딩 키는 차단하지 않는다")
+    fun `benign query parameters and generic token parameter are allowed`() {
         val fixture = CustomAuthenticationFilterTest.CustomAuthenticationFilterFixture()
         val filter = fixture.authenticationFilter()
         fixture.givenEmptyAuthorizationHeader()
         fixture.givenCookieTokens()
 
         val request =
-            MockHttpServletRequest("GET", "/system/api/v1/public/cloud/files/12/playback").apply {
-                queryString = "token=signed-playback-token&%GG=1&page=1"
-                setParameter("token", "signed-playback-token")
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                queryString = "token=opaque-token&%GG=1&page=1"
+                setParameter("token", "opaque-token")
             }
         val response = MockHttpServletResponse()
         fixture.givenPublicRequest(request)

@@ -37,10 +37,9 @@
 
 ## 주요 기능
 
-- **도메인 경계와 커밋 후 후속 처리** — `post`, `member`, `cloud`, `home` 모듈로 나누고 DB 커밋 이후(`AFTER_COMMIT`)에만 캐시 무효화, 첨부 파일 보존 주기 동기화, 도메인 이벤트 발행을 실행합니다.
+- **도메인 경계와 커밋 후 후속 처리** — `post`, `member`, `home` 모듈로 나누고 DB 커밋 이후(`AFTER_COMMIT`)에만 캐시 무효화, 첨부 파일 보존 주기 동기화, 도메인 이벤트 발행을 실행합니다.
 - **글 작성·발행 백엔드** — 비관적 락 기반 예약 발행 스케줄러, 연재 시리즈 순서 관리, 정본 URL 검증, 다중 임시초안, 리비전 이력, 위키링크 카탈로그와 역링크 API를 제공합니다.
 - **공개 읽기 캐시와 전문 검색** — PostgreSQL PGroonga 전문 검색과 `page + cursor` 하이브리드 피드를 지원하며 응답별 Weak ETag(`304`)와 `Cache-Tag`·`Surrogate-Key` 무효화로 읽기 지연을 낮춥니다.
-- **클라우드 드라이브와 미디어 방어** — 이미지 매직바이트·픽셀 차원 선검증, ZIP·TAR·TGZ·SVG·AVIF 검사, 멀티파트 이어올리기, 서명된 외부 재생·공유 토큰, 썸네일 렌더링을 처리합니다.
 - **단일 관리자 인증과 Fail-Closed 경계** — 이메일 8자리 코드 검증과 서버 세션(`AdminSessionPrincipal`) 토큰 회전으로 `/post/api/v1/adm/**` 등 관리자 경로를 보호하고 공개 상세 경로(`/post/api/v1/posts/{id}`)의 미공개 글 노출과 엣지 내부 엔드포인트(`/actuator/prometheus`, `/api/internal/metrics`) 접근을 차단합니다.
 - **계약 주도 저장소 동기화** — OpenAPI 명세, 에러 코드, 요약 픽스처를 `contracts/public-api/`에 내보내고 SHA-256 매니페스트 검증 뒤 웹 저장소 `main`에 직접 전달합니다.
 - **불변 GHCR 블루/그린 배포와 백업** — 동일 커밋 SHA에서 `CI`와 `Security`(OWASP·CodeQL·Trivy·SBOM)를 통과한 이미지만 승격하고 홈서버 원격 롤아웃, 자동 롤백, 암호화 백업 복원 드릴을 실행합니다.
@@ -49,7 +48,7 @@
 
 | 영역 | 경로 | 역할 |
 | --- | --- | --- |
-| 백엔드 API | [`back/`](back) | `post` · `member` · `cloud` · `home` 도메인 API, 인증, 작업 큐, Flyway 마이그레이션 |
+| 백엔드 API | [`back/`](back) | `post` · `member` · `home` 도메인 API, 인증, 작업 큐, Flyway 마이그레이션 |
 | 공개 API 계약 | [`contracts/public-api/`](contracts/public-api) | OpenAPI 사양, 에러 코드, 요약 픽스처 정본 및 SHA-256 매니페스트 |
 | 홈서버 배포 | [`deploy/homeserver/`](deploy/homeserver) | Caddy 동일 출처 라우팅, Blue/Green 롤아웃, 자동 롤백, 암호화 외부 백업 |
 | 관측·부하 시험 | [`deploy/homeserver/monitoring/`](deploy/homeserver/monitoring), [`perf/k6/`](perf/k6) | Prometheus · Grafana · Loki/Promtail 지표·로그 수집과 k6 읽기·카오스 시나리오 |
@@ -59,7 +58,7 @@
 <summary><b>스택 및 런타임 구성</b></summary>
 
 - **애플리케이션**: Spring Boot 4.1.1, Kotlin 2.4.10, Java 25 (JVM release 24), QueryDSL 7.6, SpringDoc OpenAPI 3.1.1
-- **데이터·스토리지**: PostgreSQL(PGroonga 전문 검색), Redis 7.4(AOF 영속, 캐시 보조, ShedLock 7.10.1), MinIO(S3 API 미디어·클라우드 멀티파트 저장)
+- **데이터·스토리지**: PostgreSQL(PGroonga 전문 검색), Redis 7.4(AOF 영속, 캐시 보조, ShedLock 7.10.1), MinIO(S3 API 게시글 이미지 저장)
 - **엣지·배포**: Cloudflare Tunnel → Caddy(동일 출처 라우팅, Blue/Green 업스트림 전환, 비공개·메트릭 경로 차단)
 - **관측**: Prometheus, Grafana, Loki/Promtail, Uptime Kuma, k6 부하·카오스 시험
 

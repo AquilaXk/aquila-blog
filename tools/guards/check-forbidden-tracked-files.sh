@@ -23,7 +23,6 @@ is_allowed_markdown() {
     deploy/homeserver/HARDENING.md|\
     docs/README.md|\
     perf/k6/README.md|\
-    perf/k6/cloud-launch-criteria.md|\
     docs/design/*.md|\
     docs/ops/*.md)
       return 0

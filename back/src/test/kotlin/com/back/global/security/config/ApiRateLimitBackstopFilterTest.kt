@@ -75,38 +75,6 @@ class ApiRateLimitBackstopFilterTest {
     }
 
     @Test
-    @DisplayName("클라우드 바이너리 스트림 GET HEAD는 stream-read 전용 bucket으로 분리 제한한다")
-    fun `cloud binary stream get and head use stream read bucket`() {
-        val redis = InMemoryRedisKeyValuePort()
-        val filter = createFilter(redis = redis, publicReadLimitPerMinute = 2, privateReadLimitPerMinute = 2, streamReadLimitPerMinute = 5)
-
-        val streamPaths =
-            listOf(
-                "/system/api/v1/public/cloud/files/12/playback",
-                "/system/api/v1/public/cloud/files/12/share",
-                "/system/api/v1/adm/cloud/files/12/content",
-                "/system/api/v1/adm/cloud/files/12/thumbnail",
-            )
-        streamPaths.forEach { path ->
-            assertThat(runFilter(filter, "GET", path).status).isEqualTo(HttpServletResponse.SC_OK)
-        }
-        assertThat(runFilter(filter, "HEAD", "/system/api/v1/public/cloud/files/12/playback").status)
-            .isEqualTo(HttpServletResponse.SC_OK)
-
-        val limited = runFilter(filter, "GET", "/system/api/v1/adm/cloud/files/12/content")
-        assertThat(limited.status).isEqualTo(429)
-        assertThat(limited.contentAsString)
-            .contains("\"resultCode\":\"429-10\"")
-            .doesNotContain("\"bucket\"")
-        assertThat(redis.expiredKeys()).anyMatch { it.contains("stream-read") }
-
-        assertThatThrownBy {
-            createFilter(redis = redis, streamReadLimitPerMinute = 0)
-        }.isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessageContaining("streamReadLimitPerMinute")
-    }
-
-    @Test
     @DisplayName("비활성화, actuator, OPTIONS 요청은 rate limit을 건너뛴다")
     fun `disabled actuator and options requests bypass filter`() {
         val disabled = createFilter(redis = InMemoryRedisKeyValuePort(), enabled = false, publicReadLimitPerMinute = 1)
@@ -632,7 +600,6 @@ class ApiRateLimitBackstopFilterTest {
         requireRedisInProd: Boolean = false,
         publicReadLimitPerMinute: Int = 120,
         privateReadLimitPerMinute: Int = 120,
-        streamReadLimitPerMinute: Int = 600,
         mutationLimitPerMinute: Int = 60,
         authLimitPerMinute: Int = 20,
         prodRuntime: Boolean = false,
@@ -650,7 +617,6 @@ class ApiRateLimitBackstopFilterTest {
         requireRedisInProd = requireRedisInProd,
         publicReadLimitPerMinute = publicReadLimitPerMinute,
         privateReadLimitPerMinute = privateReadLimitPerMinute,
-        streamReadLimitPerMinute = streamReadLimitPerMinute,
         mutationLimitPerMinute = mutationLimitPerMinute,
         authLimitPerMinute = authLimitPerMinute,
     )

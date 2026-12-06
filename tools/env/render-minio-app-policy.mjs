@@ -53,25 +53,16 @@ const validatePrefix = (prefix, key) => {
   }
 }
 
-const prefixesOverlap = (left, right) =>
-  left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`)
-
 export const renderPolicy = ({ envText, templateText }) => {
   const env = parseEnvText(envText)
   const bucket = requireValue(env, "CUSTOM_STORAGE_BUCKET")
   const postPrefix = requireValue(env, "CUSTOM_STORAGE_KEYPREFIX")
-  const cloudPrefix = requireValue(env, "CUSTOM_STORAGE_CLOUD_KEY_PREFIX")
   validateBucket(bucket)
   validatePrefix(postPrefix, "CUSTOM_STORAGE_KEYPREFIX")
-  validatePrefix(cloudPrefix, "CUSTOM_STORAGE_CLOUD_KEY_PREFIX")
-  if (prefixesOverlap(postPrefix, cloudPrefix)) {
-    throw new Error("CUSTOM_STORAGE_KEYPREFIX and CUSTOM_STORAGE_CLOUD_KEY_PREFIX must not overlap")
-  }
 
   const rendered = templateText
     .replaceAll("{{BUCKET}}", bucket)
     .replaceAll("{{POST_PREFIX}}", postPrefix)
-    .replaceAll("{{CLOUD_PREFIX}}", cloudPrefix)
   if (rendered.includes("{{")) throw new Error("MinIO application policy contains unresolved placeholders")
   return JSON.parse(rendered)
 }

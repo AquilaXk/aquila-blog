@@ -4,7 +4,7 @@ import org.springframework.http.HttpMethod
 
 /**
  * Edge `@publicReadFallback` path set derived from [PublicApiRouteSpec] SoT.
- * Only SAFE (GET/HEAD) post/cloud public-read routes are exported for Caddy read upstream.
+ * Only SAFE (GET/HEAD) post public-read routes are exported for Caddy read upstream.
  */
 object PublicApiCaddyReadPaths {
     fun export(routes: List<PublicApiRouteSpec>): Set<String> =
@@ -15,9 +15,7 @@ object PublicApiCaddyReadPaths {
             .map { route -> toCaddyPath(route.pattern) }
             .toSortedSet()
 
-    fun isEdgePublicReadRoute(pattern: String): Boolean =
-        pattern.startsWith("/post/api/") ||
-            (pattern.contains("/cloud/files/") && (pattern.contains("playback") || pattern.contains("share")))
+    fun isEdgePublicReadRoute(pattern: String): Boolean = pattern.startsWith("/post/api/")
 
     fun toCaddyPath(pattern: String): String {
         var path = pattern

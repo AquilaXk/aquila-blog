@@ -18,7 +18,7 @@ import com.back.global.security.domain.SecurityUser
 import com.back.global.storage.application.UploadedFileRetentionService
 import com.back.global.storage.application.UploadedFileUrlCodec
 import com.back.global.storage.application.port.output.UploadedFileRepositoryPort
-import com.back.global.storage.config.CloudStorageProperties
+import com.back.global.storage.config.StorageProperties
 import com.back.global.storage.domain.UploadedFile
 import com.back.global.storage.domain.UploadedFilePurpose
 import com.back.global.storage.domain.UploadedFileRetentionReason
@@ -67,7 +67,7 @@ class ApiV1PostImageControllerTest {
     private val controller =
         ApiV1PostImageController(
             postImageStorageService = postImageStorageService,
-            storageProperties = CloudStorageProperties(maxFileSizeBytes = 10 * 1024 * 1024),
+            storageProperties = StorageProperties(maxFileSizeBytes = 10 * 1024 * 1024),
             uploadedFileRetentionService = uploadedFileRetentionService,
             postImageReadAccessUseCase = postImageReadAccessService,
         )

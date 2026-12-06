@@ -42,21 +42,6 @@ class ApiRuntimeBoundaryFilterTest {
     }
 
     @Test
-    @DisplayName("read 모드에서 외부 cloud content GET HEAD 경로는 차단하지 않는다")
-    fun `read mode allows external cloud content get and head endpoints`() {
-        val filter = createFilter("read")
-
-        for (method in listOf("GET", "HEAD")) {
-            val request = MockHttpServletRequest(method, "/system/api/v1/public/cloud/files/12/playback")
-            val response = MockHttpServletResponse()
-
-            filter.doFilter(request, response, MockFilterChain())
-
-            assertThat(response.status).isEqualTo(HttpServletResponse.SC_OK)
-        }
-    }
-
-    @Test
     @DisplayName("worker/none 모드는 API를 fail-closed로 차단한다")
     fun `worker and none modes fail closed for api`() {
         for (mode in listOf("worker", "none")) {

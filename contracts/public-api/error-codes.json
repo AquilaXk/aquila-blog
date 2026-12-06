@@ -90,12 +90,6 @@
     "kind": "USER"
   },
   {
-    "code": "403-30",
-    "httpStatus": 403,
-    "defaultUserMessage": "공유 또는 재생 링크가 올바르지 않거나 만료되었습니다.",
-    "kind": "USER"
-  },
-  {
     "code": "404-1",
     "httpStatus": 404,
     "defaultUserMessage": "해당 데이터가 존재하지 않습니다.",
@@ -147,12 +141,6 @@
     "code": "409-3",
     "httpStatus": 409,
     "defaultUserMessage": "동시에 처리된 회원가입 요청입니다. 다시 시도해주세요.",
-    "kind": "USER"
-  },
-  {
-    "code": "409-30",
-    "httpStatus": 409,
-    "defaultUserMessage": "대용량 업로드 상태가 변경되었습니다.",
     "kind": "USER"
   },
   {

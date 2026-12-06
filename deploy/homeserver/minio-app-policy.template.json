@@ -20,8 +20,7 @@
         "s3:ListMultipartUploadParts"
       ],
       "Resource": [
-        "arn:aws:s3:::{{BUCKET}}/{{POST_PREFIX}}/*",
-        "arn:aws:s3:::{{BUCKET}}/{{CLOUD_PREFIX}}/*"
+        "arn:aws:s3:::{{BUCKET}}/{{POST_PREFIX}}/*"
       ]
     }
   ]

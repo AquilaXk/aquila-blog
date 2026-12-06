@@ -5,9 +5,8 @@
 - Epic: #1288 / Issue: #1300
 - 기준 구현: §5의 현재 코드 경로 (ErrorCode + `ErrorResponseWriter` + `app_exception_total` + error alerts)
 - 코드표: [`docs/design/error-codes.md`](./error-codes.md)
-- Alert rules: `deploy/homeserver/monitoring/rules/*.yml` (`task-alerts.yml` + `error-alerts.yml` + `cloud-media-alerts.yml`)
+- Alert rules: `deploy/homeserver/monitoring/rules/*.yml` (`task-alerts.yml` + `error-alerts.yml`)
 - 로그 대시보드: Grafana **Aquila Logs Overview** (`blog-logs-overview.json`)
-- 클라우드 미디어: Grafana **Blog Cloud Media** (`blog-cloud-media.json`) — 검증 보조 [`docs/ops/cloud-media-metrics-verify.md`](../ops/cloud-media-metrics-verify.md)
 
 > **검증 범위 (PR)**  
 > LogQL/PromQL은 저장소 dashboard JSON의 라벨·필드 규약과 best-effort로 정합했다.  
@@ -198,8 +197,7 @@ topk(10, sum by (code) (rate(app_exception_total[5m])))
 
 ## 2. Alert → 대응 매핑 표
 
-소스: `deploy/homeserver/monitoring/rules/task-alerts.yml` (45) + `error-alerts.yml` (2) + `cloud-media-alerts.yml` (10) = **57 rules**.
-cloud-media 검증·패널 매핑은 [`docs/ops/cloud-media-metrics-verify.md`](../ops/cloud-media-metrics-verify.md)와 Grafana **Blog Cloud Media** (`blog-cloud-media.json`)를 본다.
+소스: `deploy/homeserver/monitoring/rules/task-alerts.yml` (45) + `error-alerts.yml` (2) = **47 rules**.
 
 | Alert | 의미 | 첫 확인 대시보드·쿼리 | 1차 조치 |
 | --- | --- | --- | --- |
@@ -248,16 +246,6 @@ cloud-media 검증·패널 매핑은 [`docs/ops/cloud-media-metrics-verify.md`](
 | AquilaDeployRollbackDetected | rollback counter↑ (30m) | deploy workflow | 실패 gate·rollback 사유 |
 | AquilaAppException5xxSpike | `app_exception_total{status="500"}` rate >0.2 (5m). **500만** — 의도된 `503-*` USER 응답은 제외 (`error-alerts.yml`) | Logs Overview「App Exception Top-N」 + §1.4 (`status="500"`) | code/source별 분해 → Loki `resultCode` → requestId |
 | AquilaAppException403Spike | `app_exception_total` 403 rate >1 (10m) | 동일 + `code=~"403-.*"` | CSRF/AccessDenied/abuse (`403-1`~`403-3` 등) |
-| AquilaCloudUploadFailureRateWarning | upload FAILED/created >5% (15m, created≥5) | Blog Cloud Media「Upload session funnel」 | multipart/MinIO 오류·[`cloud-media-metrics-verify.md`](../ops/cloud-media-metrics-verify.md) |
-| AquilaCloudUploadFailureRateCritical | upload FAILED/created >20% (15m, created≥5) | 동일 | 스토리지/multipart 경로 즉시 조사 |
-| AquilaCloudUploadSessionStuck | `cloud_upload_session_stuck` >0 (30m) | Blog Cloud Media「Stuck intermediate sessions」 | cleanup job·세션 복구 |
-| AquilaCloudPlayback5xxHigh | playback 5xx ratio >2% (10m) | Blog Cloud Media「Playback request rate」 | MinIO GET/HEAD·playback token |
-| AquilaCloudTempDiskLowWarning | `java.io.tmpdir` free <15% (10m) | Blog Cloud Media「Temp disk free ratio」 | part buffering·디스크 확보 |
-| AquilaCloudTempDiskLowCritical | temp free <5% (5m) | 동일 | 업로드 part buffer 실패 직전 |
-| AquilaCloudMinioDiskLowWarning | MinIO volume free <15% (10m) | Blog Cloud Media「MinIO disk free ratio」 | `AQUILA_EXTERNAL_STORAGE_ROOT` 확장 |
-| AquilaCloudMinioDiskLowCritical | MinIO free <5% (5m) | 동일 | object write 실패 위험 |
-| AquilaCloudReconcileOrphansDetected | `cloud_reconcile_orphans` >0 (15m, info) | Blog Cloud Media「Reconcile orphans」 | diagnose 후 repair 여부 판단 |
-| AquilaCloudReconcileOrphansSpike | orphans >25 (15m) | 동일 | prefix isolation·incomplete upload·repair threshold |
 
 대시보드 파일 매핑:
 
@@ -265,7 +253,6 @@ cloud-media 검증·패널 매핑은 [`docs/ops/cloud-media-metrics-verify.md`](
 | --- | --- |
 | Aquila Blog Overview | `blog-overview.json` |
 | Aquila Logs Overview | `blog-logs-overview.json` |
-| Blog Cloud Media | `blog-cloud-media.json` |
 | Aquila Feed Performance | `blog-feed-performance.json` |
 | Aquila Public Edge Probe | `blog-public-edge.json` |
 

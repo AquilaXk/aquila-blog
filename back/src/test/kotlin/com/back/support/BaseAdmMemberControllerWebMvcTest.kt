@@ -10,7 +10,7 @@ import com.back.global.security.config.ApiRateLimitBackstopFilter
 import com.back.global.security.config.ApiRuntimeBoundaryFilter
 import com.back.global.security.config.CustomAuthenticationFilter
 import com.back.global.storage.application.UploadedFileRetentionService
-import com.back.global.storage.config.CloudStorageProperties
+import com.back.global.storage.config.StorageProperties
 import com.back.global.storage.config.StoragePropertiesPort
 import com.back.global.web.application.ClientIpResolver
 import org.junit.jupiter.api.BeforeAll
@@ -81,7 +81,7 @@ abstract class BaseAdmMemberControllerWebMvcTest : BaseIntegrationTest() {
     @TestConfiguration
     class TestSecurityConfig {
         @Bean
-        fun storageProperties(): StoragePropertiesPort = CloudStorageProperties()
+        fun storageProperties(): StoragePropertiesPort = StorageProperties()
 
         @Bean
         fun testSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {

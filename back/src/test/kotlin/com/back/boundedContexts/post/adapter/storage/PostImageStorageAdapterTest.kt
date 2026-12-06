@@ -1,7 +1,7 @@
 package com.back.boundedContexts.post.adapter.storage
 
 import com.back.boundedContexts.post.application.port.output.PostImageStoragePort
-import com.back.global.storage.config.CloudStorageProperties
+import com.back.global.storage.config.StorageProperties
 import com.back.global.storage.health.StorageDependencyDownCache
 import com.back.global.storage.health.StorageDependencyFailureReason
 import org.assertj.core.api.Assertions.assertThat
@@ -36,7 +36,7 @@ class PostImageStorageAdapterTest {
         // given
         val adapter =
             PostImageStorageAdapter(
-                CloudStorageProperties(
+                StorageProperties(
                     enabled = false,
                     keyPrefix = "posts",
                 ),
@@ -55,7 +55,7 @@ class PostImageStorageAdapterTest {
         // given
         val adapter =
             PostImageStorageAdapter(
-                CloudStorageProperties(
+                StorageProperties(
                     enabled = false,
                     keyPrefix = "posts",
                 ),
@@ -84,7 +84,7 @@ class PostImageStorageAdapterTest {
             )
         val adapter =
             PostImageStorageAdapter(
-                CloudStorageProperties(
+                StorageProperties(
                     enabled = true,
                     bucket = TEST_BUCKET,
                     keyPrefix = "posts",
@@ -128,7 +128,7 @@ class PostImageStorageAdapterTest {
             )
         val adapter =
             PostImageStorageAdapter(
-                CloudStorageProperties(
+                StorageProperties(
                     enabled = true,
                     bucket = TEST_BUCKET,
                     keyPrefix = "posts",
@@ -164,7 +164,7 @@ class PostImageStorageAdapterTest {
             )
         val adapter =
             PostImageStorageAdapter(
-                CloudStorageProperties(
+                StorageProperties(
                     enabled = true,
                     bucket = TEST_BUCKET,
                     keyPrefix = "posts",
@@ -207,7 +207,7 @@ class PostImageStorageAdapterTest {
         failures.forEach { (reason, failure) ->
             val adapter =
                 PostImageStorageAdapter(
-                    CloudStorageProperties(
+                    StorageProperties(
                         enabled = true,
                         bucket = TEST_BUCKET,
                         keyPrefix = "posts",
@@ -246,7 +246,7 @@ class PostImageStorageAdapterTest {
         // given
         val adapter =
             PostImageStorageAdapter(
-                CloudStorageProperties(
+                StorageProperties(
                     enabled = false,
                     keyPrefix = "   ",
                 ),
@@ -265,7 +265,7 @@ class PostImageStorageAdapterTest {
         // given
         val adapter =
             PostImageStorageAdapter(
-                CloudStorageProperties(
+                StorageProperties(
                     enabled = false,
                     keyPrefix = "",
                 ),
@@ -284,7 +284,7 @@ class PostImageStorageAdapterTest {
         // given
         val adapter =
             PostImageStorageAdapter(
-                CloudStorageProperties(
+                StorageProperties(
                     enabled = false,
                     keyPrefix = "",
                 ),
@@ -381,7 +381,7 @@ class PostImageStorageAdapterTest {
         val s3Client = RecordingPutS3Client()
         val adapter =
             PostImageStorageAdapter(
-                CloudStorageProperties(
+                StorageProperties(
                     enabled = true,
                     bucket = TEST_BUCKET,
                     keyPrefix = "posts",
@@ -430,7 +430,7 @@ class PostImageStorageAdapterTest {
 
     private fun disabledAdapter(maxFileSizeBytes: Long = 10 * 1024 * 1024): PostImageStorageAdapter =
         PostImageStorageAdapter(
-            CloudStorageProperties(
+            StorageProperties(
                 enabled = false,
                 keyPrefix = "posts",
                 maxFileSizeBytes = maxFileSizeBytes,

@@ -83,6 +83,20 @@ class TaskFacadeTest {
         assertThat(handler.handledPayloads).isEmpty()
     }
 
+    @Test
+    @DisplayName("TaskQueueInsertPort 기본 insertAllIfAbsent는 각 task를 순서대로 insertIfAbsent에 위임한다")
+    fun `default insertAllIfAbsent delegates each task in order`() {
+        val insertPort = RecordingTaskQueueInsertPort()
+        val uid = UUID.fromString("00000000-0000-0000-0000-000000000099")
+        val first = Task(uid = uid, aggregateType = "Post", aggregateId = 1L, taskType = "post.sync", payload = "{}")
+        val duplicate = Task(uid = uid, aggregateType = "Post", aggregateId = 1L, taskType = "post.sync", payload = "{}")
+
+        val results = insertPort.insertAllIfAbsent(listOf(first, duplicate))
+
+        assertThat(results).containsExactly(TaskQueueInsertResult.INSERTED, TaskQueueInsertResult.DUPLICATE)
+        assertThat(insertPort.insertedTasks).containsExactly(first)
+    }
+
     private fun createFacade(
         insertPort: TaskQueueInsertPort,
         handler: StubTaskHandler = StubTaskHandler(),

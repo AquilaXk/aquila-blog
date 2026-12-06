@@ -107,6 +107,12 @@
     {
       "file": "back/src/main/resources/db/migration/V20261202_06__add_uploaded_file_image_metadata.sql",
       "class": "EXPAND_SAFE"
+    },
+    {
+      "file": "back/src/main/resources/db/migration/V20261207_01__drop_cloud_tables.sql",
+      "class": "MAINTENANCE_CONTRACT",
+      "approvalReason": "QA A4 approved single-step cloud feature retirement and cloud DB table removal",
+      "approvedDate": "2026-12-07"
     }
   ],
   "cutovers": [

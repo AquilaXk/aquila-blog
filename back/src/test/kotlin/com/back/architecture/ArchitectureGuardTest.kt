@@ -991,7 +991,6 @@ class ArchitectureGuardTest {
             listOf(
                 com.back.boundedContexts.post.adapter.web.ApiV1AdmPostController::class.java,
                 com.back.boundedContexts.post.adapter.web.ApiV1PostCommandController::class.java,
-                com.back.boundedContexts.cloud.adapter.web.ApiV1AdmCloudController::class.java,
             )
 
         val violations =

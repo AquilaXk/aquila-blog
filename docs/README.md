@@ -19,7 +19,6 @@ Agent-only 작업 메모와 로컬 상태 파일은 `.gitignore` 대상이므로
 | --- | --- |
 | [Task Delivery Guarantees](design/task-delivery-guarantees.md) | Durable task queue delivery, retry, idempotency, DLQ replay contract |
 | [Cache Consistency Contract](design/cache-consistency-contract.md) | Public read cache, ETag, invalidation, CDN cache tag contract |
-| [Cloud Multipart State Machine](design/cloud-multipart-state-machine.md) | Multipart upload session transitions and recovery rules |
 | [Profile Workspace Persistence](design/profile-workspace-persistence.md) | Profile workspace draft and published persistence rules |
 | [Release UI QA Matrix](https://github.com/AquilaXk/aquila-blog-web/blob/main/docs/design/release-ui-qa-matrix.md) | Web-owned release UI quality checklist |
 | [Security CSP Rollout](https://github.com/AquilaXk/aquila-blog-web/blob/main/docs/design/security-csp-rollout.md) | Web-owned CSP rollout notes |
@@ -30,7 +29,6 @@ Agent-only 작업 메모와 로컬 상태 파일은 `.gitignore` 대상이므로
 
 | Document | Description |
 | --- | --- |
-| [Cloud Transfer Limits and Recovery](ops/cloud-transfer-limits-and-recovery.md) | Edge/Caddy/Spring size limits, Cloudflare ToS risk, upload/playback recovery commands |
 | [Backup Restore Runbook](ops/backup-restore-runbook.md) | Isolated encrypted backup restore and traffic-open procedure |
 | [Security Incident Runbook](ops/security-incident-runbook.md) | Generic security incident response |
 | [Security Incident Exercise Template](ops/security-incident-exercise-template.md) | Incident exercise record template |

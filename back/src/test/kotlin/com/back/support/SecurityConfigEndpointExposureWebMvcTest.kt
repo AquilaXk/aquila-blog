@@ -1,6 +1,5 @@
 package com.back.support
 
-import com.back.boundedContexts.cloud.config.CloudSecurityConfigurer
 import com.back.boundedContexts.member.application.service.ActorApplicationService
 import com.back.boundedContexts.member.application.service.CanonicalAdminPolicy
 import com.back.boundedContexts.member.config.MemberSecurityConfigurer
@@ -104,21 +103,16 @@ abstract class SecurityConfigEndpointExposureWebMvcTestSupport {
         fun postSecurityConfigurer(): PostSecurityConfigurer = PostSecurityConfigurer()
 
         @Bean
-        fun cloudSecurityConfigurer(): CloudSecurityConfigurer = CloudSecurityConfigurer()
-
-        @Bean
         fun publicApiRequestMatcher(
             authSecurityConfigurer: AuthSecurityConfigurer,
             memberSecurityConfigurer: MemberSecurityConfigurer,
             postSecurityConfigurer: PostSecurityConfigurer,
-            cloudSecurityConfigurer: CloudSecurityConfigurer,
         ): PublicApiRequestMatcher =
             PublicApiRequestMatcher(
                 listOf(
                     authSecurityConfigurer,
                     memberSecurityConfigurer,
                     postSecurityConfigurer,
-                    cloudSecurityConfigurer,
                 ),
             )
 

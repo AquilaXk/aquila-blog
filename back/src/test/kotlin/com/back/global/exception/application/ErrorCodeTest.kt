@@ -46,7 +46,6 @@ class ErrorCodeTest {
         assertThat(ErrorCode.CSRF_PREFLIGHT_REQUIRED.code).isEqualTo("403-3")
         assertThat(ErrorCode.POST_EDIT_DENIED.code).isEqualTo("403-10")
         assertThat(ErrorCode.POST_VIEW_DENIED.code).isEqualTo("403-11")
-        assertThat(ErrorCode.CLOUD_PLAYBACK_DENIED.code).isEqualTo("403-30")
         assertThat(ErrorCode.DB_CONFLICT.code).isEqualTo("409-1")
         assertThat(ErrorCode.MEMBER_SIGNUP_RACE.code).isEqualTo("409-3")
         assertThat(ErrorCode.POST_CONCURRENT_EDIT.code).isEqualTo("409-10")

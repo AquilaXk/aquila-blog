@@ -22,7 +22,6 @@
 - 도메인 경계 (Bounded Contexts):
   - `member`: 회원 가입/인증, 프로필, 관리자 세션
   - `post`: 게시글 CRUD, 피드/탐색/검색, ETag 캐시, 이미지 첨부 및 retention
-  - `cloud`: 대용량 파일/멀티파트 업로드 세션, 외부 스트리밍 토큰, 파일 라이프사이클
   - `home`: 홈 화면 메타데이터 및 운영 헬스체크
 - 계층 기준: `adapter` / `application` / `domain`
 - 비동기 후속 처리: Task Queue + Scheduler (`TaskProcessingScheduledJob`)
@@ -32,7 +31,6 @@
 - [`../docs/design/repository-boundaries.md`](../docs/design/repository-boundaries.md) (저장소 분리 및 플랫폼-웹 경계)
 - [`../docs/design/task-delivery-guarantees.md`](../docs/design/task-delivery-guarantees.md) (태스크 큐 및 비동기 처리 보장)
 - [`../docs/design/cache-consistency-contract.md`](../docs/design/cache-consistency-contract.md) (공개 조회 캐시 및 ETag 계약)
-- [`../docs/design/cloud-multipart-state-machine.md`](../docs/design/cloud-multipart-state-machine.md) (클라우드 멀티파트 상태 머신)
 - [`../docs/design/profile-workspace-persistence.md`](../docs/design/profile-workspace-persistence.md) (프로필 워크스페이스 영속성)
 
 ## 핵심 기능

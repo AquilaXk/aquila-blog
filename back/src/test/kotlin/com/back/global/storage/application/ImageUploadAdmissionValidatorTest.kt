@@ -1,7 +1,6 @@
 package com.back.global.storage.application
 
 import com.back.global.exception.application.AppException
-import com.back.global.storage.application.ImageUploadAdmissionValidator.ImageValidationPolicy
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -10,9 +9,6 @@ import org.junit.jupiter.api.io.TempDir
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Base64
@@ -765,18 +761,6 @@ class ImageUploadAdmissionValidatorTest {
         assertThat(plainJpegResult.width).isEqualTo(24)
         assertThat(plainJpegResult.height).isEqualTo(16)
         assertThat(plainJpegResult.thumbHash).isNotBlank()
-
-        val avifPath = tempDir.resolve("meta.avif").also { Files.write(it, minimalAvifBytes(320, 180)) }
-        val avifResult = validator.validate(avifPath, "image/avif", ImageValidationPolicy.CLOUD_PHOTO)
-        assertThat(avifResult.width).isEqualTo(320)
-        assertThat(avifResult.height).isEqualTo(180)
-        assertThat(avifResult.thumbHash).isNull()
-
-        val multiIcoPath = tempDir.resolve("meta.ico").also { Files.write(it, minimalMultiEntryIcoBytes()) }
-        val icoResult = validator.validate(multiIcoPath, "image/x-icon", ImageValidationPolicy.CLOUD_PHOTO)
-        assertThat(icoResult.width).isEqualTo(256)
-        assertThat(icoResult.height).isEqualTo(256)
-        assertThat(icoResult.thumbHash).isNull()
     }
 
     @Test
@@ -806,26 +790,6 @@ class ImageUploadAdmissionValidatorTest {
             val hashBytes = Base64.getDecoder().decode(result.thumbHash)
             assertThat((hashBytes[4].toInt() and 0x80) != 0).isFalse()
         }
-
-        val oversizedAvif = tempDir.resolve("oversized.avif").also { Files.write(it, minimalAvifBytes(20_000, 100)) }
-        assertThatThrownBy { validator.validate(oversizedAvif, "image/avif", ImageValidationPolicy.CLOUD_PHOTO) }
-            .isInstanceOf(AppException::class.java)
-
-        val tooManyEntriesIco = tempDir.resolve("too-many.ico").also { Files.write(it, minimalOversizedIcoCheckBytes()) }
-        assertThatThrownBy { validator.validate(tooManyEntriesIco, "image/x-icon", ImageValidationPolicy.CLOUD_PHOTO) }
-            .isInstanceOf(AppException::class.java)
-
-        val strict128Policy =
-            ImageValidationPolicy(
-                maxWidth = 128,
-                maxHeight = 128,
-                maxDecodedPixels = 16_384L,
-                allowAnimated = false,
-                allowExtendedRaster = true,
-            )
-        val dim256Ico = tempDir.resolve("dim256.ico").also { Files.write(it, minimalMultiEntryIcoBytes()) }
-        assertThatThrownBy { validator.validate(dim256Ico, "image/x-icon", strict128Policy) }
-            .isInstanceOf(AppException::class.java)
 
         val oversizedJpeg = tempDir.resolve("oversized.jpg").also { Files.write(it, rasterBytes("jpg", 4200, 100)) }
         assertThatThrownBy { validator.validate(oversizedJpeg, "image/jpeg") }
@@ -944,98 +908,5 @@ class ImageUploadAdmissionValidatorTest {
         out.write(app1Payload)
         out.write(jpegBytes, 2, jpegBytes.size - 2)
         return out.toByteArray()
-    }
-
-    private fun minimalAvifBytes(
-        width: Int,
-        height: Int,
-    ): ByteArray {
-        val ispe =
-            ByteBuffer
-                .allocate(20)
-                .putInt(20)
-                .put("ispe".toByteArray(StandardCharsets.US_ASCII))
-                .putInt(0)
-                .putInt(width)
-                .putInt(height)
-                .array()
-        val ipco =
-            ByteBuffer
-                .allocate(8 + ispe.size)
-                .putInt(8 + ispe.size)
-                .put("ipco".toByteArray())
-                .put(ispe)
-                .array()
-        val iprp =
-            ByteBuffer
-                .allocate(8 + ipco.size)
-                .putInt(8 + ipco.size)
-                .put("iprp".toByteArray())
-                .put(ipco)
-                .array()
-        val meta =
-            ByteBuffer
-                .allocate(12 + iprp.size)
-                .putInt(12 + iprp.size)
-                .put("meta".toByteArray())
-                .putInt(0)
-                .put(iprp)
-                .array()
-        val ftyp =
-            ByteBuffer
-                .allocate(24)
-                .putInt(24)
-                .put("ftyp".toByteArray(StandardCharsets.US_ASCII))
-                .put("avif".toByteArray(StandardCharsets.US_ASCII))
-                .putInt(0)
-                .put("mif1".toByteArray(StandardCharsets.US_ASCII))
-                .put("avif".toByteArray(StandardCharsets.US_ASCII))
-                .array()
-        return ftyp + meta
-    }
-
-    private fun minimalMultiEntryIcoBytes(): ByteArray {
-        val payload1 = ByteArray(16)
-        val payload2 = ByteArray(16)
-        val headerSize = 6 + 2 * 16
-        val buf = ByteBuffer.allocate(headerSize + payload1.size + payload2.size).order(ByteOrder.LITTLE_ENDIAN)
-        buf.putShort(0)
-        buf.putShort(1)
-        buf.putShort(2)
-        // Entry 1: 16x16
-        buf
-            .put(16.toByte())
-            .put(16.toByte())
-            .put(0)
-            .put(0)
-            .putShort(1)
-            .putShort(32)
-            .putInt(payload1.size)
-            .putInt(headerSize)
-        // Entry 2: 0x0 -> 256x256
-        buf
-            .put(0)
-            .put(0)
-            .put(0)
-            .put(0)
-            .putShort(1)
-            .putShort(32)
-            .putInt(payload2.size)
-            .putInt(headerSize + payload1.size)
-        buf.put(payload1).put(payload2)
-        return buf.array()
-    }
-
-    private fun minimalOversizedIcoCheckBytes(): ByteArray {
-        // 65 images exceed MAX_ICO_IMAGES (64) -> fail closed
-        val header =
-            ByteBuffer
-                .allocate(6)
-                .order(ByteOrder.LITTLE_ENDIAN)
-                .putShort(0)
-                .putShort(1)
-                .putShort(65)
-                .array()
-        return header + ByteArray(65 * 16)
     }
 }

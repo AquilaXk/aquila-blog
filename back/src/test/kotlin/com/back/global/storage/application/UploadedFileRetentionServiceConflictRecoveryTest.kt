@@ -5,7 +5,7 @@ import com.back.boundedContexts.post.application.port.output.PostImageStoragePor
 import com.back.boundedContexts.post.application.port.output.PostRepositoryPort
 import com.back.global.jpa.application.ProdSequenceGuardService
 import com.back.global.storage.application.port.output.UploadedFileRepositoryPort
-import com.back.global.storage.config.CloudStorageProperties
+import com.back.global.storage.config.StorageProperties
 import com.back.global.storage.config.StoragePropertiesPort
 import com.back.global.storage.domain.UploadedFile
 import com.back.global.storage.domain.UploadedFilePurpose
@@ -221,7 +221,7 @@ class UploadedFileRetentionServiceConflictRecoveryTest {
         val service =
             newService(
                 repository = SuccessfulRepository(),
-                storageProperties = CloudStorageProperties(keyPrefix = "custom-posts"),
+                storageProperties = StorageProperties(keyPrefix = "custom-posts"),
             )
 
         val diagnostics = service.diagnoseCleanup()
@@ -237,7 +237,7 @@ class UploadedFileRetentionServiceConflictRecoveryTest {
         val service =
             newService(
                 repository = SuccessfulRepository(),
-                storageProperties = CloudStorageProperties(keyPrefix = ""),
+                storageProperties = StorageProperties(keyPrefix = ""),
             )
 
         val diagnostics = service.diagnoseCleanup()
@@ -551,7 +551,7 @@ class UploadedFileRetentionServiceConflictRecoveryTest {
 
     private fun newService(
         repository: UploadedFileRepositoryPort,
-        storageProperties: StoragePropertiesPort = CloudStorageProperties(),
+        storageProperties: StoragePropertiesPort = StorageProperties(),
         retentionProperties: UploadedFileRetentionProperties = UploadedFileRetentionProperties(),
         txManager: PlatformTransactionManager = transactionManager,
     ): UploadedFileRetentionService =

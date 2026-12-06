@@ -1,8 +1,7 @@
 package com.back.global.storage.health
 
-import com.back.global.storage.adapter.CloudStorageAdapter
-import com.back.global.storage.config.CloudStorageProperties
-import com.back.global.storage.metrics.CloudMediaMetrics
+import com.back.boundedContexts.post.adapter.storage.PostImageStorageAdapter
+import com.back.global.storage.config.StorageProperties
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -49,7 +48,7 @@ class StorageDependencyHealthIndicatorTest {
                     .cause(SocketTimeoutException("timeout"))
                     .build()
             }
-        val adapter = CloudStorageAdapter(properties, registry)
+        val adapter = PostImageStorageAdapter(properties)
         ReflectionTestUtils.setField(adapter, "s3Client", client)
         val indicator = StorageDependencyHealthIndicator(adapter, registry)
 
@@ -63,7 +62,7 @@ class StorageDependencyHealthIndicatorTest {
         val registry = SimpleMeterRegistry()
         val properties = configuredProperties()
         val client = HeadBucketS3Client { HeadBucketResponse.builder().build() }
-        val adapter = CloudStorageAdapter(properties, registry)
+        val adapter = PostImageStorageAdapter(properties)
         ReflectionTestUtils.setField(adapter, "s3Client", client)
         val indicator = StorageDependencyHealthIndicator(adapter, registry)
 
@@ -94,7 +93,7 @@ class StorageDependencyHealthIndicatorTest {
     fun `disabled storage is ready without credential detail`() {
         val registry = SimpleMeterRegistry()
         val properties = configuredProperties().apply { enabled = false }
-        val adapter = CloudStorageAdapter(properties, registry)
+        val adapter = PostImageStorageAdapter(properties)
         val indicator = StorageDependencyHealthIndicator(adapter, registry)
 
         val health = indicator.health()
@@ -145,7 +144,7 @@ class StorageDependencyHealthIndicatorTest {
             assertThat(health.details.toString()).doesNotContain(TEST_SECRET)
             assertThat(
                 registry
-                    .get(CloudMediaMetrics.STORAGE_DEPENDENCY_FAILURES)
+                    .get(StorageDependencyHealthIndicator.STORAGE_DEPENDENCY_FAILURES_METRIC)
                     .tag("reason", expectedReason.wireValue)
                     .counter()
                     .count(),
@@ -162,10 +161,26 @@ class StorageDependencyHealthIndicatorTest {
     }
 
     @Test
+    fun `operation guard ignores non-dependency errors without marking unavailable`() {
+        var callbackInvoked = false
+        val logger = org.slf4j.LoggerFactory.getLogger(StorageDependencyHealthIndicatorTest::class.java)
+
+        StorageDependencyOperationGuard.failIfUnavailable(
+            error = s3Error("NoSuchKey", 404),
+            dependencyLabel = "이미지 스토리지",
+            logger = logger,
+        ) { _, _ ->
+            callbackInvoked = true
+        }
+
+        assertThat(callbackInvoked).isFalse()
+    }
+
+    @Test
     fun `invalid enabled configuration fails closed before S3 client creation`() {
         val registry = SimpleMeterRegistry()
         val properties = configuredProperties().apply { credentialVersion = "0" }
-        val adapter = CloudStorageAdapter(properties, registry)
+        val adapter = PostImageStorageAdapter(properties)
         val indicator = StorageDependencyHealthIndicator(adapter, registry)
 
         val health = indicator.health()
@@ -241,11 +256,9 @@ class StorageDependencyHealthIndicatorTest {
             configuredProperties().apply { endpoint = "ftp://minio:9000" },
             configuredProperties().apply { bucket = " " },
             configuredProperties().apply { bucket = " blog-images " },
-            configuredProperties().apply { cloudBucket = " " },
-            configuredProperties().apply { cloudBucket = " blog-cloud-private " },
         ).forEach { properties ->
             val registry = SimpleMeterRegistry()
-            val health = StorageDependencyHealthIndicator(CloudStorageAdapter(properties, registry), registry).health()
+            val health = StorageDependencyHealthIndicator(PostImageStorageAdapter(properties), registry).health()
 
             assertThat(health.status).isEqualTo(Status.DOWN)
             assertThat(health.details).containsOnlyKeys("state", "reason")
@@ -253,72 +266,18 @@ class StorageDependencyHealthIndicatorTest {
         }
     }
 
-    @Test
-    fun `separated cloudBucket and post bucket probes both buckets and fails when secondary bucket is missing`() {
-        val registry = SimpleMeterRegistry()
-        val properties =
-            configuredProperties().apply {
-                bucket = "blog-images"
-                cloudBucket = "blog-cloud-private"
-            }
-        val probedBuckets = mutableListOf<String>()
-        val healthyClient =
-            HeadBucketS3Client { request ->
-                probedBuckets += request.bucket()
-                HeadBucketResponse.builder().build()
-            }
-        val healthyAdapter = CloudStorageAdapter(properties, registry)
-        ReflectionTestUtils.setField(healthyAdapter, "s3Client", healthyClient)
-        val healthyIndicator = StorageDependencyHealthIndicator(healthyAdapter, registry)
-
-        assertThat(healthyIndicator.health().status).isEqualTo(Status.UP)
-        assertThat(healthyClient.headBucketCalls).isEqualTo(2)
-        assertThat(probedBuckets).containsExactly("blog-cloud-private", "blog-images")
-
-        val failingClient =
-            HeadBucketS3Client { request ->
-                if (request.bucket() == "blog-images") {
-                    throw NoSuchBucketException
-                        .builder()
-                        .statusCode(404)
-                        .message("missing post bucket")
-                        .build()
-                }
-                HeadBucketResponse.builder().build()
-            }
-        val failingAdapter = CloudStorageAdapter(properties, registry)
-        ReflectionTestUtils.setField(failingAdapter, "s3Client", failingClient)
-        val failingIndicator = StorageDependencyHealthIndicator(failingAdapter, registry)
-
-        val downHealth = failingIndicator.health()
-        assertThat(downHealth.status).isEqualTo(Status.DOWN)
-        assertThat(downHealth.details["reason"]).isEqualTo(StorageDependencyFailureReason.MISSING_BUCKET.wireValue)
-        assertThat(failingClient.headBucketCalls).isEqualTo(2)
-
-        val singleBucketValidated =
-            StorageRuntimeConfigurationValidator.validate(
-                endpoint = properties.endpoint,
-                region = properties.region,
-                bucket = properties.bucket,
-                accessKey = properties.accessKey,
-                secretKey = properties.secretKey,
-                credentialVersion = properties.credentialVersion,
-            )
-        assertThat(singleBucketValidated.secondaryBucket).isNull()
-    }
-
     private fun indicator(
         registry: SimpleMeterRegistry,
         onHeadBucket: (HeadBucketRequest) -> HeadBucketResponse,
     ): StorageDependencyHealthIndicator {
         val properties = configuredProperties()
-        val adapter = CloudStorageAdapter(properties, registry)
+        val adapter = PostImageStorageAdapter(properties)
         ReflectionTestUtils.setField(adapter, "s3Client", HeadBucketS3Client(onHeadBucket))
         return StorageDependencyHealthIndicator(adapter, registry)
     }
 
-    private fun configuredProperties(): CloudStorageProperties =
-        CloudStorageProperties(
+    private fun configuredProperties(): StorageProperties =
+        StorageProperties(
             enabled = true,
             endpoint = "http://minio:9000",
             region = "us-east-1",

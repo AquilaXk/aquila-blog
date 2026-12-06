@@ -1,12 +1,15 @@
 package com.back.boundedContexts.post.application.service
 
+import com.back.boundedContexts.member.domain.shared.Member
 import com.back.boundedContexts.post.application.port.input.PostUseCase
 import com.back.boundedContexts.post.dto.PublicBacklinkCandidateProjection
 import com.back.boundedContexts.post.dto.PublicSearchFacetsResBody
 import com.back.boundedContexts.post.dto.PublicSeriesArchiveRowProjection
 import com.back.boundedContexts.post.dto.PublicSeriesFacetCountDto
+import com.back.boundedContexts.post.dto.PublicSeriesPostItemDto
 import com.back.boundedContexts.post.dto.PublicSitemapPostItemDto
 import com.back.boundedContexts.post.dto.TagCountDto
+import com.back.boundedContexts.post.model.Post
 import com.back.global.exception.application.AppException
 import com.back.standard.dto.post.type1.PostSearchSortType1
 import org.assertj.core.api.Assertions.assertThat
@@ -348,6 +351,88 @@ class PostPublicReadTrackC2UnitTest {
         verify(postUseCase, times(1)).findPublicSearchFacets("sf", "", "")
         assertThat(cacheWriteInsideTx.get()).isFalse()
         assertThat(activeTxCount.get()).isZero()
+    }
+
+    @Test
+    @DisplayName("getPostSeries는 detailMeta 캐시 미스 시 DB 트랜잭션 안에서 캐시 쓰기를 수행하지 않는다")
+    fun `getPostSeries keeps cache writes outside read-only DB transaction on cold meta`() {
+        val activeTx = AtomicBoolean(false)
+        val cacheWriteInsideTx = AtomicBoolean(false)
+        val txManager =
+            object : PlatformTransactionManager {
+                override fun getTransaction(definition: TransactionDefinition?): TransactionStatus {
+                    activeTx.set(true)
+                    return SimpleTransactionStatus()
+                }
+
+                override fun commit(status: TransactionStatus) {
+                    activeTx.set(false)
+                }
+
+                override fun rollback(status: TransactionStatus) {
+                    activeTx.set(false)
+                }
+            }
+        val delegateCacheManager = ConcurrentMapCacheManager()
+        val txAwareCacheManager =
+            object : CacheManager {
+                override fun getCache(name: String): Cache? {
+                    val delegate = delegateCacheManager.getCache(name) ?: return null
+                    return object : Cache by delegate {
+                        override fun put(
+                            key: Any,
+                            value: Any?,
+                        ) {
+                            if (activeTx.get()) {
+                                cacheWriteInsideTx.set(true)
+                            }
+                            delegate.put(key, value)
+                        }
+                    }
+                }
+
+                override fun getCacheNames(): MutableCollection<String> = delegateCacheManager.cacheNames
+            }
+
+        val author = mock(Member::class.java)
+        given(author.id).willReturn(1L)
+        given(author.name).willReturn("작성자")
+        given(author.publishedProfileImageUrlVersionedOrDefault).willReturn("/avatar.png")
+        val post =
+            Post(
+                id = 77L,
+                author = author,
+                title = "Series Part 1",
+                content = "본문",
+                published = true,
+                listed = true,
+                seriesName = "Kotlin Deep Dive",
+                seriesOrder = 1,
+            ).apply {
+                createdAt = Instant.parse("2026-11-01T00:00:00Z")
+                modifiedAt = Instant.parse("2026-11-01T00:01:00Z")
+            }
+        val seriesItems =
+            listOf(
+                PublicSeriesPostItemDto(
+                    id = 77L,
+                    title = "Series Part 1",
+                    seriesOrder = 1,
+                    createdAt = Instant.parse("2026-11-01T00:00:00Z"),
+                    slug = "series-part-1",
+                ),
+            )
+        given(postUseCase.findPublicDetailById(77L)).willReturn(post)
+        given(postUseCase.findImageMetadataByPostId(77L, null)).willReturn(emptyMap())
+        given(postUseCase.findPublishedSeriesPosts("Kotlin Deep Dive")).willReturn(seriesItems)
+
+        val service = createService(txAwareCacheManager, txManager)
+        val result = service.getPostSeries(77L)
+
+        assertThat(result.seriesName).isEqualTo("Kotlin Deep Dive")
+        assertThat(result.items).isEqualTo(seriesItems)
+        assertThat(cacheWriteInsideTx.get()).isFalse()
+        assertThat(activeTx.get()).isFalse()
     }
 
     private fun createService(

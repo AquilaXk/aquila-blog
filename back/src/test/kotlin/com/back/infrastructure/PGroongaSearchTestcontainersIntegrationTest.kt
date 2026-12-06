@@ -182,6 +182,26 @@ class PGroongaSearchTestcontainersIntegrationTest {
             allFacets.series.associate { it.seriesName to it.count },
         )
 
+        val emptyQueryFacets =
+            transactionTemplate.execute {
+                executor.findPublicSearchFacets(PGroongaQueryUtils.buildPlan(""), safeTagToken = null, safeSeries = "")
+            }
+        assertEquals(3L, emptyQueryFacets.totalPosts)
+        assertEquals(allFacets.tags, emptyQueryFacets.tags)
+        assertEquals(allFacets.series, emptyQueryFacets.series)
+
+        val zeroMatchFacets =
+            transactionTemplate.execute {
+                executor.findPublicSearchFacets(
+                    PGroongaQueryUtils.buildPlan("nonexistenttokenxyz999"),
+                    safeTagToken = null,
+                    safeSeries = "",
+                )
+            }
+        assertEquals(0L, zeroMatchFacets.totalPosts)
+        assertTrue(zeroMatchFacets.tags.isEmpty())
+        assertTrue(zeroMatchFacets.series.isEmpty())
+
         val filtered =
             transactionTemplate.execute {
                 executor.findPublicSearchIds(

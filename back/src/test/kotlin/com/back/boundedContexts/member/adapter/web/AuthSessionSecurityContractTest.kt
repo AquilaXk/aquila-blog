@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpHeaders
 import org.springframework.test.web.servlet.get
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 
 class AuthSessionSecurityContractTest : BaseControllerIntegrationTest() {
     @Autowired
@@ -51,6 +53,7 @@ class AuthSessionSecurityContractTest : BaseControllerIntegrationTest() {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     fun `reusing a rotated refresh token revokes the retained administrator session`() {
         val authCookies = issueAdminSession()
         val sessionKey = requireCookie(authCookies, AuthCookieNames.SESSION_KEY)

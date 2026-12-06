@@ -343,6 +343,45 @@ class CloudFileRepositoryTest : BaseRepositoryIntegrationTest() {
         assertThat(facets.folders).containsExactly("docs", "docs/2026", "photos", "videos")
     }
 
+    @Test
+    @DisplayName("saveAllCloudFiles는 빈 컬렉션을 안전하게 무시하고 다수 행의 soft-delete를 일괄 영속화한다")
+    fun `saveAllCloudFiles persists batch soft deletes against PostgreSQL`() {
+        assertThat(cloudFileRepository.saveAllCloudFiles(emptyList())).isEmpty()
+
+        val owner = memberRepository.saveAndFlush(Member(0, "cloud-batch-admin", "1234", "배치 관리자"))
+        val first =
+            cloudFileRepository.saveAndFlush(
+                cloudFile(
+                    ownerMemberId = owner.id,
+                    objectKey = "cloud/${owner.id}/docs/orphan-1.pdf",
+                    originalFilename = "orphan-1.pdf",
+                    mediaKind = CloudFileMediaKind.DOCUMENT,
+                ),
+            )
+        val second =
+            cloudFileRepository.saveAndFlush(
+                cloudFile(
+                    ownerMemberId = owner.id,
+                    objectKey = "cloud/${owner.id}/docs/orphan-2.pdf",
+                    originalFilename = "orphan-2.pdf",
+                    mediaKind = CloudFileMediaKind.DOCUMENT,
+                ),
+            )
+
+        val deletedAt = Instant.parse("2026-06-12T00:00:00Z")
+        first.markDeleted(deletedAt)
+        second.markDeleted(deletedAt)
+
+        val saved = cloudFileRepository.saveAllCloudFiles(listOf(first, second))
+        cloudFileRepository.flush()
+
+        assertThat(saved).hasSize(2)
+        assertThat(cloudFileRepository.findActiveByObjectKey(first.objectKey)).isNull()
+        assertThat(cloudFileRepository.findActiveByObjectKey(second.objectKey)).isNull()
+        assertThat(cloudFileRepository.findByObjectKey(first.objectKey)?.deletedAt).isEqualTo(deletedAt)
+        assertThat(cloudFileRepository.findByObjectKey(second.objectKey)?.deletedAt).isEqualTo(deletedAt)
+    }
+
     private fun cloudFile(
         ownerMemberId: Long,
         objectKey: String,

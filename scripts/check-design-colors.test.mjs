@@ -198,7 +198,7 @@ test("collectFullScanViolations guards Error/quick-search/styles while allowlist
   }
 })
 
-test("shouldUseFullScan detects HEAD === baseRef silent pass condition and explicit full mode", () => {
+test("shouldUseFullScan detects HEAD === baseRef silent pass condition, committed diff failure, and explicit full mode", () => {
   assert.equal(
     shouldUseFullScan({ diffText: "", headSha: "abc123", baseSha: "abc123", scanMode: "" }),
     true
@@ -206,6 +206,16 @@ test("shouldUseFullScan detects HEAD === baseRef silent pass condition and expli
   assert.equal(
     shouldUseFullScan({ diffText: "diff...", headSha: "abc123", baseSha: "def456", scanMode: "" }),
     false
+  )
+  assert.equal(
+    shouldUseFullScan({
+      diffText: "",
+      headSha: "abc123",
+      baseSha: "def456",
+      scanMode: "",
+      committedDiffFailed: true,
+    }),
+    true
   )
   assert.equal(
     shouldUseFullScan({ diffText: "diff...", headSha: "abc123", baseSha: "def456", scanMode: "full" }),

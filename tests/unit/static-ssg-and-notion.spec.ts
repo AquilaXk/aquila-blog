@@ -409,6 +409,91 @@ test.describe("Notion seed script robustness & DB schema compatibility", () => {
       fs.rmSync(tempRoot, { recursive: true, force: true })
     }
   })
+
+  test("seedNotionFromSnapshot detects custom title column name, rejects symlink thumbnails, and falls back when fileUploads.send does not complete", async () => {
+    const { seedNotionFromSnapshot, uploadLocalThumbnail } = await importMjs<{
+      seedNotionFromSnapshot: (opts: Record<string, any>) => Promise<{ created: number; skipped: number }>
+      uploadLocalThumbnail: (notion: any, rawThumb: string, opts?: Record<string, any>) => Promise<any>
+    }>("scripts/notion/seed-from-snapshot.mjs")
+
+    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "seed-edge-test-"))
+    const postsDir = path.join(tempRoot, "posts")
+    const imagesDir = path.join(tempRoot, "images")
+    const outsideSecret = path.join(tempRoot, "secret.txt")
+    fs.mkdirSync(postsDir, { recursive: true })
+    fs.mkdirSync(imagesDir, { recursive: true })
+    fs.writeFileSync(outsideSecret, "do-not-upload", "utf8")
+    fs.symlinkSync(outsideSecret, path.join(imagesDir, "link.png"))
+    fs.writeFileSync(path.join(imagesDir, "real.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    fs.writeFileSync(
+      path.join(postsDir, "103-name-col.md"),
+      "---\nid: '103'\nlegacyId: 103\nslug: name-col-post\ntitle: Custom Title Prop\nthumbnail: /post-images/real.png\n---\n\nBody\n",
+      "utf8"
+    )
+
+    try {
+      await expect(
+        uploadLocalThumbnail(
+          { fileUploads: { create: async () => ({ id: "x" }), send: async () => ({ id: "x", status: "uploaded" }) } },
+          "/post-images/link.png",
+          { publicImagesDir: imagesDir }
+        )
+      ).rejects.toThrow(/regular file/i)
+
+      const createdPayloads: Array<Record<string, any>> = []
+      const res = await seedNotionFromSnapshot({
+        dryRun: false,
+        token: "test-token",
+        databaseId: "db-edge",
+        dataSourceId: "ds-edge",
+        postsDir,
+        publicImagesDir: imagesDir,
+        fetchImpl: async (url: string, init?: RequestInit) => {
+          const target = String(url)
+          const method = String(init?.method || "GET").toUpperCase()
+          if (method === "GET" && target.endsWith("/v1/data_sources/ds-edge")) {
+            return new Response(
+              JSON.stringify({
+                object: "data_source",
+                id: "ds-edge",
+                properties: {
+                  Name: { type: "title" },
+                  Status: { type: "status" },
+                  Category: { type: "multi_select" },
+                  Thumbnail: { type: "files" },
+                },
+              }),
+              { status: 200 }
+            )
+          }
+          if (method === "POST" && target.endsWith("/v1/data_sources/ds-edge/query")) {
+            return new Response(JSON.stringify({ results: [], has_more: false, next_cursor: null }), { status: 200 })
+          }
+          if (method === "POST" && target.endsWith("/v1/file_uploads")) {
+            return new Response(JSON.stringify({ id: "fu-fail", status: "pending" }), { status: 200 })
+          }
+          if (method === "POST" && target.endsWith("/v1/file_uploads/fu-fail/send")) {
+            return new Response(JSON.stringify({ id: "fu-fail", status: "failed" }), { status: 200 })
+          }
+          if (method === "POST" && target.endsWith("/v1/pages")) {
+            createdPayloads.push(JSON.parse(String(init?.body || "{}")))
+            return new Response(JSON.stringify({ id: "page-edge-1" }), { status: 200 })
+          }
+          return new Response(JSON.stringify({ code: "object_not_found" }), { status: 404 })
+        },
+      })
+
+      expect(res).toEqual({ created: 1, skipped: 0 })
+      expect(createdPayloads).toHaveLength(1)
+      expect(createdPayloads[0]!.properties?.Name?.title?.[0]?.text?.content).toBe("Custom Title Prop")
+      expect(createdPayloads[0]!.properties?.Title).toBeUndefined()
+      expect(createdPayloads[0]!.properties?.Status).toEqual({ status: { name: "Published" } })
+      // Failed upload must fail closed and fall back to external URL instead of attaching broken file_upload ID
+      expect(createdPayloads[0]!.properties?.Thumbnail?.files?.[0]?.type).toBe("external")
+    } finally {
+      fs.rmSync(tempRoot, { recursive: true, force: true })
+    }
+  })
 })
 
 test.describe("Notion sync SSRF, Fail-Closed budget, and end-to-end sync", () => {
@@ -695,6 +780,103 @@ test.describe("Notion sync SSRF, Fail-Closed budget, and end-to-end sync", () =>
       expect(post1Raw).toContain("thumbHash:")
       expect(post1Raw).toContain("첫 번째 본문")
       expect(fs.readdirSync(imagesDir)).toHaveLength(1)
+    } finally {
+      fs.rmSync(tempRoot, { recursive: true, force: true })
+    }
+  })
+
+  test("syncNotionPosts handles NOTION_DATABASE_ID env override discovery, Name title fallback, non-page rows, and skips child_page/child_database recursion", async () => {
+    const { spawnSync } = await import("node:child_process")
+    // Verify site.config.js clears canonical dataSourceId when NOTION_DATABASE_ID is overridden via env
+    const envProbe = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        'const { CONFIG } = require("./site.config.js"); process.stdout.write(JSON.stringify(CONFIG.notion))',
+      ],
+      {
+        cwd: process.cwd(),
+        env: { ...process.env, NOTION_DATABASE_ID: "custom-env-db-1", NOTION_DATA_SOURCE_ID: "" },
+        encoding: "utf8",
+      }
+    )
+    expect(envProbe.status).toBe(0)
+    expect(JSON.parse(envProbe.stdout)).toEqual({
+      databaseId: "custom-env-db-1",
+      dataSourceId: "",
+    })
+
+    const { syncNotionPosts, normalizeNotionId } = await importMjs<{
+      syncNotionPosts: (opts: Record<string, any>) => Promise<{ synced: number; skipped: boolean }>
+      normalizeNotionId: (raw: string) => string
+    }>("scripts/notion/sync-posts.mjs")
+
+    expect(normalizeNotionId("42ededd9d0ff8124b408c3dc5700cbd4")).toBe("42ededd9-d0ff-8124-b408-c3dc5700cbd4")
+
+    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "sync-edge-test-"))
+    const postsDir = path.join(tempRoot, "posts")
+    const imagesDir = path.join(tempRoot, "images")
+    const fetchedBlockIds: string[] = []
+
+    try {
+      const result = await syncNotionPosts({
+        token: "test-token",
+        databaseId: "db-edge",
+        dataSourceId: "ds-edge",
+        postsDir,
+        publicImagesDir: imagesDir,
+        fetchImpl: async (url: string, init?: RequestInit) => {
+          const target = String(url)
+          if (target.endsWith("/v1/data_sources/ds-edge/query")) {
+            const body = JSON.parse(String(init?.body || "{}"))
+            expect(body.result_type).toBe("page")
+            return new Response(
+              JSON.stringify({
+                results: [
+                  { object: "data_source", id: "child-ds-ignored", properties: {} },
+                  {
+                    object: "page",
+                    id: "page-name-col",
+                    created_time: "2026-05-01T00:00:00.000Z",
+                    last_edited_time: "2026-05-01T00:00:00.000Z",
+                    properties: {
+                      Name: { type: "title", title: [{ plain_text: "Name Column Title" }] },
+                      Slug: { type: "rich_text", rich_text: [{ plain_text: "name-col-synced" }] },
+                    },
+                  },
+                ],
+                has_more: false,
+                next_cursor: null,
+              }),
+              { status: 200 }
+            )
+          }
+          const blockMatch = target.match(/\/blocks\/([^/]+)\/children/)
+          if (blockMatch) {
+            fetchedBlockIds.push(blockMatch[1]!)
+            if (blockMatch[1] === "page-name-col") {
+              return new Response(
+                JSON.stringify({
+                  results: [
+                    { id: "cp-1", type: "child_page", has_children: true, child_page: { title: "Sub" } },
+                    { id: "cd-1", type: "child_database", has_children: true, child_database: { title: "SubDB" } },
+                    { id: "p-1", type: "paragraph", has_children: false, paragraph: { rich_text: [{ plain_text: "본문 유지" }] } },
+                  ],
+                  has_more: false,
+                }),
+                { status: 200 }
+              )
+            }
+          }
+          return new Response(JSON.stringify({ code: "object_not_found" }), { status: 404 })
+        },
+      })
+
+      expect(result).toEqual({ synced: 1, skipped: false })
+      expect(fetchedBlockIds).toEqual(["page-name-col"])
+      const raw = fs.readFileSync(path.join(postsDir, "name-col-synced.md"), "utf8")
+      expect(raw).toContain("title: Name Column Title")
+      expect(raw).toContain("본문 유지")
     } finally {
       fs.rmSync(tempRoot, { recursive: true, force: true })
     }

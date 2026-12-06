@@ -17,6 +17,7 @@ import {
   APIResponseError,
   Client,
   LogLevel,
+  extractNotionId,
   iteratePaginatedAPI,
 } from "@notionhq/client"
 import { stringify as stringifyYaml } from "yaml"
@@ -444,6 +445,26 @@ const estimateReadingStats = (markdown) => {
   return { wordCount: words, readingMinutes }
 }
 
+const getTitleProp = (props) => {
+  const named = getTextProp(props, "Title")
+  if (named) return named
+  if (props && typeof props === "object") {
+    for (const prop of Object.values(props)) {
+      if (prop?.type === "title") {
+        const text = richTextToPlainText(prop.title).trim()
+        if (text) return text
+      }
+    }
+  }
+  return "Untitled"
+}
+
+export const normalizeNotionId = (rawValue) => {
+  const trimmed = String(rawValue || "").trim()
+  if (!trimmed) return ""
+  return extractNotionId(trimmed) || trimmed
+}
+
 export const createNotionClient = (
   token,
   { fetchImpl = fetch, timeoutMs = FETCH_TIMEOUT_MS, retry } = {}
@@ -451,7 +472,7 @@ export const createNotionClient = (
   new Client({
     auth: token,
     timeoutMs,
-    fetch: fetchImpl,
+    ...(fetchImpl && fetchImpl !== fetch ? { fetch: fetchImpl } : {}),
     logLevel: LogLevel.ERROR,
     ...(retry !== undefined ? { retry } : {}),
   })
@@ -463,19 +484,29 @@ export const resolveNotionDataSourceId = async (
     dataSourceId = "",
   } = {}
 ) => {
-  const explicitDataSourceId = String(dataSourceId || "").trim()
+  const explicitDataSourceId = normalizeNotionId(dataSourceId)
   if (explicitDataSourceId) return explicitDataSourceId
 
-  const normalizedDatabaseId = String(databaseId || "").trim()
-  if (!normalizedDatabaseId || normalizedDatabaseId === DEFAULT_NOTION_DATABASE_ID) {
-    return DEFAULT_NOTION_DATA_SOURCE_ID
+  const normalizedDatabaseId = normalizeNotionId(databaseId)
+  const normalizedDefaultDatabaseId = normalizeNotionId(DEFAULT_NOTION_DATABASE_ID)
+  const normalizedDefaultDataSourceId = normalizeNotionId(DEFAULT_NOTION_DATA_SOURCE_ID)
+
+  if (
+    normalizedDefaultDataSourceId &&
+    (!normalizedDatabaseId || normalizedDatabaseId === normalizedDefaultDatabaseId)
+  ) {
+    return normalizedDefaultDataSourceId
+  }
+
+  if (!normalizedDatabaseId) {
+    return normalizedDefaultDataSourceId
   }
 
   try {
     const db = await notion.databases.retrieve({ database_id: normalizedDatabaseId })
     const discovered = Array.isArray(db?.data_sources) ? db.data_sources[0]?.id : ""
     if (typeof discovered === "string" && discovered.trim()) {
-      return discovered.trim()
+      return normalizeNotionId(discovered)
     }
   } catch {
     // Fall back to treating the supplied identifier directly as a data source ID.
@@ -499,6 +530,7 @@ const queryPublishedPages = async (notion, dataSourceId) => {
   while (pages.length < MAX_NOTION_PAGES) {
     const buildQueryArgs = (filterKey) => ({
       data_source_id: dataSourceId,
+      result_type: "page",
       filter: {
         property: "Status",
         [filterKey]: { equals: "Published" },
@@ -521,6 +553,7 @@ const queryPublishedPages = async (notion, dataSourceId) => {
     }
 
     for (const page of response.results || []) {
+      if (page?.object && page.object !== "page") continue
       pages.push(page)
       if (pages.length >= MAX_NOTION_PAGES) break
     }
@@ -542,9 +575,13 @@ const fetchBlockTree = async (notion, blockId, budget, depth = 0) => {
   })) {
     if (budget.count >= MAX_BLOCKS_PER_PAGE) break
     budget.count += 1
+    const canDescend =
+      Boolean(block.has_children) &&
+      block.type !== "child_page" &&
+      block.type !== "child_database"
     const hydrated = {
       ...block,
-      children: block.has_children
+      children: canDescend
         ? await fetchBlockTree(notion, block.id, budget, depth + 1)
         : [],
     }
@@ -687,7 +724,7 @@ export const syncNotionPosts = async ({
 
   for (const page of pages) {
     const props = page.properties || {}
-    const title = getTextProp(props, "Title") || "Untitled"
+    const title = getTitleProp(props)
     const legacyIdNum = getNumberProp(props, "LegacyId")
     const legacyId = legacyIdNum !== null ? Math.trunc(legacyIdNum) : null
     const rawSlug = getTextProp(props, "Slug")

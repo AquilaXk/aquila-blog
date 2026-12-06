@@ -2,10 +2,17 @@
 const PRODUCTION_SITE_URL = "https://blog.aquilaxk.site"
 const INJECTED_SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/+$/, "")
 const SITE_URL = INJECTED_SITE_URL || PRODUCTION_SITE_URL
-const NOTION_DATABASE_ID =
-  (process.env.NOTION_DATABASE_ID || "").trim() || "42ededd9-d0ff-8124-b408-c3dc5700cbd4"
+const CANONICAL_NOTION_DATABASE_ID = "42ededd9-d0ff-8124-b408-c3dc5700cbd4"
+const CANONICAL_NOTION_DATA_SOURCE_ID = "42ededd9-d0ff-8190-aa02-000bf4eaab45"
+const ENV_NOTION_DATABASE_ID = (process.env.NOTION_DATABASE_ID || "").trim()
+const ENV_NOTION_DATA_SOURCE_ID = (process.env.NOTION_DATA_SOURCE_ID || "").trim()
+const NOTION_DATABASE_ID = ENV_NOTION_DATABASE_ID || CANONICAL_NOTION_DATABASE_ID
+const isCanonicalNotionDatabase =
+  !ENV_NOTION_DATABASE_ID ||
+  ENV_NOTION_DATABASE_ID.toLowerCase().replace(/-/g, "") ===
+    CANONICAL_NOTION_DATABASE_ID.toLowerCase().replace(/-/g, "")
 const NOTION_DATA_SOURCE_ID =
-  (process.env.NOTION_DATA_SOURCE_ID || "").trim() || "42ededd9-d0ff-8190-aa02-000bf4eaab45"
+  ENV_NOTION_DATA_SOURCE_ID || (isCanonicalNotionDatabase ? CANONICAL_NOTION_DATA_SOURCE_ID : "")
 
 // 같은 홈서버 이미지가 서빙하는 다른 두 공개 표면의 정본 URL이다. 회사 표면이 사이트 canonical이고
 // apex는 그쪽으로 308한다 (2026-08-02 오너 결정 · docs/ops/homeserver-front-domain-cutover.md).

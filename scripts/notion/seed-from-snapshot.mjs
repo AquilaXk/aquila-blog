@@ -234,6 +234,7 @@ export const markdownToNotionBlocks = (markdown) => {
 }
 
 const DEFAULT_DB_SCHEMA = {
+  TitleKey: "Title",
   Status: "select",
   Category: "select",
   Thumbnail: "files",
@@ -249,6 +250,7 @@ export const buildNotionPageProperties = (
   const absoluteThumbUrl =
     rawThumbUrl && rawThumbUrl.startsWith("/") ? `${siteUrl}${rawThumbUrl}` : rawThumbUrl
 
+  const titleKey = schema.TitleKey || "Title"
   const statusType = schema.Status || "select"
   const categoryType = schema.Category || "select"
   const thumbnailType = schema.Thumbnail || "files"
@@ -258,7 +260,7 @@ export const buildNotionPageProperties = (
     : []
 
   const properties = {
-    Title: { title: chunkText(data.title || slug) },
+    [titleKey]: { title: chunkText(data.title || slug) },
     Status:
       statusType === "status"
         ? { status: { name: "Published" } }
@@ -328,9 +330,9 @@ export const uploadLocalThumbnail = async (
   const localPath = path.join(publicImagesDir, filename)
   if (!fs.existsSync(localPath)) return null
 
-  const stat = fs.statSync(localPath)
+  const stat = fs.lstatSync(localPath)
   if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_IMAGE_FILE_BYTES) {
-    throw new Error(`Local thumbnail exceeds upload byte budget: ${filename}`)
+    throw new Error(`Local thumbnail is not a valid regular file within upload byte budget: ${filename}`)
   }
 
   const ext = path.extname(filename).toLowerCase()
@@ -349,7 +351,18 @@ export const uploadLocalThumbnail = async (
       data: new Blob([fileBuffer], { type: contentType }),
     },
   })
+  if (uploaded?.status && uploaded.status !== "uploaded") {
+    throw new Error(`Notion file upload did not complete (status=${uploaded.status}) for ${filename}`)
+  }
   return { id: uploaded?.id || created.id, name: filename }
+}
+
+const resolveTitlePropertyKey = (props) => {
+  if (props?.Title?.type === "title") return "Title"
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value?.type === "title") return key
+  }
+  return DEFAULT_DB_SCHEMA.TitleKey
 }
 
 const fetchDatabasePropertyTypes = async (notion, { dataSourceId, databaseId }) => {
@@ -357,6 +370,7 @@ const fetchDatabasePropertyTypes = async (notion, { dataSourceId, databaseId }) 
     const ds = await notion.dataSources.retrieve({ data_source_id: dataSourceId })
     const props = ds?.properties || {}
     return {
+      TitleKey: resolveTitlePropertyKey(props),
       Status: props.Status?.type || DEFAULT_DB_SCHEMA.Status,
       Category: props.Category?.type || DEFAULT_DB_SCHEMA.Category,
       Thumbnail: props.Thumbnail?.type || DEFAULT_DB_SCHEMA.Thumbnail,
@@ -366,6 +380,7 @@ const fetchDatabasePropertyTypes = async (notion, { dataSourceId, databaseId }) 
       const db = await notion.databases.retrieve({ database_id: databaseId })
       const props = db?.properties || {}
       return {
+        TitleKey: resolveTitlePropertyKey(props),
         Status: props.Status?.type || DEFAULT_DB_SCHEMA.Status,
         Category: props.Category?.type || DEFAULT_DB_SCHEMA.Category,
         Thumbnail: props.Thumbnail?.type || DEFAULT_DB_SCHEMA.Thumbnail,
@@ -417,7 +432,7 @@ export const seedNotionFromSnapshot = async ({
 
   const notion = dryRun ? null : notionClient || createNotionClient(token, { fetchImpl })
   const resolvedDataSourceId = dryRun
-    ? String(dataSourceId || "").trim() || DEFAULT_NOTION_DATA_SOURCE_ID
+    ? String(dataSourceId || "").trim() || DEFAULT_NOTION_DATA_SOURCE_ID || databaseId
     : await resolveNotionDataSourceId(notion, { databaseId, dataSourceId })
 
   const schema = dryRun
@@ -437,7 +452,7 @@ export const seedNotionFromSnapshot = async ({
     const slug = String(data.slug || "").trim()
     const legacyId = typeof data.legacyId === "number" ? data.legacyId : null
 
-    if (existing.slugs.has(slug) || (legacyId !== null && existing.legacyIds.has(legacyId))) {
+    if ((slug && existing.slugs.has(slug)) || (legacyId !== null && existing.legacyIds.has(legacyId))) {
       console.log(`[notion-seed] skip existing: ${file}`)
       skipped += 1
       continue

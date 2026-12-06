@@ -208,7 +208,7 @@ export const computeStaticImageMetadataFromBuffer = async (buffer) => {
  */
 export const computeStaticImageMetadata = async (filePath) => {
   if (!fs.existsSync(filePath)) return null
-  const stat = fs.statSync(filePath)
+  const stat = fs.lstatSync(filePath)
   if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_IMAGE_FILE_BYTES) {
     return null
   }

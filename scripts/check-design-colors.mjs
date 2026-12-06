@@ -61,9 +61,13 @@ export const isDirectColorViolationLine = (sourceLine) => {
   )
 }
 
+// 임의·조정 가능 값: 대규모 리팩터링·저장소 통합 커밋의 git diff가 Node 기본 1MB 버퍼를 넘어 Fail-Open 되지 않게 넉넉히 확보한다.
+const MAX_GIT_DIFF_BUFFER_BYTES = 64 * 1024 * 1024
+
 const runGit = (args, options = {}) =>
   execFileSync("git", args, {
     encoding: "utf8",
+    maxBuffer: MAX_GIT_DIFF_BUFFER_BYTES,
     stdio: ["ignore", "pipe", options.silent ? "ignore" : "pipe"],
     ...options,
   })
@@ -213,8 +217,14 @@ export const collectFullScanViolations = (
   return violations
 }
 
-export const shouldUseFullScan = ({ diffText, headSha, baseSha, scanMode }) => {
-  if (scanMode === "full") return true
+export const shouldUseFullScan = ({
+  diffText,
+  headSha,
+  baseSha,
+  scanMode,
+  committedDiffFailed = false,
+}) => {
+  if (scanMode === "full" || committedDiffFailed) return true
   if (diffText.trim().length > 0) return false
   return Boolean(headSha && baseSha && headSha === baseSha)
 }
@@ -227,29 +237,36 @@ const resolveGitShaSafe = (rev) => {
   }
 }
 
-export const collectDiffText = () => {
+export const collectDiffResult = () => {
   if (!isInsideGitWorkTree()) {
     console.warn("[design-colors] warning: not inside a git worktree; skipping diff check")
-    return ""
+    return { diffText: "", committedDiffFailed: false }
   }
 
   let committedDiff = ""
+  let committedDiffFailed = false
   try {
     const baseRef = resolveBaseRef()
     committedDiff = runGit(diffArgs(committedDiffRange(baseRef)))
   } catch (error) {
+    committedDiffFailed = true
     const reason = error instanceof Error ? error.message : String(error)
-    console.warn(`[design-colors] warning: ${reason}; checking local diffs only`)
+    console.warn(`[design-colors] warning: ${reason}; falling back to full scan`)
   }
   const stagedDiff = runGit(["diff", "--cached", ...localDiffArgs.slice(1)])
   const workingTreeDiff = runGit(localDiffArgs)
-  return [committedDiff, stagedDiff, workingTreeDiff].filter(Boolean).join("\n")
+  return {
+    diffText: [committedDiff, stagedDiff, workingTreeDiff].filter(Boolean).join("\n"),
+    committedDiffFailed,
+  }
 }
+
+export const collectDiffText = () => collectDiffResult().diffText
 
 export const main = () => {
   const scanMode = process.env.DESIGN_COLOR_SCAN_MODE?.trim().toLowerCase() || ""
-  const diffText = collectDiffText()
-  let useFullScan = scanMode === "full"
+  const { diffText, committedDiffFailed } = collectDiffResult()
+  let useFullScan = scanMode === "full" || committedDiffFailed
   if (!useFullScan && isInsideGitWorkTree() && diffText.trim().length === 0) {
     try {
       const baseRef = resolveBaseRef()
@@ -258,9 +275,10 @@ export const main = () => {
         headSha: resolveGitShaSafe("HEAD"),
         baseSha: resolveGitShaSafe(baseRef),
         scanMode,
+        committedDiffFailed,
       })
     } catch {
-      useFullScan = false
+      useFullScan = true
     }
   }
 

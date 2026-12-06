@@ -22,6 +22,7 @@ import org.springframework.security.web.access.AccessDeniedHandler
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.util.matcher.RequestMatcher
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
+import org.springframework.web.filter.CorsFilter
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -80,7 +81,10 @@ class SecurityConfig(
                 authorize(anyRequest, denyAll)
             }
 
-            cors { }
+            // Spring Security 기본 CorsConfigurer 대신 SameOriginAwareCorsProcessor를 장착한 CorsFilter를
+            // SecurityFilterChain 표준 위치에만 등록한다(@Bean 등록 시 서블릿 필터 체인 중복 실행을 방지).
+            cors { disable() }
+            addFilterAt<CorsFilter>(createCorsFilter())
 
             headers {
                 if (isProd) {
@@ -138,6 +142,11 @@ class SecurityConfig(
     fun corsConfigurationSource(): UrlBasedCorsConfigurationSource =
         UrlBasedCorsConfigurationSource().apply {
             registerCorsConfiguration("/**", apiCorsPolicy.corsConfiguration())
+        }
+
+    private fun createCorsFilter(): CorsFilter =
+        CorsFilter(corsConfigurationSource()).apply {
+            setCorsProcessor(SameOriginAwareCorsProcessor(apiCorsPolicy))
         }
 
     @Bean

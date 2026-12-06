@@ -380,3 +380,19 @@ SOFTWARE.
   - **Sources**: `https://github.com/pgsty/silo`, `https://github.com/pgsty/mc`
   - **License**: GNU AGPL-3.0-or-later (standalone runtime containers; not linked into application source)
   - **Usage**: Digest-pinned standalone object-storage server and client mirror builds in `deploy/images/minio/Dockerfile` and `deploy/images/minio-mc/Dockerfile`
+
+---
+
+## 16. apache/tomcat
+
+- **Project**: Apache Tomcat (`RemoteIpValve`)
+- **License**: Apache License 2.0
+- **Source**: https://github.com/apache/tomcat
+- **Usage**:
+  - Multi-hop `X-Forwarded-Proto` Fail-Closed secure scheme evaluation (`isForwardedProtoHeaderValueSecure` semantics) in `com.back.global.web.config.TrustedProxyForwardedProtoFilter`
+
+```
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+```

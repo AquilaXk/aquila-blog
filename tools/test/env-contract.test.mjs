@@ -859,6 +859,8 @@ test("Caddy request_header hop deletions use single-line syntax", () => {
   // request_header does not support block form; `{` after the directive fails caddy adapt.
   assert.doesNotMatch(capture, /request_header\s*\{/)
   assert.match(capture, /^\s*request_header -X-Forwarded-For\s*$/m)
+  assert.match(capture, /^\s*request_header -X-Forwarded-Proto\s*$/m)
+  assert.match(capture, /^\s*request_header -X-Forwarded-Port\s*$/m)
   assert.match(capture, /^\s*request_header -CF-Connecting-IP\s*$/m)
   assert.match(capture, /^\s*request_header -True-Client-IP\s*$/m)
   assert.match(capture, /^\s*request_header -X-Real-IP\s*$/m)

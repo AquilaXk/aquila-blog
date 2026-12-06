@@ -3,7 +3,10 @@ package com.back.global.security.config
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.springframework.http.HttpHeaders
 import org.springframework.mock.env.MockEnvironment
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
 
 @DisplayName("ApiCorsPolicy 테스트")
 class ApiCorsPolicyTest {
@@ -150,6 +153,113 @@ class ApiCorsPolicyTest {
             "X-Real-IP",
             "CF-Connecting-IP",
             "True-Client-IP",
+        )
+    }
+
+    @Test
+    @DisplayName("prod same-origin 구성에서는 allowsAnyCrossOriginFor가 false를 반환하고 same-origin 에러 응답에 CORS 헤더를 생략한다")
+    fun `same origin prod config reports no cross origin allowance and omits error cors headers`() {
+        val environment = MockEnvironment().withProperty("spring.profiles.active", "prod")
+        val policy =
+            ApiCorsPolicy(
+                environment = environment,
+                siteFrontUrl = "https://blog.aquilaxk.site:443",
+                siteBackUrl = "https://blog.aquilaxk.site",
+            )
+
+        val sameOriginRequest =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                scheme = "https"
+                isSecure = true
+                serverName = "blog.aquilaxk.site"
+                serverPort = 443
+                addHeader(HttpHeaders.ORIGIN, "https://blog.aquilaxk.site")
+            }
+
+        assertThat(policy.corsConfiguration().allowedOriginPatterns).containsExactly("https://blog.aquilaxk.site")
+        assertThat(policy.allowsAnyCrossOriginFor(sameOriginRequest)).isFalse()
+
+        val sameOriginResponse = MockHttpServletResponse()
+        policy.applyResponseHeadersIfAllowed(sameOriginRequest, sameOriginResponse)
+        assertThat(sameOriginResponse.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isNull()
+        assertThat(sameOriginResponse.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS)).isNull()
+        assertThat(sameOriginResponse.getHeader(HttpHeaders.VARY)).isNull()
+    }
+
+    @Test
+    @DisplayName("분리 호스트 또는 dev 와일드카드 구성에서는 allowsAnyCrossOriginFor가 true를 반환한다")
+    fun `split host and dev wildcard configs report cross origin allowance`() {
+        val splitProdPolicy =
+            ApiCorsPolicy(
+                environment = MockEnvironment().withProperty("spring.profiles.active", "prod"),
+                siteFrontUrl = "https://blog.aquilaxk.site",
+                siteBackUrl = "https://api.blog.aquilaxk.site",
+            )
+        val apiRequest =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                scheme = "https"
+                isSecure = true
+                serverName = "api.blog.aquilaxk.site"
+                serverPort = 443
+            }
+
+        assertThat(splitProdPolicy.allowsAnyCrossOriginFor(apiRequest)).isTrue()
+
+        val devPolicy =
+            ApiCorsPolicy(
+                environment = MockEnvironment().withProperty("spring.profiles.active", "dev"),
+                siteFrontUrl = "http://localhost:3000",
+                siteBackUrl = "http://localhost:3000",
+            )
+        val devRequest =
+            MockHttpServletRequest("GET", "/post/api/v1/posts/feed").apply {
+                scheme = "http"
+                serverName = "localhost"
+                serverPort = 3000
+            }
+
+        assertThat(devPolicy.allowsAnyCrossOriginFor(devRequest)).isTrue()
+    }
+
+    @Test
+    @DisplayName("교차 출처 에러 응답에 CORS Vary를 추가할 때 기존 다중 Vary 헤더를 보존하고 대소문자 중복을 제거한다")
+    fun `applyResponseHeadersIfAllowed preserves multiple existing vary headers`() {
+        val policy =
+            ApiCorsPolicy(
+                environment = MockEnvironment().withProperty("spring.profiles.active", "prod"),
+                siteFrontUrl = "https://blog.aquilaxk.site",
+                siteBackUrl = "https://api.blog.aquilaxk.site",
+            )
+        val crossOriginRequest =
+            MockHttpServletRequest("GET", "/post/api/v1/adm/secret").apply {
+                scheme = "https"
+                isSecure = true
+                serverName = "api.blog.aquilaxk.site"
+                serverPort = 443
+                addHeader(HttpHeaders.ORIGIN, "https://blog.aquilaxk.site")
+            }
+        val response =
+            MockHttpServletResponse().apply {
+                addHeader(HttpHeaders.VARY, "Authorization")
+                addHeader(HttpHeaders.VARY, "Cookie, origin")
+            }
+
+        policy.applyResponseHeadersIfAllowed(crossOriginRequest, response)
+
+        assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isEqualTo("https://blog.aquilaxk.site")
+        assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS)).isEqualTo("true")
+        val varyTokens =
+            response
+                .getHeaders(HttpHeaders.VARY)
+                .flatMap { it.split(",") }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+        assertThat(varyTokens).containsExactly(
+            "Authorization",
+            "Cookie",
+            "origin",
+            "Access-Control-Request-Method",
+            "Access-Control-Request-Headers",
         )
     }
 }

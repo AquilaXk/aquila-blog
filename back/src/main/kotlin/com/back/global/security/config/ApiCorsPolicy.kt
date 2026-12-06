@@ -7,6 +7,7 @@ import org.springframework.core.env.Environment
 import org.springframework.http.HttpHeaders
 import org.springframework.stereotype.Component
 import org.springframework.web.cors.CorsConfiguration
+import org.springframework.web.cors.CorsUtils
 import java.net.URI
 
 /**
@@ -40,8 +41,9 @@ class ApiCorsPolicy(
     }
 
     /**
-     * 허용된 Origin 요청인 경우 응답 헤더에 CORS 필드를 보강합니다.
-     * 인증 실패/인가 실패 응답에서도 헤더가 유지되도록 Security 예외 경로에서 호출합니다.
+     * 허용된 교차 출처 Origin 요청인 경우 응답 헤더에 CORS 필드를 보강한다.
+     * same-origin 요청에는 불필요한 `Access-Control-Allow-Origin`과 `Vary: Origin`을 붙이지 않는다.
+     * 인증 실패/인가 실패 응답에서도 교차 출처 클라이언트가 상태 코드를 해석할 수 있도록 Security 예외 경로에서 호출한다.
      */
     fun applyResponseHeadersIfAllowed(
         request: HttpServletRequest,
@@ -49,6 +51,7 @@ class ApiCorsPolicy(
     ) {
         val origin = request.getHeader(HttpHeaders.ORIGIN)?.trim().orEmpty()
         if (origin.isBlank()) return
+        if (!isCrossOriginRequest(request)) return
 
         val allowedOrigin = configuration.checkOrigin(origin) ?: return
         response.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, allowedOrigin)
@@ -58,6 +61,19 @@ class ApiCorsPolicy(
         appendVaryHeader(response, "Origin")
         appendVaryHeader(response, "Access-Control-Request-Method")
         appendVaryHeader(response, "Access-Control-Request-Headers")
+    }
+
+    /**
+     * 현재 요청 origin 이외의 교차 출처를 허용하는 CORS 패턴이 하나라도 있는지 반환한다.
+     * `false`면 이 호스트의 정상 응답은 `Origin` 헤더에 따라 달라지지 않으므로 CORS `Vary` 헤더가 불필요하다.
+     */
+    fun allowsAnyCrossOriginFor(request: HttpServletRequest): Boolean {
+        val patterns = configuration.allowedOriginPatterns.orEmpty()
+        if (patterns.isEmpty()) return false
+        val requestOrigin = formatRequestOrigin(request) ?: return true
+        return patterns.any { pattern ->
+            pattern.contains('*') || !pattern.equals(requestOrigin, ignoreCase = true)
+        }
     }
 
     /**
@@ -109,29 +125,63 @@ class ApiCorsPolicy(
             val scheme = uri.scheme?.lowercase().orEmpty()
             val host = uri.host?.lowercase().orEmpty()
             if (scheme.isBlank() || host.isBlank()) return@runCatching null
-            val portSuffix = if (uri.port > 0) ":${uri.port}" else ""
+            val isDefaultPort =
+                uri.port <= 0 ||
+                    (scheme == "https" && uri.port == DEFAULT_HTTPS_PORT) ||
+                    (scheme == "http" && uri.port == DEFAULT_HTTP_PORT)
+            val portSuffix = if (isDefaultPort) "" else ":${uri.port}"
             "$scheme://$host$portSuffix"
         }.getOrNull()
+    }
+
+    private fun isCrossOriginRequest(request: HttpServletRequest): Boolean =
+        runCatching { CorsUtils.isCorsRequest(request) }.getOrDefault(false)
+
+    private fun formatRequestOrigin(request: HttpServletRequest): String? {
+        val scheme =
+            request.scheme
+                ?.trim()
+                ?.lowercase()
+                .orEmpty()
+        val host =
+            request.serverName
+                ?.trim()
+                ?.lowercase()
+                .orEmpty()
+        if (scheme.isBlank() || host.isBlank()) return null
+
+        val port = request.serverPort
+        val isDefaultPort =
+            port <= 0 ||
+                (scheme == "https" && port == DEFAULT_HTTPS_PORT) ||
+                (scheme == "http" && port == DEFAULT_HTTP_PORT)
+        val formattedHost = if (host.contains(':') && !host.startsWith('[')) "[$host]" else host
+        val portSuffix = if (isDefaultPort) "" else ":$port"
+        return "$scheme://$formattedHost$portSuffix"
     }
 
     private fun appendVaryHeader(
         response: HttpServletResponse,
         token: String,
     ) {
-        val existing = response.getHeader(HttpHeaders.VARY).orEmpty()
-        if (existing.isBlank()) {
-            response.setHeader(HttpHeaders.VARY, token)
-            return
+        val tokens = linkedMapOf<String, String>()
+        for (rawHeader in response.getHeaders(HttpHeaders.VARY)) {
+            for (part in rawHeader.split(",")) {
+                val trimmed = part.trim()
+                if (trimmed.isNotEmpty()) {
+                    tokens.putIfAbsent(trimmed.lowercase(), trimmed)
+                }
+            }
         }
+        val normalizedKey = token.lowercase()
+        if (tokens.containsKey(normalizedKey)) return
+        tokens[normalizedKey] = token
+        response.setHeader(HttpHeaders.VARY, tokens.values.joinToString(", "))
+    }
 
-        val tokens =
-            existing
-                .split(",")
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .toMutableSet()
-        if (tokens.add(token)) {
-            response.setHeader(HttpHeaders.VARY, tokens.joinToString(", "))
-        }
+    companion object {
+        // 근거·제약 고정 값: HTTP/HTTPS 기본 포트(RFC 9110)로 Origin 정규화 시 생략한다.
+        private const val DEFAULT_HTTP_PORT = 80
+        private const val DEFAULT_HTTPS_PORT = 443
     }
 }

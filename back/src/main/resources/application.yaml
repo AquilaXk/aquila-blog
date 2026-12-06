@@ -1,6 +1,8 @@
 server:
   port: 8080
   shutdown: graceful
+  # remoteAddr·X-Forwarded-For 변조를 막아 ClientIpResolver·SecurityConfig 내부 가드를 보존한다.
+  # 신뢰 프록시(Caddy)의 X-Forwarded-Proto/Port 복원은 TrustedProxyForwardedProtoFilter가 담당한다.
   forward-headers-strategy: none
 spring:
   lifecycle:

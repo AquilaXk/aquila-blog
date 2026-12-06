@@ -22,11 +22,13 @@ All notable changes to `AquilaLog (aquila-blog)` are documented in this file.
 ### Fixes & Hardening
 
 - **SSRF·입력 예산 Fail-Closed 차단**: Notion 이미지 다운로드 시 사설 IPv4/IPv6·NAT64·DNS 리바인딩·리다이렉트를 차단하고 스트리밍 바이트 상한과 `sharp` 픽셀 상한을 선검증한다.
-- **데이터소스 해석 및 디자인 컬러 게이트 보강**: `NOTION_DATABASE_ID` 변경 시 `databases.retrieve`로 데이터소스를 재해석하고, 디자인 컬러 게이트가 대규모 diff에서도 전체 스캔으로 Fail-Closed 동작하도록 고쳤다.
+- **데이터소스 해석 및 디자인 컬러 게이트 보강**: `NOTION_DATABASE_ID` 변경 시 `databases.retrieve`로 데이터소스를 재해석하고 디자인 컬러 게이트가 대규모 diff에서도 전체 스캔으로 Fail-Closed 동작하도록 고쳤다.
 - **모바일 내비게이션·라우트 정합성 보강**: 640px 상단 내비게이션 잘림, `/download` 푸터 해시 링크, EasySubway OG 이미지 정본, 모바일 스모크 내비게이션 안정화를 수정했다.
-- **레거시 코드·문서·미사용 자산 정리**: 구 홈서버·관리자·SSR 라우트 전용 미사용 코드 14개, 구 운영/설계 문서·스크린샷 7개, 고아 성능 스냅샷·스크립트 6개, 중복 `.sonarcloud.properties`, 미사용 2.7MB 폰트(`public/fonts/`)를 제거했다.
+- **레거시 코드·문서·미사용 자산 정리**: 구 홈서버·관리자·SSR 라우트 전용 미사용 모듈과 데드 코드(`ogUrl`, `extractMeta`, `postImageMarkdownPolicy` 등), 구 운영·설계 문서와 미사용 스크린샷, 고아 테스트 헬퍼·성능 스냅샷·Grafana 런타임 가드 산출물, 중복 `.sonarcloud.properties`, 미사용 2.7MB 폰트(`public/fonts/`)를 제거했다.
 
 ### Breaking Changes
 
 - 홈서버 동적 백엔드(`/api/*`, 관리자 스튜디오 `/admin/*`, 실시간 에디터)를 제거하고 Notion 데이터베이스 + GitHub Pages 정적 호스팅 모델로 전환했다. 기존 플랫폼 코드는 `chore/archive-homeserver-platform` 브랜치에서 확인할 수 있다.
 - 별도 분리 저장소 `AquilaXk/aquila-blog-web`을 폐기하고 `AquilaXk/aquila-blog` 단일 저장소로 통합했다.
+
+[0.1.0]: https://github.com/AquilaXk/aquila-blog/releases/tag/v0.1.0

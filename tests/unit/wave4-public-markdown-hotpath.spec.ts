@@ -13,10 +13,6 @@ import {
   createCodeBlockUiState,
 } from "../../src/libs/markdown/components/PrettyCodeBlock"
 import {
-  hasNonCanonicalPostImageSource,
-  markdownCardThumbnailSources,
-} from "../../src/libs/markdown/postImageMarkdownPolicy"
-import {
   normalizeMalformedTrailingSpaceEmphasis,
   normalizeMalformedTrailingSpaceEmphasisLine,
   normalizeMalformedTrailingSpaceEmphasisSegment,
@@ -110,42 +106,6 @@ test.describe("wave4 Track A public routes, responsive hardening, deslop, and ho
     expect(countRawCodeLines("")).toBe(0)
     expect(countRawCodeLines("const a = 1")).toBe(1)
     expect(countRawCodeLines("line1\nline2\nline3")).toBe(3)
-  })
-
-  test("markdownCardThumbnailSources extracts valid card thumbnails in O(N) single pass", () => {
-    const validMultiCard = [
-      '<!-- aq-bookmark {"thumbnailUrl":"https://cdn.example.com/a.png"} -->',
-      ":::bookmark https://example.com/a",
-      "Card A",
-      ":::",
-      "",
-      '<!-- AQ-EMBED {"thumbnailUrl":"/assets/b.webp"} -->',
-      ":::EMBED https://example.com/b",
-      "Card B",
-      ":::",
-    ].join("\n")
-
-    expect(markdownCardThumbnailSources(validMultiCard)).toEqual([
-      "https://cdn.example.com/a.png",
-      "/assets/b.webp",
-    ])
-
-    const mismatchedDirective = [
-      '<!-- aq-bookmark {"thumbnailUrl":"https://cdn.example.com/mismatch.png"} -->',
-      ":::embed https://example.com/mismatch",
-      "Mismatched kind",
-      ":::",
-    ].join("\n")
-    expect(markdownCardThumbnailSources(mismatchedDirective)).toEqual([])
-
-    const missingClosingFence = [
-      '<!-- aq-bookmark {"thumbnailUrl":"https://cdn.example.com/unclosed.png"} -->',
-      ":::bookmark https://example.com/unclosed",
-      "No closing triple colon anywhere after directive",
-    ].join("\n")
-    expect(markdownCardThumbnailSources(missingClosingFence)).toEqual([])
-
-    expect(hasNonCanonicalPostImageSource(validMultiCard)).toBe(true)
   })
 
   test("normalizeMalformedTrailingSpaceEmphasis fixes trailing spaces inside emphasis while preserving normal spans and code", () => {

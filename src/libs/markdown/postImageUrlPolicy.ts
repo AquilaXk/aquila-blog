@@ -76,11 +76,6 @@ export const normalizePublicPostImageUrl = (
   options: Omit<PostImageUrlPolicyOptions, "allowRelative"> = {}
 ) => normalizePostImageUrl(raw, { ...options, allowRelative: true })
 
-export const isCanonicalPostImageUploadUrl = (
-  raw: string,
-  options: Omit<PostImageUrlPolicyOptions, "allowRelative"> = {}
-) => Boolean(normalizePostImageUrl(raw, options))
-
 export function hasControlChars(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.codePointAt(index) ?? 0

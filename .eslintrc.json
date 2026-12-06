@@ -19,7 +19,7 @@
             "patterns": [
               {
                 "group": ["src/routes/Company/**", "src/routes/EasySubway/**"],
-                "message": "Only the marketing entrypoints src/pages/company and src/pages/easysubway may import the marketing surface modules. Blog code must not depend on them so the marketing surface stays extractable into its own repository."
+                "message": "Only the marketing entrypoints src/pages/projects, src/pages/company, src/pages/download, and src/pages/easysubway may import the marketing surface modules. Blog code must not depend on them so the marketing surface stays extractable into its own repository."
               }
             ]
           }
@@ -87,7 +87,7 @@
               },
               {
                 "group": ["src/routes/Company/**", "src/routes/EasySubway/**"],
-                "message": "Only the marketing entrypoints src/pages/company and src/pages/easysubway may import the marketing surface modules. Blog routes must not depend on them so the marketing surface stays extractable into its own repository."
+                "message": "Only the marketing entrypoints src/pages/projects, src/pages/company, src/pages/download, and src/pages/easysubway may import the marketing surface modules. Blog routes must not depend on them so the marketing surface stays extractable into its own repository."
               }
             ]
           }

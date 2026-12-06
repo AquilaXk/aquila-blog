@@ -8,7 +8,10 @@ import {
   tokenizeHighlightTerms,
   splitHighlightSegments,
 } from "../../src/components/quick-search/quickSearchHighlight"
-import { extractUnfurlMetadata } from "../../src/libs/unfurl/extractMeta"
+import {
+  inferLinkProvider,
+  resolveEmbedPreviewUrl,
+} from "../../src/libs/unfurl/extractMeta"
 import {
   extractCodeLineAnnotations,
   renderImmediateCodeToHtml,
@@ -54,27 +57,20 @@ test.describe("Stage 2 Stream A unit regressions", () => {
     expect(segments.map((s) => s.text).join("")).toBe(xssTitle)
   })
 
-  test("extractUnfurlMetadata ignores body meta tags and bounds adversarial >512KB payloads", () => {
-    const adversarialBodyFiller = "x".repeat(600_000)
-    const html = [
-      "<html><head>",
-      '<title>Head Title</title>',
-      '<meta property="og:description" content="Valid Head Description" />',
-      "</head><body>",
-      '<meta property="og:title" content="Injected Body Title" />',
-      adversarialBodyFiller,
-      '<meta property="og:image" content="https://evil.example/late.png" />',
-      "</body></html>",
-    ].join("")
-
-    const parsed = extractUnfurlMetadata("https://example.com/post", html)
-    expect(parsed.title).toBe("Head Title")
-    expect(parsed.description).toBe("Valid Head Description")
-    expect(parsed.thumbnailUrl).toBe("")
-
-    const unbounded = `<html><head><title>Valid</title>${"a".repeat(600_000)}<meta property="og:title" content="Past Cap" /></head></html>`
-    const capped = extractUnfurlMetadata("https://example.com/post", unbounded)
-    expect(capped.title).toBe("Valid")
+  test("resolveEmbedPreviewUrl and inferLinkProvider allow only trusted embeds and reject unsafe URLs", () => {
+    expect(inferLinkProvider("https://youtu.be/dQw4w9WgXcQ")).toBe("YouTube")
+    expect(inferLinkProvider("https://github.com/AquilaXk/aquila-blog")).toBe("GitHub")
+    expect(resolveEmbedPreviewUrl("https://youtu.be/dQw4w9WgXcQ")).toBe(
+      "https://www.youtube.com/embed/dQw4w9WgXcQ"
+    )
+    expect(resolveEmbedPreviewUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ")).toBe(
+      "https://www.youtube.com/embed/dQw4w9WgXcQ"
+    )
+    expect(resolveEmbedPreviewUrl("javascript:alert(1)")).toBe("")
+    expect(
+      resolveEmbedPreviewUrl("https://www.figma.com/embed?url=https://evil.example/phish")
+    ).toBe("")
+    expect(resolveEmbedPreviewUrl("https://youtube.com/watch?v=bad")).toBe("")
   })
 
   test("prismRuntime extracts [!code ++], [!code --], [!code highlight] cleanly and stays idempotent", () => {

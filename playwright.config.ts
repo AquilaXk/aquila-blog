@@ -22,16 +22,6 @@ const shouldUseChromiumChannel =
   process.platform === "darwin" &&
   !process.env.CI &&
   process.env.PLAYWRIGHT_LOCAL_CHROMIUM_CHANNEL !== "false"
-const inheritedEnv = { ...process.env }
-const resolvedBackendInternalUrl = inheritedEnv.BACKEND_INTERNAL_URL || "http://127.0.0.1:1"
-const shouldEnableAdminGuardQaBypassByDefault =
-  resolvedBackendInternalUrl.replace(/\/+$/, "") === "http://127.0.0.1:1"
-const resolvedAdminGuardQaBypass =
-  inheritedEnv.ADMIN_GUARD_QA_BYPASS || (shouldEnableAdminGuardQaBypassByDefault ? "true" : "false")
-
-if (inheritedEnv.FORCE_COLOR && Object.prototype.hasOwnProperty.call(inheritedEnv, "NO_COLOR")) {
-  delete inheritedEnv.NO_COLOR
-}
 
 const defaultProjects = [
   {

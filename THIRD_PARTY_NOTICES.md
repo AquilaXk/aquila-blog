@@ -4,13 +4,6 @@ This repository includes patterns and algorithms adapted from or inspired by the
 
 ---
 
-## Ghost
-
-- Repository: https://github.com/TryGhost/Ghost
-- Reference path: `ghost/core/server/services/oembed/extract-metadata.ts`
-- Applied in: `src/libs/unfurl/extractMeta.ts`
-- License: MIT License (Copyright (c) Ghost Foundation)
-
 ## shadcn/ui
 
 - Repository: https://github.com/shadcn-ui/ui

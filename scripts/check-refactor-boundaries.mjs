@@ -139,12 +139,12 @@ for (const relativePath of Object.keys(e2eRootAllowlist)) {
 }
 
 /**
- * 마케팅 표면(회사·제품 랜딩)은 블로그 앱 안에 있지만 언제든 별도 저장소로 추출할 수 있어야 한다
- * (docs/ops/marketing-surface-extraction.md). 같은 경계를 front/.eslintrc.json도 막지만 그 규칙은
- * 정적 `import` 선언만 보고, 그중에서도 import 문자열이 `src/...` 형태일 때만 group 패턴에 걸린다 -
- * 상대 경로·동적 `import()`·`require()`로 같은 곳을 가져오면 통과한다. 그래서 아래 검사는 문자열
- * 매칭이 아니라 TypeScript AST에서 모듈 지정자를 뽑아 front 루트 기준 경로로 정규화한 뒤 allowlist와
- * 대조한다. 정규화하지 않으면 `src/routes/Company/../Blog`처럼 자기 모듈로 위장한 경로를 놓친다.
+ * 마케팅 표면(프로젝트·제품 쇼케이스)은 블로그 앱 안에 있지만 언제든 별도 저장소로 추출할 수 있어야 한다.
+ * 같은 경계를 `.eslintrc.json`도 막지만 그 규칙은 정적 `import` 선언만 보고, 그중에서도 import 문자열이
+ * `src/...` 형태일 때만 group 패턴에 걸린다. 상대 경로·동적 `import()`·`require()`로 같은 곳을 가져오면
+ * 통과한다. 그래서 아래 검사는 문자열 매칭이 아니라 TypeScript AST에서 모듈 지정자를 뽑아 루트 기준
+ * 경로로 정규화한 뒤 allowlist와 대조한다. 정규화하지 않으면 `src/routes/Company/../Blog`처럼 자기 모듈로
+ * 위장한 경로를 놓친다.
  */
 const MARKETING_MODULE_INTERNAL_ALLOWLIST = [
   "site.config",
@@ -184,7 +184,7 @@ const MODULE_ID_SUFFIXES = [
   "/index.js",
 ]
 
-/** front/tsconfig.json의 baseUrl이 "."이라 비상대 지정자도 앱 안을 먼저 가리킨다. */
+/** tsconfig.json의 baseUrl이 "."이라 비상대 지정자도 앱 안을 먼저 가리킨다. */
 const isFrontModulePath = (candidate) =>
   MODULE_ID_SUFFIXES.some((suffix) =>
     existsSync(path.join(frontRoot, `${candidate}${suffix}`))
@@ -458,7 +458,7 @@ for (const marketingModule of MARKETING_MODULES) {
 }
 
 /**
- * 역방향(블로그 -> 마케팅). front/.eslintrc.json이 막는 것과 같은 경계지만, 그 규칙은 `src/...`
+ * 역방향(블로그 -> 마케팅). `.eslintrc.json`이 막는 것과 같은 경계지만 그 규칙은 `src/...`
  * 형태의 정적 import만 보므로 상대 경로·동적 import로 마케팅 모듈을 끌어다 쓰면 통과한다. 여기서
  * 같은 경계를 정규화된 경로로 다시 본다. 모듈 이름이 문자열에 없으면 정규화해도 그 안을 가리킬 수
  * 없으므로(계산된 지정자는 이 방향에서 판정하지 않는다) 먼저 걸러 파싱 비용을 줄인다.

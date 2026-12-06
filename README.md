@@ -115,4 +115,4 @@ aquila-blog/
 
 ## 라이선스
 
-오픈소스 출처와 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 기록했다. 블로그 본문과 미디어 콘텐츠([www.aquilaxk.site](https://www.aquilaxk.site))는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)을 따르며, 저장소 코드는 [MIT](LICENSE) 라이선스로 배포한다.
+오픈소스 출처와 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 기록했다. 블로그 본문과 미디어 콘텐츠([www.aquilaxk.site](https://www.aquilaxk.site))는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)을 따르며 저장소 코드는 [MIT](LICENSE) 라이선스로 배포한다.

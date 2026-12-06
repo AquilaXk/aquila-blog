@@ -7,7 +7,8 @@ import test from "node:test"
 import { load as loadYaml } from "js-yaml"
 
 const frontRoot = path.resolve(import.meta.dirname, "../..")
-const runtimeGuardSource = fs.readFileSync(path.join(frontRoot, "scripts/compare-runtime-guard-metrics.mjs"), "utf8")
+const bundleSizeSource = fs.readFileSync(path.join(frontRoot, "scripts/check-bundle-size.mjs"), "utf8")
+const staticArtifactsSource = fs.readFileSync(path.join(frontRoot, "scripts/notion/build-static-artifacts.mjs"), "utf8")
 const boundarySource = fs.readFileSync(path.join(frontRoot, "scripts/repo-boundary/check-web-boundary.mjs"), "utf8")
 const storybookConfigSource = fs.readFileSync(path.join(frontRoot, ".storybook/main.ts"), "utf8")
 
@@ -24,9 +25,10 @@ const createBoundaryFixture = () => {
   return root
 }
 
-test("Web build inputs stay inside the future Web root", () => {
-  assert.equal(fs.existsSync(path.join(frontRoot, "quality/performance/runtime-guard-baseline.json")), true)
-  assert.doesNotMatch(runtimeGuardSource, /\.\.[/\\](legal|back|deploy|infra|perf)/)
+test("Web build inputs stay inside the standalone repository root", () => {
+  assert.equal(fs.existsSync(path.join(frontRoot, "scripts/bundle-budget-baseline.json")), true)
+  assert.doesNotMatch(bundleSizeSource, /\.\.[/\\](legal|back|deploy|infra|perf)/)
+  assert.doesNotMatch(staticArtifactsSource, /\.\.[/\\](legal|back|deploy|infra|perf)/)
 })
 
 test("Web boundary scanning checks and reads the same file descriptor", () => {

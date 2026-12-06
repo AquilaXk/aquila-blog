@@ -1,0 +1,182 @@
+import { expect, test } from "@playwright/test"
+
+test.describe("Static GitHub Pages export smoke suite", () => {
+  test("home feed renders all 11 posts, supports static client search, tag filter, sort, quick search, and KO/EN toggle", async ({
+    page,
+  }) => {
+    const failedResponses: string[] = []
+    const pageErrors: string[] = []
+    page.on("response", (res) => {
+      if (res.status() >= 400 && !res.url().includes("favicon")) {
+        failedResponses.push(`${res.status()} ${res.url()}`)
+      }
+    })
+    page.on("pageerror", (err) => pageErrors.push(err.message))
+
+    await page.goto("/")
+
+    const cards = page.locator('[data-ui="feed-post-card"]')
+    await expect(page.locator(".allPostsButton .allCount")).toContainText("(11)")
+    await expect(cards).toHaveCount(8)
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    await expect(cards).toHaveCount(11)
+    await expect(page.getByText("Stateless란 무엇인가?")).toBeVisible()
+
+    // Light-only scheme invariant
+    await expect(page.locator("html")).toHaveAttribute("data-aquila-scheme", "light")
+
+    // Static client search filters live (title match ranks above body match)
+    const searchInput = page.locator('input[type="search"]').first()
+    await searchInput.fill("Stateless")
+    await expect(cards).toHaveCount(2)
+    await expect(cards.first()).toContainText("Stateless란 무엇인가?")
+
+    // Multi-token AND search narrows to single post
+    await searchInput.fill("Stateless Refresh")
+    await expect(cards).toHaveCount(1)
+    await expect(cards.first()).toContainText("Stateless란 무엇인가?")
+
+    // Deep body search near the end (~20,000 chars) of Post 466 works without truncation
+    await searchInput.fill("실패 시나리오는 완성되지 않은")
+    await expect(cards).toHaveCount(1)
+    await expect(cards.first()).toContainText("SSE")
+    await expect(cards.first()).toContainText("실패 시나리오는 완성되지 않은")
+
+    // Reset filter restores feed cards
+    await searchInput.fill("")
+    await expect(cards).toHaveCount(8)
+    await page.locator(".postFeedList > li").last().scrollIntoViewIfNeeded()
+    await expect(cards).toHaveCount(11)
+    await expect(page.locator('footer a[href="/rss.xml"]')).toBeVisible()
+
+    // Tag facet click filters feed and clears back cleanly
+    await page.locator('.tagLink', { hasText: "JWT" }).first().click()
+    await expect(page).toHaveURL(/\?tag=JWT/)
+    await expect(cards).toHaveCount(2)
+    await page.locator(".resetButton").click()
+    await expect(cards).toHaveCount(8)
+
+    // Client-side Next.js <Link> navigation from home feed to Korean-slug post detail
+    await cards.first().locator("a.postTitleLink").click()
+    await expect(page).toHaveURL(/\/posts\/stateless/)
+    await expect(page.locator("h1.title")).toContainText("Stateless란 무엇인가?")
+    await page.goto("/")
+
+    // Static sort dropdown exposes latest/oldest/title only (no views/likes)
+    const sortTrigger = page.locator(".sortTrigger")
+    await sortTrigger.click()
+    const listbox = page.locator("#feed-sort-listbox")
+    await expect(listbox).toBeVisible()
+    await expect(listbox).toContainText("최신순")
+    await expect(listbox).toContainText("오래된순")
+    await expect(listbox).toContainText("제목순")
+    await expect(listbox).not.toContainText("조회순")
+    await expect(listbox).not.toContainText("좋아요순")
+    await listbox.getByRole("option", { name: "오래된순" }).click()
+    await expect(cards.first()).toContainText("좋은 기술 선택은 어떻게 남는가")
+
+    // Quick search palette opens via search button and queries static /search-index.json
+    await page.locator(".searchButton").click()
+    const dialog = page.locator('[data-ui="quick-search-dialog"]')
+    await expect(dialog).toBeVisible()
+    const qsInput = dialog.locator('[data-slot="command-input"]')
+    await qsInput.fill("WebSocket")
+    await expect(dialog.locator('[data-slot="command-item"]').first()).toContainText("WebSocket")
+    await dialog.locator(".qsCloseBtn").click()
+    await expect(dialog).toBeHidden()
+
+    // Language toggle KO -> EN
+    await page.locator(".langToggleBtn").click()
+    await expect(page.locator(".feedHeading")).toContainText("Recent Posts")
+
+    expect(pageErrors).toEqual([])
+    expect(failedResponses).toEqual([])
+  })
+
+  test("post detail supports canonical slug, legacy numeric ID (/posts/507), and id-slug (/posts/507-<slug>) with no likes or views", async ({
+    page,
+  }) => {
+    const expectedCanonical =
+      "https://blog.aquilaxk.site/posts/stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80"
+
+    for (const route of [
+      "/posts/stateless란-무엇인가",
+      "/posts/507",
+      "/posts/507-stateless란-무엇인가",
+    ]) {
+      const response = await page.goto(route)
+      expect(response?.status()).toBe(200)
+      await expect(page.locator("h1.title")).toContainText("Stateless란 무엇인가?")
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", expectedCanonical)
+
+      // Markdown content & inline color render cleanly
+      await expect(page.locator("article")).toContainText("시작하며")
+
+      // No like button or view count metadata in header/sidebar
+      await expect(page.locator(".likeButton")).toHaveCount(0)
+      await expect(page.locator(".mobileLikeStat")).toHaveCount(0)
+      await expect(page.locator(".detailHero")).not.toContainText("조회")
+      await expect(page.locator(".postSidebar")).not.toContainText("조회")
+    }
+  })
+
+  test("about, series, company, easysubway, static export files work and removed admin/api routes return 404", async ({
+    page,
+    request,
+  }) => {
+    await page.goto("/about")
+    await expect(page.getByRole("heading", { name: "aquila", exact: true })).toBeVisible()
+    await expect(page.getByText("Backend Developer")).toBeVisible()
+    await expect(page.getByText("고구마마켓")).toBeVisible()
+    const avatarLoaded = await page.locator('[data-ui="about-avatar"] img').evaluate((img: HTMLImageElement) => {
+      return img.complete && img.naturalWidth > 0
+    })
+    expect(avatarLoaded).toBe(true)
+
+    for (const surface of ["/series", "/company", "/easysubway"]) {
+      const res = await page.goto(surface)
+      expect(res?.status()).toBe(200)
+    }
+
+    // Removed routes return 404
+    for (const removed of ["/admin", "/admin/cloud", "/api/backend/ping"]) {
+      const res = await request.get(removed)
+      expect(res.status()).toBe(404)
+    }
+
+    // Required static export artifacts
+    const cname = await request.get("/CNAME")
+    expect(cname.status()).toBe(200)
+    expect((await cname.text()).trim()).toBe("blog.aquilaxk.site")
+
+    const sitemap = await request.get("/sitemap.xml")
+    expect(sitemap.status()).toBe(200)
+    expect(await sitemap.text()).toContain("stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80")
+
+    const robots = await request.get("/robots.txt")
+    expect(robots.status()).toBe(200)
+    expect(await robots.text()).toContain("Sitemap: https://blog.aquilaxk.site/sitemap.xml")
+
+    const rss = await request.get("/rss.xml")
+    expect(rss.status()).toBe(200)
+    expect(await rss.text()).toContain("<rss version=\"2.0\"")
+
+    const searchIndex = await request.get("/search-index.json")
+    expect(searchIndex.status()).toBe(200)
+    const parsedIndex = await searchIndex.json()
+    expect(parsedIndex.totalCount).toBe(11)
+  })
+
+  test("mobile viewport (390x844) has no horizontal overflow on home, about, and post detail", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    for (const route of ["/", "/about", "/posts/507"]) {
+      await page.goto(route)
+      const overflow = await page.evaluate(() => {
+        return document.documentElement.scrollWidth - window.innerWidth
+      })
+      expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(1)
+    }
+  })
+})

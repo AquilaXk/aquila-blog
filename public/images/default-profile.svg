@@ -1,0 +1,7 @@
+<!-- 참조 구현: lucide-icons/lucide (icons/circle-user-round.svg, ISC License, Copyright (c) Lucide Contributors) -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="default profile">
+  <rect width="24" height="24" fill="#f1f5f9" stroke="none" />
+  <circle cx="12" cy="12" r="9.5" />
+  <circle cx="12" cy="10" r="3.6" />
+  <path d="M6.4 19.5a6.2 6.2 0 0 1 11.2 0" />
+</svg>

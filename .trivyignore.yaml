@@ -1,0 +1,3 @@
+# Web Trivy vulnerability exceptions only.
+# Every temporary entry must include `id`, `expired_at` (unquoted YYYY-MM-DD or RFC3339), and `statement`.
+vulnerabilities: []

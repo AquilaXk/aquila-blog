@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>AquilaLog</title>
+    <link>https://blog.aquilaxk.site</link>
+    <atom:link href="https://blog.aquilaxk.site/rss.xml" rel="self" type="application/rss+xml; charset=utf-8" />
+    <description>비밀스러운 지식들을 탐구하는데 목적을 두고 있습니다</description>
+    <language>ko-KR</language>
+    <lastBuildDate>Sat, 24 Oct 2026 10:36:14 GMT</lastBuildDate>
+    <item>
+      <title>Stateless란 무엇인가?</title>
+      <link>https://blog.aquilaxk.site/posts/stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80</guid>
+      <description>백엔드 인증을 처음 배우면 대부분 이런 흐름으로 헷갈립니다.</description>
+      <dc:creator>aquila</dc:creator>
+      <category>Stateless</category>
+      <category>인증</category>
+      <category>JWT</category>
+      <category>Refresh Token</category>
+      <pubDate>Wed, 08 Apr 2026 00:36:08 GMT</pubDate>
+    </item>
+    <item>
+      <title>잠깐 되다가 멈추는 SSE 알림을 운영 가능한 구조로 바꾼 과정</title>
+      <link>https://blog.aquilaxk.site/posts/%EC%9E%A0%EA%B9%90-%EB%90%98%EB%8B%A4%EA%B0%80-%EB%A9%88%EC%B6%94%EB%8A%94-sse-%EC%95%8C%EB%A6%BC%EC%9D%84-%EC%9A%B4%EC%98%81-%EA%B0%80%EB%8A%A5%ED%95%9C-%EA%B5%AC%EC%A1%B0%EB%A1%9C-%EB%B0%94%EA%BE%BC-%EA%B3%BC%EC%A0%95</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/%EC%9E%A0%EA%B9%90-%EB%90%98%EB%8B%A4%EA%B0%80-%EB%A9%88%EC%B6%94%EB%8A%94-sse-%EC%95%8C%EB%A6%BC%EC%9D%84-%EC%9A%B4%EC%98%81-%EA%B0%80%EB%8A%A5%ED%95%9C-%EA%B5%AC%EC%A1%B0%EB%A1%9C-%EB%B0%94%EA%BE%BC-%EA%B3%BC%EC%A0%95</guid>
+      <description>SSE 알림이 &quot;잠깐 되다가 멈추는&quot; 현상을 추적한 트러블슈팅 기록입니다. 단일 원인이 아니라 프록시 버퍼링, 클라이언트 연결 정책, 재연결 누락, 환경 정합성 문제가 복합적으로 얽혀 있었고, 이를 하나씩 풀어간 과정을 공유합니다. 시작하며 안녕하세요, 개인 블로그를…</description>
+      <dc:creator>aquila</dc:creator>
+      <category>실시간 알림</category>
+      <category>프록시 설정</category>
+      <category>재연결 전략</category>
+      <category>트러블슈팅</category>
+      <pubDate>Tue, 24 Mar 2026 06:19:36 GMT</pubDate>
+    </item>
+    <item>
+      <title>WebSocket + STOMP 실시간 채팅 설계기</title>
+      <link>https://blog.aquilaxk.site/posts/websocket-stomp-%EC%8B%A4%EC%8B%9C%EA%B0%84-%EC%B1%84%ED%8C%85-%EC%84%A4%EA%B3%84%EA%B8%B0</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/websocket-stomp-%EC%8B%A4%EC%8B%9C%EA%B0%84-%EC%B1%84%ED%8C%85-%EC%84%A4%EA%B3%84%EA%B8%B0</guid>
+      <description>WebSocket은 “연결”만 열어준다고 해서 곧바로 실시간 채팅이 완성되지는 않습니다. 실제 서비스에서는 메시지 라우팅 규칙, 구독 구조, 인증 시점, 브로커 한계, 프록시 환경, 권한 검증까지 함께 설계해야 하죠. 이 글은 Spring WebSocket + STO…</description>
+      <dc:creator>aquila</dc:creator>
+      <category>WebSocket</category>
+      <category>실시간</category>
+      <category>채팅</category>
+      <pubDate>Tue, 24 Mar 2026 01:16:04 GMT</pubDate>
+    </item>
+    <item>
+      <title>OAuth 2.0만으로는 왜 로그인이 부족할까 (OIDC)</title>
+      <link>https://blog.aquilaxk.site/posts/oauth-2-0%EB%A7%8C%EC%9C%BC%EB%A1%9C%EB%8A%94-%EC%99%9C-%EB%A1%9C%EA%B7%B8%EC%9D%B8%EC%9D%B4-%EB%B6%80%EC%A1%B1%ED%95%A0%EA%B9%8C-oidc</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/oauth-2-0%EB%A7%8C%EC%9C%BC%EB%A1%9C%EB%8A%94-%EC%99%9C-%EB%A1%9C%EA%B7%B8%EC%9D%B8%EC%9D%B4-%EB%B6%80%EC%A1%B1%ED%95%A0%EA%B9%8C-oidc</guid>
+      <description>OAuth 2.0은 리소스 접근 권한을 위임하기 위한 프레임워크이고, OIDC는 그 위에 사용자 인증 계층을 얹은 표준입니다. 둘은 함께 자주 쓰이지만, 해결하려는 문제는 분명히 다릅니다. 이 글은 OAuth 2.0과 OIDC의 차이를 개념으로만 설명하지 않고, 왜…</description>
+      <dc:creator>aquila</dc:creator>
+      <category>OAuth2.0</category>
+      <category>OIDC</category>
+      <category>JWT연동</category>
+      <category>소셜로그인</category>
+      <pubDate>Mon, 23 Mar 2026 17:06:30 GMT</pubDate>
+    </item>
+    <item>
+      <title>CSRF와 CORS 헷갈리지 않고 제대로 이해하기</title>
+      <link>https://blog.aquilaxk.site/posts/csrf%EC%99%80-cors-%ED%97%B7%EA%B0%88%EB%A6%AC%EC%A7%80-%EC%95%8A%EA%B3%A0-%EC%A0%9C%EB%8C%80%EB%A1%9C-%EC%9D%B4%ED%95%B4%ED%95%98%EA%B8%B0</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/csrf%EC%99%80-cors-%ED%97%B7%EA%B0%88%EB%A6%AC%EC%A7%80-%EC%95%8A%EA%B3%A0-%EC%A0%9C%EB%8C%80%EB%A1%9C-%EC%9D%B4%ED%95%B4%ED%95%98%EA%B8%B0</guid>
+      <description>CSRF와 CORS는 이름도 비슷하고 보안·웹 요청과 관련되어 있어 혼동되기 쉽습니다. 하지만 두 개념은 방어 대상도, 동작 레이어도 전혀 다릅니다. 이 글에서는 CSRF와 CORS의 개념을 명확히 구분하고, 각각의 공격 원리와 방어 메커니즘을 살펴본 뒤, 실제 Sp…</description>
+      <dc:creator>aquila</dc:creator>
+      <category>CSRF</category>
+      <category>CORS</category>
+      <category>Spring Security</category>
+      <category>웹 보안</category>
+      <category>JWT</category>
+      <category>보안 설정</category>
+      <pubDate>Mon, 23 Mar 2026 17:05:05 GMT</pubDate>
+    </item>
+    <item>
+      <title>결합이 터뜨린 연쇄 참조 오류 (헥사고날)</title>
+      <link>https://blog.aquilaxk.site/posts/%EA%B2%B0%ED%95%A9%EC%9D%B4-%ED%84%B0%EB%9C%A8%EB%A6%B0-%EC%97%B0%EC%87%84-%EC%B0%B8%EC%A1%B0-%EC%98%A4%EB%A5%98-%ED%97%A5%EC%82%AC%EA%B3%A0%EB%82%A0</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/%EA%B2%B0%ED%95%A9%EC%9D%B4-%ED%84%B0%EB%9C%A8%EB%A6%B0-%EC%97%B0%EC%87%84-%EC%B0%B8%EC%A1%B0-%EC%98%A4%EB%A5%98-%ED%97%A5%EC%82%AC%EA%B3%A0%EB%82%A0</guid>
+      <description>Controller → Service → Repository 구조는 시작할 때는 빠르고 편합니다. 하지만 기능이 늘어나면 서비스 간 참조, 인프라 의존, 테스트 복잡도, 유스케이스 분산이 한꺼번에 터지기 시작하죠. 이 글은 계층형 아키텍처의 한계를 실제로 겪고, 헥사…</description>
+      <dc:creator>aquila</dc:creator>
+      <category>DIP</category>
+      <category>헥사고날</category>
+      <pubDate>Mon, 23 Mar 2026 17:02:39 GMT</pubDate>
+    </item>
+    <item>
+      <title>Java에서 Kotlin으로 전환할 때, 무엇을 먼저 봐야 할까</title>
+      <link>https://blog.aquilaxk.site/posts/java%EC%97%90%EC%84%9C-kotlin%EC%9C%BC%EB%A1%9C-%EC%A0%84%ED%99%98%ED%95%A0-%EB%95%8C-%EB%AC%B4%EC%97%87%EC%9D%84-%EB%A8%BC%EC%A0%80-%EB%B4%90%EC%95%BC-%ED%95%A0%EA%B9%8C</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/java%EC%97%90%EC%84%9C-kotlin%EC%9C%BC%EB%A1%9C-%EC%A0%84%ED%99%98%ED%95%A0-%EB%95%8C-%EB%AC%B4%EC%97%87%EC%9D%84-%EB%A8%BC%EC%A0%80-%EB%B4%90%EC%95%BC-%ED%95%A0%EA%B9%8C</guid>
+      <description>Java에서 Kotlin으로 전환하는 일은 문법을 짧게 바꾸는 작업이 아닙니다. null 처리 방식, 예외 전파, 불변성, 컬렉션 선택, 아키텍처 경계까지 함께 다시 봐야 비로소 전환의 효과가 드러납니다. 이 글은 실제 마이그레이션에서 무엇부터 바꿔야 하는지, 어떤…</description>
+      <dc:creator>aquila</dc:creator>
+      <category>Java Kotlin 전환</category>
+      <category>Kotlin 마이그레이션</category>
+      <category>클린 코드</category>
+      <pubDate>Mon, 23 Mar 2026 16:51:03 GMT</pubDate>
+    </item>
+    <item>
+      <title>Spring Data JPA 벌크 쿼리의 함정</title>
+      <link>https://blog.aquilaxk.site/posts/spring-data-jpa-%EB%B2%8C%ED%81%AC-%EC%BF%BC%EB%A6%AC%EC%9D%98-%ED%95%A8%EC%A0%95</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/spring-data-jpa-%EB%B2%8C%ED%81%AC-%EC%BF%BC%EB%A6%AC%EC%9D%98-%ED%95%A8%EC%A0%95</guid>
+      <description>Spring Data JPA의 벌크 UPDATE·DELETE는 성능 면에서는 강력하지만, 영속성 컨텍스트를 우회한다는 특성 때문에 같은 트랜잭션 안에서 1차 캐시와 DB 상태가 어긋나는 문제 를 만들 수 있습니다. 이 글은 @Modifying가 왜 필요한지, clea…</description>
+      <dc:creator>aquila</dc:creator>
+      <pubDate>Mon, 23 Mar 2026 16:35:33 GMT</pubDate>
+    </item>
+    <item>
+      <title>채팅 API 병목을 넘어 — K6로 검증한 성능 개선기</title>
+      <link>https://blog.aquilaxk.site/posts/%EC%B1%84%ED%8C%85-api-%EB%B3%91%EB%AA%A9%EC%9D%84-%EB%84%98%EC%96%B4-k6%EB%A1%9C-%EA%B2%80%EC%A6%9D%ED%95%9C-%EC%84%B1%EB%8A%A5-%EA%B0%9C%EC%84%A0%EA%B8%B0</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/%EC%B1%84%ED%8C%85-api-%EB%B3%91%EB%AA%A9%EC%9D%84-%EB%84%98%EC%96%B4-k6%EB%A1%9C-%EA%B2%80%EC%A6%9D%ED%95%9C-%EC%84%B1%EB%8A%A5-%EA%B0%9C%EC%84%A0%EA%B8%B0</guid>
+      <description>채팅 API는 읽기와 쓰기가 짧은 시간 안에 함께 몰리기 때문에, 평소엔 보이지 않던 병목이 부하 상황에서 빠르게 드러납니다. 이 글은 K6로 실제 사용자 흐름을 재현해 병목을 관측하고, N+1 제거 , 병렬 로딩 , Bulk Loading 적용 전후를 같은 조건에서…</description>
+      <dc:creator>aquila</dc:creator>
+      <category>채팅 API 성능 개선</category>
+      <category>K6 부하 테스트</category>
+      <category>N+1 문제 해결</category>
+      <category>병렬 처리 최적화</category>
+      <pubDate>Mon, 23 Mar 2026 16:31:41 GMT</pubDate>
+    </item>
+    <item>
+      <title>안 죽는 서비스는 어떻게 증명할까 — 부하 테스트와 성능 튜닝 설계기</title>
+      <link>https://blog.aquilaxk.site/posts/%EC%95%88-%EC%A3%BD%EB%8A%94-%EC%84%9C%EB%B9%84%EC%8A%A4%EB%8A%94-%EC%96%B4%EB%96%BB%EA%B2%8C-%EC%A6%9D%EB%AA%85%ED%95%A0%EA%B9%8C-%EB%B6%80%ED%95%98-%ED%85%8C%EC%8A%A4%ED%8A%B8%EC%99%80-%EC%84%B1%EB%8A%A5-%ED%8A%9C%EB%8B%9D-%EC%84%A4%EA%B3%84%EA%B8%B0</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/%EC%95%88-%EC%A3%BD%EB%8A%94-%EC%84%9C%EB%B9%84%EC%8A%A4%EB%8A%94-%EC%96%B4%EB%96%BB%EA%B2%8C-%EC%A6%9D%EB%AA%85%ED%95%A0%EA%B9%8C-%EB%B6%80%ED%95%98-%ED%85%8C%EC%8A%A4%ED%8A%B8%EC%99%80-%EC%84%B1%EB%8A%A5-%ED%8A%9C%EB%8B%9D-%EC%84%A4%EA%B3%84%EA%B8%B0</guid>
+      <description>부하 테스트는 단순히 “동시 사용자를 얼마나 버티는가”를 보는 작업이 아닙니다. 실제로 중요한 것은 처리량(TPS/RPS) , 지연 시간(P95/P99) , 에러율 , 그리고 병목이 어디서 시작되는지 를 수치로 확인하는 일입니다. 이 글은 부하 테스트를 왜 해야 하는…</description>
+      <dc:creator>aquila</dc:creator>
+      <category>부하 테스트</category>
+      <category>성능 튜닝</category>
+      <category>시스템 안정성</category>
+      <category>성능 지표</category>
+      <category>k6</category>
+      <category>성능 최적화</category>
+      <pubDate>Mon, 23 Mar 2026 16:27:11 GMT</pubDate>
+    </item>
+    <item>
+      <title>좋은 기술 선택은 어떻게 남는가 — 개발 철학과 의사결정 설계기</title>
+      <link>https://blog.aquilaxk.site/posts/%EC%A2%8B%EC%9D%80-%EA%B8%B0%EC%88%A0-%EC%84%A0%ED%83%9D%EC%9D%80-%EC%96%B4%EB%96%BB%EA%B2%8C-%EB%82%A8%EB%8A%94%EA%B0%80-%EA%B0%9C%EB%B0%9C-%EC%B2%A0%ED%95%99%EA%B3%BC-%EC%9D%98%EC%82%AC%EA%B2%B0%EC%A0%95-%EC%84%A4%EA%B3%84%EA%B8%B0</link>
+      <guid isPermaLink="true">https://blog.aquilaxk.site/posts/%EC%A2%8B%EC%9D%80-%EA%B8%B0%EC%88%A0-%EC%84%A0%ED%83%9D%EC%9D%80-%EC%96%B4%EB%96%BB%EA%B2%8C-%EB%82%A8%EB%8A%94%EA%B0%80-%EA%B0%9C%EB%B0%9C-%EC%B2%A0%ED%95%99%EA%B3%BC-%EC%9D%98%EC%82%AC%EA%B2%B0%EC%A0%95-%EC%84%A4%EA%B3%84%EA%B8%B0</guid>
+      <description>기술 선택은 스택을 고르는 일이 아니라, 문제를 어떤 기준으로 풀고 어떤 비용을 감수할지 결정하는 일입니다. 이 글은 개발 철학을 막연한 취향이 아니라 설명 가능한 기준 으로 다루고, 기술 의사결정을 팀과 미래의 나에게 남길 수 있는 방식으로 정리한 기록입니다. 무엇…</description>
+      <dc:creator>aquila</dc:creator>
+      <category>기술 의사결정</category>
+      <category>개발 철학</category>
+      <category>트레이드오프</category>
+      <category>운영 친화적 설계</category>
+      <pubDate>Mon, 23 Mar 2026 16:13:31 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

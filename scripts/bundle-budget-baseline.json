@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-06T16:05:53.398Z",
+  "routes": {
+    "/": {
+      "chunkCount": 7,
+      "chunks": {
+        "static/chunks/webpack-92a43c733d617e71.js": {
+          "raw": 7581,
+          "gzip": 3991,
+          "brotli": 3348
+        },
+        "static/chunks/framework-eaf13c96191cb608.js": {
+          "raw": 189787,
+          "gzip": 59754,
+          "brotli": 50920
+        },
+        "static/chunks/main-766d34a85a902965.js": {
+          "raw": 128795,
+          "gzip": 37144,
+          "brotli": 31728
+        },
+        "static/chunks/pages/_app-d5d103d5fc68d0f4.js": {
+          "raw": 132024,
+          "gzip": 45602,
+          "brotli": 38906
+        },
+        "static/chunks/5376-546d50b5b44f0173.js": {
+          "raw": 10295,
+          "gzip": 3683,
+          "brotli": 3287
+        },
+        "static/chunks/1664-8589f04ab7dde3ac.js": {
+          "raw": 9670,
+          "gzip": 3976,
+          "brotli": 3489
+        },
+        "static/chunks/pages/index-2dbac8cf8a77d1f3.js": {
+          "raw": 66950,
+          "gzip": 19338,
+          "brotli": 17086
+        }
+      },
+      "totals": {
+        "raw": 545102,
+        "gzip": 173488,
+        "brotli": 148764
+      }
+    },
+    "/posts/[id]": {
+      "chunkCount": 6,
+      "chunks": {
+        "static/chunks/webpack-92a43c733d617e71.js": {
+          "raw": 7581,
+          "gzip": 3991,
+          "brotli": 3348
+        },
+        "static/chunks/framework-eaf13c96191cb608.js": {
+          "raw": 189787,
+          "gzip": 59754,
+          "brotli": 50920
+        },
+        "static/chunks/main-766d34a85a902965.js": {
+          "raw": 128795,
+          "gzip": 37144,
+          "brotli": 31728
+        },
+        "static/chunks/pages/_app-d5d103d5fc68d0f4.js": {
+          "raw": 132024,
+          "gzip": 45602,
+          "brotli": 38906
+        },
+        "static/chunks/5376-546d50b5b44f0173.js": {
+          "raw": 10295,
+          "gzip": 3683,
+          "brotli": 3287
+        },
+        "static/chunks/pages/posts/[id]-0c9725b7fc396cae.js": {
+          "raw": 71436,
+          "gzip": 22157,
+          "brotli": 19802
+        }
+      },
+      "totals": {
+        "raw": 539918,
+        "gzip": 172331,
+        "brotli": 147991
+      }
+    },
+    "/about": {
+      "chunkCount": 5,
+      "chunks": {
+        "static/chunks/webpack-92a43c733d617e71.js": {
+          "raw": 7581,
+          "gzip": 3991,
+          "brotli": 3348
+        },
+        "static/chunks/framework-eaf13c96191cb608.js": {
+          "raw": 189787,
+          "gzip": 59754,
+          "brotli": 50920
+        },
+        "static/chunks/main-766d34a85a902965.js": {
+          "raw": 128795,
+          "gzip": 37144,
+          "brotli": 31728
+        },
+        "static/chunks/pages/_app-d5d103d5fc68d0f4.js": {
+          "raw": 132024,
+          "gzip": 45602,
+          "brotli": 38906
+        },
+        "static/chunks/pages/about-0036f37a843b0106.js": {
+          "raw": 23369,
+          "gzip": 8002,
+          "brotli": 7003
+        }
+      },
+      "totals": {
+        "raw": 481556,
+        "gzip": 154493,
+        "brotli": 131905
+      }
+    },
+    "/series": {
+      "chunkCount": 7,
+      "chunks": {
+        "static/chunks/webpack-92a43c733d617e71.js": {
+          "raw": 7581,
+          "gzip": 3991,
+          "brotli": 3348
+        },
+        "static/chunks/framework-eaf13c96191cb608.js": {
+          "raw": 189787,
+          "gzip": 59754,
+          "brotli": 50920
+        },
+        "static/chunks/main-766d34a85a902965.js": {
+          "raw": 128795,
+          "gzip": 37144,
+          "brotli": 31728
+        },
+        "static/chunks/pages/_app-d5d103d5fc68d0f4.js": {
+          "raw": 132024,
+          "gzip": 45602,
+          "brotli": 38906
+        },
+        "static/chunks/5376-546d50b5b44f0173.js": {
+          "raw": 10295,
+          "gzip": 3683,
+          "brotli": 3287
+        },
+        "static/chunks/1664-8589f04ab7dde3ac.js": {
+          "raw": 9670,
+          "gzip": 3976,
+          "brotli": 3489
+        },
+        "static/chunks/pages/series-a2a5d4827771573e.js": {
+          "raw": 12192,
+          "gzip": 4519,
+          "brotli": 3896
+        }
+      },
+      "totals": {
+        "raw": 490344,
+        "gzip": 158669,
+        "brotli": 135574
+      }
+    }
+  }
+}

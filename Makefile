@@ -1,40 +1,44 @@
-.PHONY: help dev-infra dev-infra-down dev-infra-logs test-fast test lint lint-fix check-contracts validate-env
+.PHONY: help dev build lint type-check test-unit test-smoke storybook notion-sync notion-seed content-build
 
 help:
-	@echo "Available commands for aquila-blog (Platform Backend & Infra):"
-	@echo "  make dev-infra         - Start local development infra (Postgres, Redis, MinIO)"
-	@echo "  make dev-infra-down    - Stop local development infra"
-	@echo "  make dev-infra-logs    - Tail logs of local development infra"
-	@echo "  make test-fast         - Run fast PR checks (ciFastCheck)"
-	@echo "  make test              - Run all backend unit/integration tests"
-	@echo "  make lint              - Run ktlint checks"
-	@echo "  make lint-fix          - Auto-format Kotlin sources with ktlint"
-	@echo "  make check-contracts   - Verify public contract manifest"
-	@echo "  make validate-env      - Validate local environment contract"
+	@echo "Available commands for aquila-blog:"
+	@echo "  make dev           - Start Next.js development server"
+	@echo "  make build         - Build static GitHub Pages export (out/)"
+	@echo "  make lint          - Run Next.js linting"
+	@echo "  make type-check    - Run TypeScript type checking"
+	@echo "  make test-unit     - Run Playwright unit tests"
+	@echo "  make test-smoke    - Run Playwright smoke E2E tests"
+	@echo "  make storybook     - Start Storybook dev server"
+	@echo "  make notion-sync   - Sync Published posts from Notion into content/posts/"
+	@echo "  make notion-seed   - Seed Notion database from local content/posts/ snapshot"
+	@echo "  make content-build - Generate sitemap, robots, RSS, JSON Feed, and search index"
 
-dev-infra:
-	docker compose -f back/devInfra/docker-compose.yml up -d
+dev:
+	yarn dev
 
-dev-infra-down:
-	docker compose -f back/devInfra/docker-compose.yml down
-
-dev-infra-logs:
-	docker compose -f back/devInfra/docker-compose.yml logs -f
-
-test-fast:
-	./back/gradlew -p back ciFastCheck
-
-test:
-	./back/gradlew -p back test
+build:
+	yarn build
 
 lint:
-	./back/gradlew -p back ktlintCheck
+	yarn lint
 
-lint-fix:
-	./back/gradlew -p back ktlintFormat
+type-check:
+	yarn type-check
 
-check-contracts:
-	node tools/contracts/check-public-contracts.mjs
+test-unit:
+	yarn test:unit
 
-validate-env:
-	node tools/env/validate-env.mjs --target back-local --file back/.env.default
+test-smoke:
+	yarn test:e2e:smoke
+
+storybook:
+	yarn storybook
+
+notion-sync:
+	yarn notion:sync
+
+notion-seed:
+	yarn notion:seed
+
+content-build:
+	yarn content:build

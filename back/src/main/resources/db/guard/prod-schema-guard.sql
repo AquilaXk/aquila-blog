@@ -1,2 +1,0 @@
-ALTER TABLE IF EXISTS public.post
-    ADD COLUMN IF NOT EXISTS content_html TEXT;

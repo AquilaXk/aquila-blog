@@ -1,5 +1,5 @@
 name: 버그 신고 / Bug report
-description: 플랫폼 백엔드·계약·배포 경로에서 생긴 문제를 알려 주세요. (기능 요청과 PR은 받지 않습니다) / Report a bug in the platform backend, contracts, or deployment.
+description: 웹 애플리케이션에서 생긴 문제를 알려 주세요. (기능 요청과 PR은 받지 않습니다) / Report a bug in the web application.
 title: "[Bug] "
 labels: ["bug"]
 body:
@@ -15,11 +15,10 @@ body:
     attributes:
       label: 발생 영역 / Area
       options:
-        - 백엔드 API (Spring Boot / Kotlin)
-        - 데이터베이스 / 마이그레이션 (PostgreSQL / Flyway)
-        - 공개 API 계약 (OpenAPI / ErrorCode)
-        - 홈서버 배포 / 인프라 (Docker Compose / Caddy / 모니터링)
-        - 검증 / 보안 가드 (CI / Tools)
+        - 블로그 공개 화면 (홈 피드 / 글 상세 / 검색 / 태그 / 시리즈)
+        - 마크다운 렌더러 (수식 / 코드 블록 / Mermaid / 커스텀 디렉티브)
+        - Notion 동기화 및 정적 빌드 (GitHub Pages)
+        - 회사·서비스 소개 및 다운로드 (/company / /download / /easysubway)
         - 기타 / Other
     validations:
       required: true
@@ -28,7 +27,7 @@ body:
     id: environment
     attributes:
       label: 실행 환경 / Environment
-      placeholder: "예: macOS 15.4 / JDK 25 / Node.js 20 / prod (https://blog.aquilaxk.site)"
+      placeholder: "예: macOS 15.4 / Chrome 135 / https://www.aquilaxk.site 또는 https://blog.aquilaxk.site"
     validations:
       required: true
 
@@ -54,7 +53,7 @@ body:
     id: actual
     attributes:
       label: 실제 결과 / Actual result
-      description: 오류 로그나 응답을 붙여 주세요. 토큰·쿠키·개인정보·내부 URL은 제거하거나 가려 주세요. / Add error logs or responses with tokens, cookies, personal data, and internal URLs redacted.
+      description: 화면 캡처나 콘솔 오류 문구를 붙여 주세요. 토큰·쿠키·개인정보·내부 URL은 제거하거나 가려 주세요. / Add screenshots or console errors with tokens, cookies, personal data, and internal URLs redacted.
     validations:
       required: true
 

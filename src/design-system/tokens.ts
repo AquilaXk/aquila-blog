@@ -150,19 +150,3 @@ export const tableChromeTokens = {
   hoverRing: "0 0 0 1px rgba(59, 130, 246, 0.08)",
   lightHeaderRule: "rgba(0, 0, 0, 0.16)",
 } as const
-
-export const designTokens = {
-  space,
-  radius,
-  fontSize,
-  fontWeight,
-  typeScale,
-  control,
-  breakpoint,
-  layoutBreakpoint,
-  editorialLabel,
-  semanticColors,
-  overlayScrim,
-  boxShadowColor,
-  tableChromeTokens,
-} as const

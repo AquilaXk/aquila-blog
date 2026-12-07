@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import fs from "node:fs"
 import path from "node:path"
+import * as tokens from "../../src/design-system/tokens"
 import { fontSize, fontWeight, typeScale } from "../../src/design-system/tokens"
 import {
   articleTypographyScale,
@@ -21,6 +22,7 @@ const ALLOWED_TAILWIND_REMS = new Set([
   "3.75rem",
   "6rem",
 ])
+const ALLOWED_FONT_WEIGHTS = new Set(["400", "500", "600", "700", "800", "inherit", "normal", "bold"])
 
 const parseRem = (value: string): number => {
   const match = value.match(/^(\d+(?:\.\d+)?)rem$/)
@@ -106,9 +108,10 @@ test.describe("Typography hierarchy and canonical Tailwind scale", () => {
     expect(fontWeight.bold).toBe(700)
     expect(fontWeight.semibold).toBe(600)
     expect(fontSize.base).toBe("1rem")
+    expect("designTokens" in tokens).toBe(false)
   })
 
-  test("all CSS font-size declarations in src use standard Tailwind rem steps", () => {
+  test("all CSS font-size, font shorthand, and font-weight declarations in src use standard Tailwind steps", () => {
     const violations: string[] = []
     const srcRoot = path.join(ROOT_DIR, "src")
 
@@ -117,16 +120,32 @@ test.describe("Typography hierarchy and canonical Tailwind scale", () => {
       if (rel === "src/libs/markdown/mermaidRuntimeConfig.ts") continue
       const lines = fs.readFileSync(file, "utf8").split("\n")
       lines.forEach((line, index) => {
-        if (!/font-size:|fontSize\s*[:=]/.test(line)) return
-        const rems = line.match(/\d+(?:\.\d+)?rem/g) ?? []
-        for (const rem of rems) {
-          if (!ALLOWED_TAILWIND_REMS.has(rem)) {
-            violations.push(`${rel}:${index + 1}: non-standard rem ${rem}`)
+        const hasFontSize = /font-size:|fontSize\s*[:=]|^\s*font:\s*/.test(line)
+        if (hasFontSize) {
+          const rems = line.match(/\d+(?:\.\d+)?rem/g) ?? []
+          for (const rem of rems) {
+            if (!ALLOWED_TAILWIND_REMS.has(rem)) {
+              violations.push(`${rel}:${index + 1}: non-standard rem ${rem}`)
+            }
+          }
+          const pxs = line.match(/\d+(?:\.\d+)?px/g) ?? []
+          for (const px of pxs) {
+            violations.push(`${rel}:${index + 1}: raw px ${px}`)
           }
         }
-        const pxs = line.match(/\d+(?:\.\d+)?px/g) ?? []
-        for (const px of pxs) {
-          violations.push(`${rel}:${index + 1}: raw px ${px}`)
+        const weightMatch = line.match(/font-weight\s*:\s*([^;}\n]+)|fontWeight\s*[:=]\s*([^,}\n;]+)/)
+        if (weightMatch && rel !== "src/design-system/tokens.ts") {
+          const rawWeight = (weightMatch[1] ?? weightMatch[2] ?? "").trim().replace(/["']/g, "")
+          if (
+            rawWeight &&
+            !rawWeight.startsWith("${") &&
+            !rawWeight.includes("fontWeight.") &&
+            !rawWeight.includes("typeScale.") &&
+            !rawWeight.includes("editorialLabel.") &&
+            !ALLOWED_FONT_WEIGHTS.has(rawWeight)
+          ) {
+            violations.push(`${rel}:${index + 1}: non-standard font-weight ${rawWeight}`)
+          }
         }
       })
     }
@@ -134,7 +153,7 @@ test.describe("Typography hierarchy and canonical Tailwind scale", () => {
     expect(violations).toEqual([])
   })
 
-  test("editorial hierarchy inversions in TagsArchive, PinnedPosts/PostCard, and RelatedSection stay fixed", () => {
+  test("editorial hierarchy inversions in TagsArchive, PinnedPosts/PostCard, RelatedSection, Footnotes, Tables, and PostList states stay fixed", () => {
     const tagsView = fs.readFileSync(
       path.join(ROOT_DIR, "src/routes/Tags/TagsArchivePageView.tsx"),
       "utf8"
@@ -158,5 +177,34 @@ test.describe("Typography hierarchy and canonical Tailwind scale", () => {
     )
     expect(relatedSection).toContain('<h2>{t("postRelatedHeading")}</h2>')
     expect(relatedSection).not.toContain('<h3>{t("postRelatedHeading")}</h3>')
+
+    const baseStyles = fs.readFileSync(
+      path.join(ROOT_DIR, "src/libs/markdown/components/MarkdownRendererRootBaseStyles.ts"),
+      "utf8"
+    )
+    expect(baseStyles).toMatch(
+      /\.aq-footnotes > h2\s*\{[^}]*border-bottom:\s*0;[^}]*font-size:\s*\$\{typeScale\.sectionTitle\.size\}/
+    )
+
+    const tableStyles = fs.readFileSync(
+      path.join(ROOT_DIR, "src/libs/markdown/components/MarkdownRendererRootTableToggleStyles.ts"),
+      "utf8"
+    )
+    expect(tableStyles).toContain("table tbody th,")
+    expect(tableStyles).toContain(".aq-table tbody td {")
+
+    const initialLoadError = fs.readFileSync(
+      path.join(ROOT_DIR, "src/routes/Feed/PostList/InitialLoadErrorState.tsx"),
+      "utf8"
+    )
+    expect(initialLoadError).toContain('<h2>{hasFilter ? t("initialErrorFilterTitle") : t("initialErrorTitle")}</h2>')
+    expect(initialLoadError).not.toContain("<h3>")
+
+    const postListStates = fs.readFileSync(
+      path.join(ROOT_DIR, "src/routes/Feed/PostList/PostListStates.tsx"),
+      "utf8"
+    )
+    expect(postListStates).toContain('<h2>{t("loadingTitle")}</h2>')
+    expect(postListStates).not.toContain('<h3>{t("loadingTitle")}</h3>')
   })
 })

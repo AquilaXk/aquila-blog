@@ -343,9 +343,15 @@ export const markdownRendererRootTableToggleStyles = (theme: Theme) => css`
       white-space: normal;
       word-break: keep-all;
       overflow-wrap: break-word;
+      padding: 0.56rem 0.62rem;
+    }
+
+    table tbody th,
+    table tbody td,
+    .aq-table tbody th,
+    .aq-table tbody td {
       font-size: 0.875rem;
       line-height: 1.54;
-      padding: 0.56rem 0.62rem;
     }
 
     table[data-overflow-mode="wide"] th,

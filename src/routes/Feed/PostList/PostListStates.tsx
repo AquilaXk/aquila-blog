@@ -54,7 +54,7 @@ const FilterLoadingStateInner: React.FC = () => {
           <AppIcon name="search" />
         </div>
         <div className="searchLoadingCopy">
-          <h3>{t("loadingTitle")}</h3>
+          <h2>{t("loadingTitle")}</h2>
         </div>
       </div>
       <div className="searchLoadingGrid skeletonGrid" aria-hidden="true">
@@ -199,7 +199,7 @@ export const PostListStatesWrapper = styled.div`
       gap: 0.16rem;
     }
 
-    h3 {
+    h2 {
       margin: 0;
       color: var(--aq-text);
       font-size: 1rem;

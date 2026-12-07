@@ -3,7 +3,7 @@
  * - fuma-nama/fumadocs (MIT License)
  */
 import { css, type Theme } from "@emotion/react"
-import { boxShadowColor } from "src/design-system/tokens"
+import { boxShadowColor, typeScale } from "src/design-system/tokens"
 
 export const markdownRendererRootBaseStyles = (theme: Theme) => css`
   h1,
@@ -317,8 +317,12 @@ export const markdownRendererRootBaseStyles = (theme: Theme) => css`
 
   .aq-footnotes > h2 {
     margin: 0 0 0.75rem;
-    font-size: 1rem;
-    font-weight: 700;
+    padding-bottom: 0;
+    border-bottom: 0;
+    font-size: ${typeScale.sectionTitle.size};
+    line-height: ${typeScale.sectionTitle.line};
+    font-weight: ${typeScale.sectionTitle.weight};
+    letter-spacing: -0.025em;
     color: ${theme.colors.gray12};
   }
 

@@ -34,7 +34,7 @@ const InitialLoadErrorState: React.FC<Props> = ({ hasFilter, onRetryInitialLoad 
           <line x1="12" x2="12.01" y1="16" y2="16" />
         </svg>
       </div>
-      <h3>{hasFilter ? t("initialErrorFilterTitle") : t("initialErrorTitle")}</h3>
+      <h2>{hasFilter ? t("initialErrorFilterTitle") : t("initialErrorTitle")}</h2>
       <p>{t("initialErrorDesc")}</p>
       <button type="button" className="retryBtn" onClick={onRetryInitialLoad}>
         {t("initialErrorRetry")}
@@ -69,7 +69,7 @@ const StyledWrapper = styled.section`
     justify-content: center;
   }
 
-  h3 {
+  h2 {
     margin: 0;
     color: ${({ theme }) => theme.colors.red11};
     font-size: 1.125rem;

@@ -74,6 +74,19 @@ const CONFIG = {
     dataSourceId: NOTION_DATA_SOURCE_ID,
   },
 
+  // GitHub Discussions 기반 무서버 댓글 위젯(giscus, MIT). 4개 식별자가 모두 설정된 경우에만 지연 로딩한다.
+  giscus: {
+    repo: (process.env.NEXT_PUBLIC_GISCUS_REPO || "").trim(),
+    repoId: (process.env.NEXT_PUBLIC_GISCUS_REPO_ID || "").trim(),
+    category: (process.env.NEXT_PUBLIC_GISCUS_CATEGORY || "").trim(),
+    categoryId: (process.env.NEXT_PUBLIC_GISCUS_CATEGORY_ID || "").trim(),
+    mapping: "pathname",
+    reactionsEnabled: "1",
+    emitMetadata: "0",
+    inputPosition: "bottom",
+    theme: "light",
+  },
+
   googleSearchConsole: {
     enable: false,
     config: {

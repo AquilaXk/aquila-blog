@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="/rss.xsl"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>AquilaLog — #보안 설정</title>
+    <link>https://www.aquilaxk.site/tags/%EB%B3%B4%EC%95%88%20%EC%84%A4%EC%A0%95</link>
+    <atom:link href="https://www.aquilaxk.site/tags/%EB%B3%B4%EC%95%88%20%EC%84%A4%EC%A0%95/rss.xml" rel="self" type="application/rss+xml; charset=utf-8" />
+    <description>AquilaLog에서 #보안 설정 태그로 분류된 글 모음</description>
+    <language>ko-KR</language>
+    <lastBuildDate>Sat, 24 Oct 2026 10:36:14 GMT</lastBuildDate>
+    <item>
+      <title>CSRF와 CORS 헷갈리지 않고 제대로 이해하기</title>
+      <link>https://www.aquilaxk.site/posts/csrf%EC%99%80-cors-%ED%97%B7%EA%B0%88%EB%A6%AC%EC%A7%80-%EC%95%8A%EA%B3%A0-%EC%A0%9C%EB%8C%80%EB%A1%9C-%EC%9D%B4%ED%95%B4%ED%95%98%EA%B8%B0</link>
+      <guid isPermaLink="true">https://www.aquilaxk.site/posts/csrf%EC%99%80-cors-%ED%97%B7%EA%B0%88%EB%A6%AC%EC%A7%80-%EC%95%8A%EA%B3%A0-%EC%A0%9C%EB%8C%80%EB%A1%9C-%EC%9D%B4%ED%95%B4%ED%95%98%EA%B8%B0</guid>
+      <description>CSRF와 CORS는 이름도 비슷하고 보안·웹 요청과 관련되어 있어 혼동되기 쉽습니다. 하지만 두 개념은 방어 대상도, 동작 레이어도 전혀 다릅니다. 이 글에서는 CSRF와 CORS의 개념을 명확히 구분하고, 각각의 공격 원리와 방어 메커니즘을 살펴본 뒤, 실제 Sp…</description>
+      <content:encoded><![CDATA[<blockquote><p><strong>요약:</strong> CSRF와 CORS는 이름도 비슷하고 보안·웹 요청과 관련되어 있어 혼동되기 쉽습니다. 하지만 두 개념은 방어 대상도, 동작 레이어도 전혀 다릅니다. 이 글에서는 CSRF와 CORS의 개념을 명확히 구분하고, 각각의 공격 원리와 방어 메커니즘을 살펴본 뒤, 실제 Spring Security 설정에서 어떻게 적용하는지까지 정리합니다.</p></blockquote>
+<h1><strong>시작하며</strong></h1>
+<p>안녕하세요, 백엔드 개발을 공부하고 있는 아퀼라 입니다.</p>
+<p>Spring Security를 처음 설정하다 보면 꼭 마주치는 두 가지가 있습니다. <code>csrf().disable()</code> 그리고 <code>cors()</code>. 둘 다 보안과 관련 있고, 둘 다 &quot;설정 안 하면 요청이 막힌다&quot;는 느낌을 주기 때문에 처음엔 그냥 한 세트처럼 느껴집니다. 저도 처음엔 <strong>&quot;이유는 모르겠지만 disable하면 된다더라&quot;</strong> 식으로 넘겼어요.</p>
+<p>그런데 그러다 보면 어느 순간 문제가 생깁니다. 로그인은 되는데 API 호출이 막히거나, 개발 환경에서는 되는데 운영 환경에서는 안 되는 상황이요. 그 원인을 추적하다 보면 결국 CSRF와 CORS를 제대로 이해해야 한다는 사실에 맞닥뜨리게 됩니다.</p>
+<p>이번 글에서는 <strong>&quot;CSRF가 뭔지, CORS가 뭔지, 왜 다른지, Spring에서 어떻게 쓰는지&quot;</strong>를 한 번에 정리해 보겠습니다.</p>
+<h1><strong>왜 두 개념이 헷갈리나?</strong></h1>
+<p>둘 다 이름에 &quot;Cross&quot;가 들어가고, 둘 다 &quot;요청이 막힌다&quot;는 증상으로 나타납니다. 하지만 관점이 다릅니다.</p>
+<ul><li><strong>CSRF (Cross-Site Request Forgery)</strong> — <em>&quot;이 요청, 정말 우리 사용자가 의도한 거 맞아?&quot;</em> 를 <strong>서버가 검증</strong>하는 것</li><li><strong>CORS (Cross-Origin Resource Sharing)</strong> — <em>&quot;이 출처에서 온 요청을 브라우저가 응답을 읽도록 허용해도 돼?&quot;</em> 를 <strong>브라우저가 판단</strong>하는 것</li></ul>
+<p>즉, CSRF는 <strong>누가 보냈는가 (요청의 의도 검증)</strong>에 관심이 있고, CORS는 <strong>어디서 보냈는가 (요청의 출처 허용)</strong>에 관심이 있습니다. 검증 주체도 CSRF는 서버, CORS는 브라우저로 완전히 다릅니다.</p>
+<h1><strong>CSRF — 위조 요청 공격과 방어</strong></h1>
+<h2>공격 원리</h2>
+<p>CSRF는 사용자가 이미 로그인된 상태를 악용하는 공격입니다. 브라우저는 요청을 보낼 때 <strong>쿠키를 자동으로 첨부</strong>합니다. 악성 사이트에서 요청이 발생해도 세션 쿠키는 그대로 실려 나가기 때문에, 서버 입장에서는 &quot;로그인된 사용자의 정상 요청&quot;처럼 보입니다.</p>
+<p>공격 흐름을 단계별로 살펴보겠습니다.</p>
+<ul><li>사용자가 내 서버에 <strong>로그인</strong>하여 세션 쿠키를 발급받습니다.</li><li>사용자가 <strong>악성 사이트를 방문</strong>합니다.</li><li>악성 사이트에는 <code>&lt;img src=&quot;&lt;https://내서버/transfer?to=hacker&amp;amount=100&gt;&quot;&gt;</code> 같은 태그가 삽입되어 있습니다.</li><li>브라우저는 해당 URL로 요청을 보내면서 <strong>세션 쿠키를 자동으로 포함</strong>합니다.</li><li>서버는 정상 요청으로 인식하고 처리합니다 — <strong>공격 성공</strong>.</li></ul>
+<h2>방어 원리 — CSRF Token</h2>
+<p>핵심 아이디어는 간단합니다. 쿠키 외에, <strong>서버만 알고 있는 토큰</strong>을 요청에 포함시키도록 강제하는 것입니다. 악성 사이트는 이 토큰을 알 수 없으므로 위조 요청이 차단됩니다.</p>
+<p>방어 흐름은 다음과 같습니다.</p>
+<ul><li>사용자가 페이지를 요청합니다.</li><li>서버가 HTML과 함께 <strong>CSRF Token을 발급</strong>합니다.</li><li>사용자가 <code>POST /transfer</code> 요청을 보낼 때, <strong>쿠키 + CSRF Token을 함께 포함</strong>합니다.</li><li>서버가 토큰의 유효성을 검증한 뒤 요청을 처리합니다.</li></ul>
+<h2>Spring Security에서 CSRF</h2>
+<p>Spring Security는 기본적으로 CSRF 보호가 활성화되어 있습니다. 세션 기반 인증과 JWT 기반 인증에서 각각 다르게 설정합니다.</p>
+<pre><code class="language-kotlin">// 세션 기반 인증: CSRF 활성화 (기본값)
+http.csrf { csrf -&gt;
+    csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+}
+
+// JWT 기반 Stateless 인증: CSRF 비활성화 가능
+http.csrf { it.disable() }</code></pre>
+<p>여기서 한 가지 궁금증이 생길 수 있습니다. <strong>JWT 환경에서 CSRF를 disable해도 괜찮은 걸까요?</strong></p>
+<p>CSRF 공격은 <strong>브라우저가 쿠키를 자동으로 전송하는 특성</strong>을 악용합니다. JWT를 <code>Authorization: Bearer ...</code> 헤더로 전달하면, 악성 사이트는 이 헤더를 삽입할 수 없으므로 CSRF 공격이 성립하지 않습니다. 따라서 JWT 기반 Stateless 환경에서는 CSRF를 disable해도 안전합니다.</p>
+<p>단, <strong>JWT를 쿠키에 저장하는 경우에는 다시 CSRF에 취약해질 수 있으므로</strong> 주의가 필요합니다.</p>
+<h1><strong>CORS — 출처 간 리소스 공유</strong></h1>
+<h2>동일 출처 정책 (Same-Origin Policy)</h2>
+<p>브라우저는 기본적으로 <strong>같은 출처(Origin)에서만 응답을 읽도록</strong> 제한합니다. 여기서 출처(Origin)란 <strong>프로토콜 + 호스트 + 포트</strong>의 조합을 의미합니다.</p>
+<p>몇 가지 예시를 통해 같은 출처인지 확인해 보겠습니다. 기준 URL은 <code>https://example.com</code>입니다.</p>
+<ul><li><code>https://example.com/api</code> → ✅ 같은 출처 (경로만 다름)</li><li><code>http://example.com</code> → ❌ 다른 출처 (프로토콜 다름)</li><li><code>https://api.example.com</code> → ❌ 다른 출처 (호스트 다름)</li><li><code>https://example.com:8080</code> → ❌ 다른 출처 (포트 다름)</li></ul>
+<h2>Preflight 요청</h2>
+<p>브라우저는 <strong>실제 요청 전에 <code>OPTIONS</code> 메서드로 서버에 허가를 요청</strong>합니다. 이것이 Preflight입니다.</p>
+<p>동작 흐름을 살펴보겠습니다.</p>
+<ul><li>브라우저가 서버에 <code>OPTIONS /api/data</code> 요청을 보냅니다. 이때 <code>Origin: &lt;https://front.example.com</code>과&gt; <code>Access-Control-Request-Method: POST</code> 헤더를 포함합니다.</li><li>서버가 <code>200 OK</code>와 함께 <code>Access-Control-Allow-Origin: &lt;https://front.example.com</code>&gt;, <code>Access-Control-Allow-Methods: POST</code> 헤더를 응답합니다.</li><li>허가를 받은 브라우저가 <code>POST /api/data</code> <strong>실제 요청</strong>을 보냅니다.</li><li>서버가 데이터와 함께 <code>200 OK</code>를 응답합니다.</li></ul>
+<p>여기서 중요한 점이 있습니다. Preflight는 <strong>브라우저가 자동으로 수행</strong>합니다. <code>curl</code>이나 Postman으로는 CORS 오류가 나지 않는 이유가 바로 여기에 있습니다. CORS는 <strong>브라우저의 보호 정책</strong>이기 때문입니다.</p>
+<h2>Spring Security에서 CORS</h2>
+<p>Spring Security에서 CORS를 설정하는 방법을 살펴보겠습니다.</p>
+<pre><code class="language-kotlin">@Bean
+fun corsConfigurationSource(): CorsConfigurationSource {
+    val config = CorsConfiguration()
+    config.allowedOrigins = listOf(&quot;&lt;https://www.aquilaxk.site&gt;&quot;) // 허용 출처
+    config.allowedMethods = listOf(&quot;GET&quot;, &quot;POST&quot;, &quot;PUT&quot;, &quot;DELETE&quot;, &quot;OPTIONS&quot;)
+    config.allowedHeaders = listOf(&quot;*&quot;)
+    config.allowCredentials = true // 쿠키/인증 헤더 포함 허용
+
+    val source = UrlBasedCorsConfigurationSource()
+    source.registerCorsConfiguration(&quot;/**&quot;, config)
+    return source
+}
+
+// SecurityFilterChain에 적용
+http.cors { cors -&gt;
+    cors.configurationSource(corsConfigurationSource())
+}</code></pre>
+<p>여기서 주의할 점이 있습니다. *<em><code>allowCredentials = true</code>일 때 <code>allowedOrigins = listOf(&quot;</em>&quot;)</code>은 사용 불가**입니다. 인증 정보가 포함된 요청에 와일드카드 Origin을 허용하면 브라우저가 차단합니다. 반드시 명시적인 출처를 지정해야 합니다.</p>
+<h1><strong>실수하기 쉬운 포인트 정리</strong></h1>
+<h2>&quot;CORS 설정했는데 왜 여전히 막혀요?&quot;</h2>
+<p>가장 흔한 원인 세 가지를 점검해 보세요.</p>
+<ul><li><strong>Spring Security에 <code>cors()</code> 설정을 했는가?</strong> — Security Filter Chain에 cors 설정이 빠져 있으면 요청이 필터 단에서 막힙니다.</li><li><strong><code>allowedOrigins</code>에 정확한 출처가 있는가?</strong> — 포트·프로토콜을 포함한 정확한 문자열이 일치해야 합니다.</li><li>*<em><code>allowCredentials = true</code>이고 Origin이 <code></em></code>인가?** — 와일드카드 대신 명시적인 Origin으로 변경해야 합니다.</li></ul>
+<p>위 세 가지를 모두 확인했다면, Preflight <code>OPTIONS</code> 응답 헤더를 직접 확인해 보세요.</p>
+<h2><code>@CrossOrigin</code> vs <code>CorsConfigurationSource</code></h2>
+<p>CORS를 설정하는 두 가지 방법이 있습니다.</p>
+<ul><li><strong><code>@CrossOrigin</code> 어노테이션</strong> — 컨트롤러/메서드 단위로 적용됩니다. 특정 엔드포인트만 허용할 때 적합합니다.</li><li><strong><code>CorsConfigurationSource</code> Bean</strong> — 전역(Security Filter 레벨)으로 적용됩니다. 전체 API에 일관된 CORS 정책을 적용할 때 적합합니다.</li></ul>
+<p>Spring Security를 사용할 경우, <code>@CrossOrigin</code>만 설정하고 Security Filter Chain에 <code>cors()</code> 설정을 빠뜨리면 <strong>Security 필터가 먼저 요청을 막아버립니다.</strong> Security 레벨에서도 반드시 CORS를 활성화해야 합니다.</p>
+<h2><code>www</code> / <code>api</code> 도메인 분리 환경</h2>
+<p>프론트엔드가 <code>https://www.example.com</code>, 백엔드가 <code>https://api.example.com</code>으로 분리된 구조라면 이들은 <strong>다른 출처</strong>입니다. CORS 설정이 필수입니다.</p>
+<p>반면, 같은 도메인에서 경로만 다르게 프록시 처리(<code>/api → backend</code>)하는 구조라면 CORS가 발생하지 않습니다.</p>
+<h1><strong>CSRF vs CORS — 한눈에 비교</strong></h1>
+<p>이제 두 개념의 차이점을 명확히 정리해 보겠습니다.</p>
+<ul><li><strong>막으려는 것</strong> — CSRF: 위조된 상태 변경 요청 / CORS: 허가되지 않은 응답 읽기</li><li><strong>공격 시나리오</strong> — CSRF: 악성 사이트가 피해자 세션으로 요청 전송 / CORS: 악성 사이트가 다른 사이트 응답 탈취</li><li><strong>방어 위치</strong> — CSRF: 서버 (토큰 검증) / CORS: 브라우저 (헤더 검사)</li><li><strong>GET 요청에도 적용?</strong> — CSRF: 일반적으로 GET은 제외 (상태 변경 없음) / CORS: 모든 Cross-Origin 요청에 적용</li><li><strong>Postman/curl에서?</strong> — CSRF: 토큰 없으면 막힘 / CORS: 오류 안 남 (브라우저 전용)</li></ul>
+<h1><strong>실제 설정 예시 — JWT 기반 Spring Security</strong></h1>
+<p>아래는 JWT Stateless 환경에서의 전형적인 설정 패턴입니다. 앞서 살펴본 CSRF와 CORS 설정이 어떻게 조합되는지 확인해 보세요.</p>
+<pre><code class="language-kotlin">@Bean
+fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
+    http
+        // JWT Stateless → CSRF 불필요
+        .csrf { it.disable() }
+
+        // CORS: 허용 출처 명시
+        .cors { cors -&gt;
+            cors.configurationSource(corsConfigurationSource())
+        }
+
+        // 세션 사용 안 함
+        .sessionManagement { session -&gt;
+            session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+        }
+
+        // JWT 필터 등록
+        .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter::class.java)
+
+    return http.build()
+}
+
+@Bean
+fun corsConfigurationSource(): CorsConfigurationSource {
+    val config = CorsConfiguration()
+    config.allowedOrigins = listOf(frontUrl, &quot;&lt;https://www.aquilaxk.site&gt;&quot;)
+    config.allowedMethods = listOf(&quot;GET&quot;, &quot;POST&quot;, &quot;PUT&quot;, &quot;DELETE&quot;, &quot;OPTIONS&quot;, &quot;PATCH&quot;)
+    config.allowedHeaders = listOf(&quot;Authorization&quot;, &quot;Content-Type&quot;, &quot;X-Requested-With&quot;)
+    config.allowCredentials = true
+    config.maxAge = 3600L // Preflight 캐시 1시간
+
+    val source = UrlBasedCorsConfigurationSource()
+    source.registerCorsConfiguration(&quot;/**&quot;, config)
+    return source
+}</code></pre>
+<p>위 설정에서 핵심 포인트를 정리하면 다음과 같습니다.</p>
+<ul><li><strong>CSRF</strong>: JWT 기반 Stateless 인증이므로 <code>disable()</code> 처리합니다.</li><li><strong>CORS</strong>: 프론트엔드 출처를 명시적으로 지정하고, <code>allowCredentials = true</code>로 설정하여 인증 헤더를 포함한 요청을 허용합니다.</li><li><strong>Preflight 캐시</strong>: <code>maxAge = 3600L</code>로 설정하여 1시간 동안 Preflight 요청을 캐시합니다.</li></ul>
+<h1><strong>체크리스트 — 설정 전 확인사항</strong></h1>
+<p>마지막으로, Spring Security에서 CSRF와 CORS를 설정하기 전에 확인해야 할 항목들을 정리합니다.</p>
+<ul><li>인증 방식이 <strong>세션 기반</strong>인가, <strong>JWT(Stateless)</strong> 기반인가? → CSRF 활성화 여부 결정</li><li>프론트엔드와 백엔드가 <strong>같은 Origin</strong>인가, <strong>다른 Origin</strong>인가? → CORS 필요 여부 결정</li><li><code>allowCredentials = true</code>라면 <strong><code>allowedOrigins</code>에 와일드카드 없는가?</strong></li><li>Spring Security Filter Chain에 <strong><code>cors()</code> 설정을 명시</strong>했는가?</li><li>허용할 Origin에 <strong>포트·프로토콜 포함 정확한 문자열</strong>을 넣었는가?</li><li>개발/스테이징/운영 환경별 <strong>Origin이 환경 변수로 분리</strong>되어 있는가?</li></ul>
+<h1><strong>마치며</strong></h1>
+<p>이번 글에서는 CSRF와 CORS의 개념을 명확히 구분하고, 각각의 공격 원리와 방어 메커니즘, 그리고 Spring Security에서의 실제 설정 방법까지 살펴보았습니다.</p>
+<p>결론은 단순합니다.</p>
+<ul><li><strong>CSRF</strong>는 <em>&quot;요청이 진짜 우리 사용자의 의도인가&quot;</em>를 서버가 검증하는 것 — JWT 환경에서는 대부분 disable 가능</li><li><strong>CORS</strong>는 <em>&quot;이 출처에서 우리 응답을 읽어도 되는가&quot;</em>를 브라우저가 판단하는 것 — 항상 명시적으로 설정 필요</li><li>둘은 서로 대체 관계가 아니라 <strong>완전히 다른 보안 계층</strong>입니다.</li></ul>
+<p>CSRF를 disable하고 CORS를 허용하면 보안이 뚫리는 게 아닙니다. 각각의 역할이 다르고, 각각의 적절한 설정이 있습니다. 이 글이 &quot;일단 disable&quot;에서 벗어나 <strong>이유를 알고 설정</strong>하는 데 도움이 됐으면 좋겠습니다.</p>
+<p>궁금한 점이 있으시면 편하게 댓글 남겨 주세요!</p>]]></content:encoded>
+      <enclosure url="https://www.aquilaxk.site/post-images/0cf0352a-6c31-4b9e-811d-c0fba6f7e92b.jpeg" length="11206" type="image/jpeg" />
+      <dc:creator>aquila</dc:creator>
+      <category>CSRF</category>
+      <category>CORS</category>
+      <category>Spring Security</category>
+      <category>웹 보안</category>
+      <category>JWT</category>
+      <category>보안 설정</category>
+      <pubDate>Mon, 23 Mar 2026 17:05:05 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -61,6 +61,8 @@ const Footer: React.FC<Props> = ({ className }) => {
           <span>© {currentYear}</span>
           <span aria-hidden="true">•</span>
           <Link href="/">{CONFIG.blog.title}</Link>
+          <span aria-hidden="true">•</span>
+          <Link href="/tags">{t("navTopics")}</Link>
         </div>
       </div>
     </StyledWrapper>

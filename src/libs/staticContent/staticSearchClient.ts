@@ -1,16 +1,34 @@
 import {
   executeStaticPostSearch,
+  MINISEARCH_OPTIONS,
+  tokenizeStaticSearchQuery,
+  type MiniSearchLike,
   type StaticSearchQueryParams,
 } from "./staticSearchEngine"
-import type { ExplorePostsPage, StaticSearchIndex, StaticSearchPostRecord } from "./types"
+import type {
+  ExplorePostsPage,
+  StaticSearchChunkManifest,
+  StaticSearchIndex,
+  StaticSearchPostRecord,
+} from "./types"
 
 const SEARCH_INDEX_URL = "/search-index.json"
 
 let cachedIndex: StaticSearchIndex | null = null
 let inFlightLoad: Promise<StaticSearchIndex> | null = null
+let cachedMiniSearch: MiniSearchLike | null = null
+let inFlightMiniSearch: Promise<MiniSearchLike | null> | null = null
+const cachedBodyTextByPostId = new Map<string, string>()
+const loadedSnippetChunkIds = new Set<string>()
+const inFlightSnippetChunks = new Map<string, Promise<void>>()
 
 export const seedStaticSearchIndex = (index: StaticSearchIndex): void => {
   cachedIndex = index
+  for (const post of index.posts) {
+    if (typeof post.bodyText === "string" && post.bodyText.length > 0) {
+      cachedBodyTextByPostId.set(post.id, post.bodyText)
+    }
+  }
 }
 
 export const getCachedStaticSearchIndex = (): StaticSearchIndex | null => cachedIndex
@@ -18,6 +36,11 @@ export const getCachedStaticSearchIndex = (): StaticSearchIndex | null => cached
 export const resetStaticSearchIndexCache = (): void => {
   cachedIndex = null
   inFlightLoad = null
+  cachedMiniSearch = null
+  inFlightMiniSearch = null
+  cachedBodyTextByPostId.clear()
+  loadedSnippetChunkIds.clear()
+  inFlightSnippetChunks.clear()
 }
 
 const isValidSearchIndex = (value: unknown): value is StaticSearchIndex => {
@@ -32,7 +55,7 @@ export const loadStaticSearchIndex = async (
   if (cachedIndex) return cachedIndex
   if (typeof window === "undefined") {
     return {
-      version: 1,
+      version: 2,
       totalCount: 0,
       tagCounts: {},
       categoryCounts: {},
@@ -52,7 +75,7 @@ export const loadStaticSearchIndex = async (
       if (!isValidSearchIndex(parsed)) {
         throw new Error("Malformed static search index payload")
       }
-      cachedIndex = parsed
+      seedStaticSearchIndex(parsed)
       return parsed
     })().finally(() => {
       inFlightLoad = null
@@ -81,11 +104,108 @@ export const loadStaticSearchIndex = async (
   })
 }
 
+const loadStaticMiniSearchChunk = async (
+  chunks?: StaticSearchChunkManifest
+): Promise<MiniSearchLike | null> => {
+  if (!chunks?.invertedIndexUrl || typeof window === "undefined") return null
+  if (cachedMiniSearch) return cachedMiniSearch
+  if (!inFlightMiniSearch) {
+    inFlightMiniSearch = (async () => {
+      try {
+        const [res, miniSearchMod] = await Promise.all([
+          fetch(chunks.invertedIndexUrl, { headers: { Accept: "application/json" } }),
+          import("minisearch"),
+        ])
+        if (!res.ok) return null
+        const text = await res.text()
+        const MiniSearchCtor = miniSearchMod.default
+        cachedMiniSearch = MiniSearchCtor.loadJSON(text, MINISEARCH_OPTIONS)
+        return cachedMiniSearch
+      } catch {
+        return null
+      }
+    })().finally(() => {
+      inFlightMiniSearch = null
+    })
+  }
+  return inFlightMiniSearch
+}
+
+const ensureSnippetChunksLoaded = async (
+  chunks: StaticSearchChunkManifest | undefined,
+  candidatePostIds?: ReadonlySet<string>
+): Promise<void> => {
+  if (!chunks?.snippetChunks?.length || typeof window === "undefined") return
+
+  const targetChunks = chunks.snippetChunks.filter((chunk) => {
+    if (loadedSnippetChunkIds.has(chunk.id)) return false
+    if (!candidatePostIds || candidatePostIds.size === 0) return true
+    return chunk.postIds.some((id) => candidatePostIds.has(id))
+  })
+  if (targetChunks.length === 0) return
+
+  await Promise.all(
+    targetChunks.map((chunk) => {
+      const existing = inFlightSnippetChunks.get(chunk.id)
+      if (existing) return existing
+      const promise = (async () => {
+        try {
+          const res = await fetch(chunk.url, { headers: { Accept: "application/json" } })
+          if (!res.ok) return
+          const payload = (await res.json()) as Record<string, string>
+          if (payload && typeof payload === "object") {
+            for (const [postId, bodyText] of Object.entries(payload)) {
+              if (typeof bodyText === "string") {
+                cachedBodyTextByPostId.set(postId, bodyText)
+              }
+            }
+          }
+          loadedSnippetChunkIds.add(chunk.id)
+        } catch {
+          // Ignore transient chunk load error; metadata search still works.
+        }
+      })().finally(() => {
+        inFlightSnippetChunks.delete(chunk.id)
+      })
+      inFlightSnippetChunks.set(chunk.id, promise)
+      return promise
+    })
+  )
+}
+
 export const queryStaticExplorePage = async (
   params: StaticSearchQueryParams & { signal?: AbortSignal }
 ): Promise<ExplorePostsPage> => {
   const index = await loadStaticSearchIndex(params.signal)
-  return executeStaticPostSearch(index, params)
+  const tokens = tokenizeStaticSearchQuery(params.kw || "")
+
+  if (tokens.length === 0 || !index.chunks) {
+    return executeStaticPostSearch(index, params, {
+      miniSearch: cachedMiniSearch,
+      bodyTextByPostId: cachedBodyTextByPostId,
+    })
+  }
+
+  // Lazy-load inverted MiniSearch index first; load only matching snippet chunks when hits exist,
+  // or all snippet chunks when searching deep Korean substrings/choseong not tokenized as prefixes.
+  const miniSearch = await loadStaticMiniSearchChunk(index.chunks)
+  const matchedIds = new Set<string>()
+  if (miniSearch) {
+    try {
+      const hits = miniSearch.search(tokens.join(" "), { prefix: true, combineWith: "AND" })
+      for (const hit of hits) matchedIds.add(String(hit.id))
+    } catch {
+      // Ignore query parse edge cases
+    }
+  }
+
+  // Load candidate chunks (or all chunks if MiniSearch had no prefix hit, e.g. mid-word substring or choseong in body).
+  await ensureSnippetChunksLoaded(index.chunks, matchedIds.size > 0 ? matchedIds : undefined)
+
+  return executeStaticPostSearch(index, params, {
+    miniSearch,
+    bodyTextByPostId: cachedBodyTextByPostId,
+  })
 }
 
 export const getStaticTagCounts = async (
@@ -100,7 +220,7 @@ export const buildStaticSearchIndexFromPosts = (
   tagCounts: Record<string, number>,
   categoryCounts: Record<string, number> = {}
 ): StaticSearchIndex => ({
-  version: 1,
+  version: 2,
   totalCount: posts.length,
   tagCounts,
   categoryCounts,

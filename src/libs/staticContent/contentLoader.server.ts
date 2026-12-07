@@ -10,7 +10,12 @@ import type {
   TPost,
 } from "src/types"
 import { decodeThumbHashBase64ToDataUrl } from "src/libs/server/thumbHash"
-import { buildPostInternalLinkTargets } from "src/libs/markdown/internalWikilinkResolver"
+import {
+  buildBacklinksForPost,
+  buildInternalLinkPreviewsForPost,
+  buildPostInternalLinkTargets,
+  type InternalLinkCatalogPost,
+} from "src/libs/markdown/internalWikilinkResolver"
 import type { PublicSeriesPostItem, StaticSearchIndex, StaticSearchPostRecord } from "./types"
 
 const CONTENT_ROOT = path.join(process.cwd(), "content")
@@ -400,9 +405,37 @@ export const resolveStaticPostDetailBundle = (routeSegment: string) => {
         }))
     : []
 
+  const catalogWithContent: InternalLinkCatalogPost[] = listed.map((entry) => ({
+    id: entry.summary.id,
+    slug: entry.summary.slug,
+    title: entry.summary.title,
+    summary: entry.summary.summary,
+    publishedAt: entry.summary.publishedAt,
+    createdAt: entry.summary.createdAt,
+    readingMinutes: entry.summary.readingMinutes,
+    tags: entry.summary.tags,
+    legacyId: entry.legacyId,
+    content: entry.detail.content,
+  }))
+
   const internalLinkTargets = matched.detail.content.includes("[[")
     ? buildPostInternalLinkTargets(matched.detail.content, listedSummaries)
     : {}
+
+  const backlinks = buildBacklinksForPost(
+    {
+      id: matched.summary.id,
+      slug: matched.summary.slug,
+      title: matched.summary.title,
+      legacyId: matched.legacyId,
+    },
+    catalogWithContent
+  )
+
+  const internalLinkPreviews = buildInternalLinkPreviewsForPost(
+    matched.detail.content,
+    catalogWithContent
+  )
 
   const renderedImageMetadata = buildRenderedImageMetadata(matched.detail.imageMetadata)
 
@@ -413,6 +446,8 @@ export const resolveStaticPostDetailBundle = (routeSegment: string) => {
     relatedByAuthorPosts,
     seriesItems,
     internalLinkTargets,
+    backlinks,
+    internalLinkPreviews,
     renderedImageMetadata,
   }
 }

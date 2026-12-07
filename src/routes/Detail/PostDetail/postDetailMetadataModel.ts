@@ -52,6 +52,7 @@ const normalizePostImage = (post: TPost) => {
   if (resolvedCandidate) return resolvedCandidate
 
   const fallbackOgPath = buildPostOgImagePath({
+    slug: post.slug,
     title: post.title,
     category: post.category,
     tags: post.tags,

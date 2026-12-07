@@ -158,6 +158,29 @@ This repository includes patterns and algorithms adapted from or inspired by the
 - Applied in: `scripts/notion/thumbhash-encode.mjs`, `src/libs/server/thumbHash.ts`
 - License: MIT License (Copyright (c) 2023 Evan Wallace)
 
+## Shiki, MiniSearch, remark-rehype & rehype-stringify
+
+- Repositories: https://github.com/shikijs/shiki, https://github.com/lucaong/minisearch, https://github.com/remarkjs/remark-rehype, https://github.com/rehypejs/rehype
+- Usage: Build-time code syntax highlighting (`shiki`), build-time Markdown-to-HTML pipeline (`remark-rehype`, `rehype-stringify`), and static chunked inverted search index (`minisearch`)
+- Applied in: `src/libs/markdown/staticMarkdownShiki.server.ts`, `src/libs/markdown/staticMarkdownRenderer.server.ts`, `scripts/notion/build-static-artifacts.mjs`, `src/libs/staticContent/staticSearchEngine.ts`, `src/libs/staticContent/staticSearchClient.ts`
+- Licenses: MIT License
+
+## Cleanroom Reference Patterns (Notion Sync, Hangul Search, Reading Time, Prerendered Mermaid, OG Cards, Comments)
+
+- Repositories:
+  - https://github.com/souvikinator/notion-to-md (MIT — `synced_block` lookup, block conversion)
+  - https://github.com/otoyo/astro-notion-blog (MIT — Notion media mirroring, image optimization, bookmark OG unfurling)
+  - https://github.com/NotionX/react-notion-x (MIT — retry/backoff, mixed CJK/Latin reading time estimation)
+  - https://github.com/sindresorhus/p-limit (MIT — bounded concurrency limiter)
+  - https://github.com/ngryman/reading-time (MIT — reading time estimation formula)
+  - https://github.com/microlinkhq/metascraper (MIT — HTML meta tag extraction priorities)
+  - https://github.com/toss/es-hangul (MIT — Korean Hangul choseong/jamo decomposition)
+  - https://github.com/remcohaszing/rehype-mermaid (MIT — build-time Mermaid SVG prerendering pattern)
+  - https://github.com/lovell/sharp (Apache-2.0 — EXIF stripping, WebP optimization, static 1200x630 OG PNG rendering)
+  - https://github.com/giscus/giscus (MIT — GitHub Discussions serverless comments widget)
+- Applied in: `scripts/notion/sync-posts.mjs`, `scripts/notion/notion-blocks-to-markdown.mjs`, `scripts/notion/network-safety.mjs`, `scripts/notion/bookmark-unfurl.mjs`, `scripts/notion/reading-stats.mjs`, `scripts/notion/prerender-mermaid.mjs`, `scripts/notion/generate-og-images.mjs`, `scripts/notion/build-static-artifacts.mjs`, `src/libs/markdown/readingTimeModel.ts`, `src/libs/staticContent/hangulSearch.ts`, `src/libs/markdown/internalWikilinkResolver.ts`, `src/routes/Detail/PostDetail/PostDetailBacklinksSection.tsx`, `src/routes/Detail/PostDetail/PostDetailCommentsSection.tsx`, `src/routes/Tags/TagsArchivePageView.tsx`
+- Licenses: MIT License, Apache License 2.0
+
 ---
 
 ## Standard MIT License Text

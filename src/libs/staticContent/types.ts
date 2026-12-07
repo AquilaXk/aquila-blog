@@ -7,12 +7,24 @@ export type StaticSearchPostRecord = TPost & {
   matchedSnippet?: string
 }
 
+export type StaticSearchSnippetChunkDescriptor = {
+  id: string
+  url: string
+  postIds: string[]
+}
+
+export type StaticSearchChunkManifest = {
+  invertedIndexUrl: string
+  snippetChunks: StaticSearchSnippetChunkDescriptor[]
+}
+
 export type StaticSearchIndex = {
   version: number
   totalCount: number
   tagCounts: Record<string, number>
   categoryCounts: Record<string, number>
   posts: StaticSearchPostRecord[]
+  chunks?: StaticSearchChunkManifest
 }
 
 export type ExplorePostsPage = {

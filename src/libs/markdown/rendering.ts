@@ -48,14 +48,17 @@ export const resolveMarkdownRenderModel = ({
   trustedContentHtml?: TrustedContentHtml
   blockedImageLabel?: string
 }): MarkdownRenderModel => {
-  const normalizedContent = normalizeMarkdownForRender(content || "")
-  const { cleanedMarkdown, layouts: tableLayouts } = extractMarkdownTableLayouts(normalizedContent)
-  const resolvedContentHtml = cleanedMarkdown.trim()
-    ? ""
-    : filterTrustedPostImageHtml(
-        normalizeContentHtmlForMermaid(trustedContentHtml?.html.trim() || ""),
+  const rawTrustedHtml = trustedContentHtml?.html.trim() || ""
+  const resolvedContentHtml = rawTrustedHtml
+    ? filterTrustedPostImageHtml(
+        normalizeContentHtmlForMermaid(rawTrustedHtml),
         blockedImageLabel
       )
+    : ""
+  const normalizedContent = resolvedContentHtml ? "" : normalizeMarkdownForRender(content || "")
+  const { cleanedMarkdown, layouts: tableLayouts } = resolvedContentHtml
+    ? { cleanedMarkdown: "", layouts: [] }
+    : extractMarkdownTableLayouts(normalizedContent)
   const footnoteModel = resolvedContentHtml
     ? { footnotes: [], marker: "", segments: [] }
     : createDocumentFootnoteModel({ source: cleanedMarkdown, segments: parseMarkdownSegments(cleanedMarkdown) })

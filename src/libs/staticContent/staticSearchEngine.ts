@@ -1,3 +1,19 @@
+/**
+ * Static search engine combining MiniSearch inverted index lookup,
+ * Korean Hangul choseong/jamo matching, and deep body snippet extraction.
+ *
+ * References:
+ * - lucaong/minisearch (MIT)
+ * - toss/es-hangul (MIT, src/core/getChoseong/getChoseong.ts)
+ */
+import {
+  decomposeHangulJamo,
+  extractHangulChoseong,
+  findHangulAwareMatchIndex,
+  hasHangulJamoToken,
+  isChoseongOnlyToken,
+  matchesHangulAwareToken,
+} from "./hangulSearch"
 import type {
   ExplorePostsPage,
   StaticFeedSortMode,
@@ -5,9 +21,35 @@ import type {
   StaticSearchPostRecord,
 } from "./types"
 
+export type MiniSearchLike = {
+  search: (
+    query: string,
+    options?: { prefix?: boolean; combineWith?: "AND" | "OR" }
+  ) => Array<{ id: string | number; score: number }>
+}
+
 const KO_COLLATOR = new Intl.Collator("ko")
 const SNIPPET_RADIUS_CHARS = 72
 const MAX_SEARCH_TOKENS = 12
+
+export const MINISEARCH_OPTIONS = {
+  fields: ["title", "tagsText", "categoryText", "seriesName", "summary", "titleChoseong", "tagsChoseong", "bodyText"],
+  storeFields: ["id"],
+  searchOptions: {
+    boost: {
+      title: 10,
+      titleChoseong: 8,
+      tagsText: 7,
+      tagsChoseong: 6,
+      categoryText: 5,
+      seriesName: 4,
+      summary: 3,
+      bodyText: 1,
+    },
+    prefix: true,
+    combineWith: "AND" as const,
+  },
+}
 
 const toTimestamp = (post: StaticSearchPostRecord): number => {
   const raw = post.publishedAt || post.createdAt || post.createdTime || post.date?.start_date || ""
@@ -35,27 +77,31 @@ export const extractBodyMatchSnippet = (
   tokens: readonly string[]
 ): string | undefined => {
   if (!bodyText || tokens.length === 0) return undefined
-  const lower = bodyText.toLowerCase()
+  const lower = bodyText.normalize("NFC").toLowerCase()
+  const needsChoseong = tokens.some((tok) => isChoseongOnlyToken(tok))
+  const bodyChoseong = needsChoseong ? extractHangulChoseong(lower) : null
   let bestPos = -1
 
-  // Prefer an exact multi-token phrase match before falling back to individual tokens.
   if (tokens.length > 1) {
     const phrase = tokens.join(" ")
-    bestPos = lower.indexOf(phrase)
+    bestPos = findHangulAwareMatchIndex(lower, bodyChoseong, phrase)
   }
 
-  // Next, prefer the token occurrence whose surrounding window covers the most query tokens.
   if (bestPos < 0 && tokens.length > 1) {
     let bestCoverage = 0
     for (let i = 0; i < tokens.length; i += 1) {
-      const pos = lower.indexOf(tokens[i]!)
+      const pos = findHangulAwareMatchIndex(lower, bodyChoseong, tokens[i]!)
       if (pos < 0) continue
       const winStart = Math.max(0, pos - SNIPPET_RADIUS_CHARS)
       const winEnd = Math.min(lower.length, pos + SNIPPET_RADIUS_CHARS + 32)
       const windowSlice = lower.slice(winStart, winEnd)
+      const windowCho = bodyChoseong ? bodyChoseong.slice(winStart, winEnd) : ""
       let coverage = 0
       for (let j = 0; j < tokens.length; j += 1) {
-        if (windowSlice.includes(tokens[j]!)) coverage += 1
+        const tok = tokens[j]!
+        if (windowSlice.includes(tok) || (windowCho && isChoseongOnlyToken(tok) && windowCho.includes(tok))) {
+          coverage += 1
+        }
       }
       if (coverage > bestCoverage || (coverage === bestCoverage && (bestPos < 0 || pos < bestPos))) {
         bestCoverage = coverage
@@ -66,7 +112,7 @@ export const extractBodyMatchSnippet = (
 
   if (bestPos < 0) {
     for (let i = 0; i < tokens.length; i += 1) {
-      const pos = lower.indexOf(tokens[i]!)
+      const pos = findHangulAwareMatchIndex(lower, bodyChoseong, tokens[i]!)
       if (pos >= 0 && (bestPos < 0 || pos < bestPos)) {
         bestPos = pos
       }
@@ -81,59 +127,154 @@ export const extractBodyMatchSnippet = (
   return `${prefix}${bodyText.slice(start, end).trim()}${suffix}`
 }
 
+type PreparedToken = {
+  raw: string
+  isChoseong: boolean
+  hasJamo: boolean
+  jamo: string
+}
+
+const prepareTokens = (tokens: readonly string[]): PreparedToken[] =>
+  tokens.map((raw) => {
+    const isChoseong = isChoseongOnlyToken(raw)
+    const hasJamo = hasHangulJamoToken(raw)
+    return {
+      raw,
+      isChoseong,
+      hasJamo,
+      jamo: hasJamo ? decomposeHangulJamo(raw) : "",
+    }
+  })
+
 const scorePostForTokens = (
   post: StaticSearchPostRecord,
-  tokens: readonly string[]
+  preparedTokens: readonly PreparedToken[],
+  bodyTextOverride?: string,
+  miniSearchBoost = 0
 ): { score: number; needsBodySnippet: boolean; snippetTokens: string[] } => {
-  if (tokens.length === 0) return { score: 0, needsBodySnippet: false, snippetTokens: [] }
-  const titleLower = (post.title || "").normalize("NFC").toLowerCase()
-  const summaryLower = (post.summary || "").normalize("NFC").toLowerCase()
-  const tagsLower = (post.tags || []).map((t) => t.normalize("NFC").toLowerCase())
-  const categoriesLower = (post.category || []).map((c) => c.normalize("NFC").toLowerCase())
-  const seriesLower = (post.seriesName || "").normalize("NFC").toLowerCase()
-  const bodyLower = (post.bodyText || "").normalize("NFC").toLowerCase()
+  if (preparedTokens.length === 0) return { score: 0, needsBodySnippet: false, snippetTokens: [] }
 
-  let totalScore = 0
+  const titleLower = (post.title || "").normalize("NFC").toLowerCase()
+  const titleChoseong = extractHangulChoseong(titleLower)
+  const summaryLower = (post.summary || "").normalize("NFC").toLowerCase()
+  const summaryChoseong = extractHangulChoseong(summaryLower)
+  const tagsEntries = (post.tags || []).map((t) => {
+    const lower = t.normalize("NFC").toLowerCase()
+    return { lower, choseong: extractHangulChoseong(lower) }
+  })
+  const categoriesEntries = (post.category || []).map((c) => {
+    const lower = c.normalize("NFC").toLowerCase()
+    return { lower, choseong: extractHangulChoseong(lower) }
+  })
+  const seriesLower = (post.seriesName || "").normalize("NFC").toLowerCase()
+  const seriesChoseong = seriesLower ? extractHangulChoseong(seriesLower) : ""
+  const effectiveBody = bodyTextOverride ?? post.bodyText ?? ""
+  const bodyLower = effectiveBody.normalize("NFC").toLowerCase()
+  const needsBodyChoseong = preparedTokens.some((tok) => tok.isChoseong)
+  const bodyChoseong = needsBodyChoseong && bodyLower ? extractHangulChoseong(bodyLower) : ""
+
+  let totalScore = miniSearchBoost
   let matchedNonBody = false
   const bodyOnlySummaryMissingTokens: string[] = []
 
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i]!
+  for (let i = 0; i < preparedTokens.length; i += 1) {
+    const tok = preparedTokens[i]!
     let tokenScore = 0
 
-    if (titleLower.includes(token)) {
-      tokenScore += titleLower.startsWith(token) ? 14 : 10
+    if (
+      matchesHangulAwareToken(
+        titleLower,
+        titleChoseong,
+        tok.raw,
+        tok.isChoseong,
+        tok.hasJamo,
+        tok.jamo
+      )
+    ) {
+      tokenScore += titleLower.startsWith(tok.raw) || titleChoseong.startsWith(tok.raw) ? 14 : 10
       matchedNonBody = true
     }
-    if (tagsLower.some((tag) => tag === token)) {
+
+    if (tagsEntries.some((entry) => entry.lower === tok.raw || entry.choseong === tok.raw)) {
       tokenScore += 9
       matchedNonBody = true
-    } else if (tagsLower.some((tag) => tag.includes(token))) {
+    } else if (
+      tagsEntries.some((entry) =>
+        matchesHangulAwareToken(
+          entry.lower,
+          entry.choseong,
+          tok.raw,
+          tok.isChoseong,
+          tok.hasJamo,
+          tok.jamo
+        )
+      )
+    ) {
       tokenScore += 7
       matchedNonBody = true
     }
-    if (categoriesLower.some((cat) => cat.includes(token))) {
+
+    if (
+      categoriesEntries.some((entry) =>
+        matchesHangulAwareToken(
+          entry.lower,
+          entry.choseong,
+          tok.raw,
+          tok.isChoseong,
+          tok.hasJamo,
+          tok.jamo
+        )
+      )
+    ) {
       tokenScore += 6
       matchedNonBody = true
     }
-    if (seriesLower && seriesLower.includes(token)) {
+
+    if (
+      seriesLower &&
+      matchesHangulAwareToken(
+        seriesLower,
+        seriesChoseong,
+        tok.raw,
+        tok.isChoseong,
+        tok.hasJamo,
+        tok.jamo
+      )
+    ) {
       tokenScore += 5
       matchedNonBody = true
     }
-    const inSummary = summaryLower.includes(token)
+
+    const inSummary = matchesHangulAwareToken(
+      summaryLower,
+      summaryChoseong,
+      tok.raw,
+      tok.isChoseong,
+      tok.hasJamo,
+      tok.jamo
+    )
     if (inSummary) {
       tokenScore += 4
       matchedNonBody = true
     }
-    const inBody = bodyLower.includes(token)
+
+    const inBody =
+      Boolean(bodyLower) &&
+      matchesHangulAwareToken(
+        bodyLower,
+        bodyChoseong,
+        tok.raw,
+        tok.isChoseong,
+        tok.hasJamo,
+        tok.jamo
+      )
     if (inBody) {
       tokenScore += 2
       if (!inSummary) {
-        bodyOnlySummaryMissingTokens.push(token)
+        bodyOnlySummaryMissingTokens.push(tok.raw)
       }
     }
 
-    // All tokens must match somewhere (AND semantics).
     if (tokenScore === 0) {
       return { score: -1, needsBodySnippet: false, snippetTokens: [] }
     }
@@ -144,7 +285,9 @@ const scorePostForTokens = (
     score: totalScore,
     needsBodySnippet: !matchedNonBody || bodyOnlySummaryMissingTokens.length > 0,
     snippetTokens:
-      bodyOnlySummaryMissingTokens.length > 0 ? bodyOnlySummaryMissingTokens : [...tokens],
+      bodyOnlySummaryMissingTokens.length > 0
+        ? bodyOnlySummaryMissingTokens
+        : preparedTokens.map((t) => t.raw),
   }
 }
 
@@ -201,15 +344,41 @@ export type StaticSearchQueryParams = {
   pageSize?: number
 }
 
+export type StaticSearchExecutionContext = {
+  miniSearch?: MiniSearchLike | null
+  bodyTextByPostId?: ReadonlyMap<string, string>
+}
+
 export const executeStaticPostSearch = (
   index: StaticSearchIndex,
-  params: StaticSearchQueryParams = {}
+  params: StaticSearchQueryParams = {},
+  context?: StaticSearchExecutionContext
 ): ExplorePostsPage => {
   const tokens = tokenizeStaticSearchQuery(params.kw || "")
+  const preparedTokens = prepareTokens(tokens)
   const sortMode: StaticFeedSortMode = params.sortMode ?? "latest"
   const order: "asc" | "desc" = params.order === "asc" ? "asc" : "desc"
   const page = Math.max(1, Math.trunc(params.page ?? 1))
   const pageSize = Math.max(1, Math.trunc(params.pageSize ?? 12))
+
+  // Use MiniSearch inverted index to score prefix/BM25 relevance when available.
+  const miniSearchBoostById = new Map<string, number>()
+  if (tokens.length > 0 && context?.miniSearch) {
+    const rawQuery = tokens.join(" ")
+    try {
+      const hits = context.miniSearch.search(rawQuery, {
+        prefix: true,
+        combineWith: "AND",
+      })
+      for (const hit of hits) {
+        const id = String(hit.id)
+        const normalizedBoost = Math.min(8, Math.round(hit.score * 10) / 100)
+        miniSearchBoostById.set(id, normalizedBoost)
+      }
+    } catch {
+      // Fall back cleanly to direct Hangul-aware scoring.
+    }
+  }
 
   const scored: Array<{ post: StaticSearchPostRecord; score: number }> = []
 
@@ -218,15 +387,22 @@ export const executeStaticPostSearch = (
     if (!matchesTagFilter(post, params.tag)) continue
     if (!matchesCategoryFilter(post, params.category)) continue
 
-    if (tokens.length === 0) {
+    if (preparedTokens.length === 0) {
       scored.push({ post, score: 0 })
       continue
     }
 
-    const { score, needsBodySnippet, snippetTokens } = scorePostForTokens(post, tokens)
+    const bodyText = context?.bodyTextByPostId?.get(post.id) ?? post.bodyText
+    const boost = miniSearchBoostById.get(post.id) ?? 0
+    const { score, needsBodySnippet, snippetTokens } = scorePostForTokens(
+      post,
+      preparedTokens,
+      bodyText,
+      boost
+    )
     if (score < 0) continue
 
-    const snippet = needsBodySnippet ? extractBodyMatchSnippet(post.bodyText, snippetTokens) : undefined
+    const snippet = needsBodySnippet ? extractBodyMatchSnippet(bodyText, snippetTokens) : undefined
     scored.push({
       post: snippet ? { ...post, matchedSnippet: snippet } : post,
       score,
@@ -234,7 +410,7 @@ export const executeStaticPostSearch = (
   }
 
   scored.sort((left, right) => {
-    if (tokens.length > 0 && sortMode === "latest" && right.score !== left.score) {
+    if (preparedTokens.length > 0 && sortMode === "latest" && right.score !== left.score) {
       return right.score - left.score
     }
     return comparePosts(left.post, right.post, sortMode, order)

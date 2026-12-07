@@ -7,6 +7,11 @@ import { setAdminProfileCache, type AdminProfile } from "src/hooks/useAdminProfi
 import usePostQuery from "src/hooks/usePostQuery"
 import type { StaticAdminProfileSeedSource } from "src/libs/adminProfileSource"
 import { useLanguage } from "src/libs/language"
+import type {
+  BacklinkItem,
+  InternalLinkPreviewItem,
+} from "src/libs/markdown/internalWikilinkResolver"
+import { renderStaticPostMarkdownToHtml } from "src/libs/markdown/staticMarkdownRenderer.server"
 import { createQueryClient } from "src/libs/react-query"
 import {
   collectStaticPostRouteSegments,
@@ -38,6 +43,8 @@ type CanonicalPostPageProps = {
   initialAdminProfile: AdminProfile
   initialAdminProfileSource: StaticAdminProfileSeedSource
   initialInternalLinkTargets?: Record<string, string>
+  initialBacklinks?: BacklinkItem[]
+  initialInternalLinkPreviews?: Record<string, InternalLinkPreviewItem>
   initialImageMetadata?: Record<string, PostRenderedImageMetadata>
   initialAdjacentPosts: StaticAdjacentPosts
   initialRelatedByTagPosts: TPost[]
@@ -65,7 +72,21 @@ export const getStaticProps: GetStaticProps<CanonicalPostPageProps> = async ({ p
   const queryClient = createQueryClient()
   setAdminProfileCache(queryClient, initialAdminProfile)
 
-  const { post } = bundle
+  const prerenderedHtml = await renderStaticPostMarkdownToHtml({
+    content: bundle.post.content,
+    internalLinkTargets: bundle.internalLinkTargets,
+    imageMetadata: bundle.renderedImageMetadata,
+  })
+
+  const post: PostDetailType = prerenderedHtml
+    ? {
+        ...bundle.post,
+        trustedContentHtml: {
+          kind: "trusted-content-html",
+          html: prerenderedHtml,
+        },
+      }
+    : bundle.post
 
   return {
     props: {
@@ -74,6 +95,10 @@ export const getStaticProps: GetStaticProps<CanonicalPostPageProps> = async ({ p
       initialAdminProfileSource: "published",
       ...(Object.keys(bundle.internalLinkTargets).length > 0
         ? { initialInternalLinkTargets: bundle.internalLinkTargets }
+        : {}),
+      ...(bundle.backlinks.length > 0 ? { initialBacklinks: bundle.backlinks } : {}),
+      ...(Object.keys(bundle.internalLinkPreviews).length > 0
+        ? { initialInternalLinkPreviews: bundle.internalLinkPreviews }
         : {}),
       ...(Object.keys(bundle.renderedImageMetadata).length > 0
         ? { initialImageMetadata: bundle.renderedImageMetadata }
@@ -90,6 +115,8 @@ export const getStaticProps: GetStaticProps<CanonicalPostPageProps> = async ({ p
 const CanonicalPostPage: NextPageWithLayout<CanonicalPostPageProps> = ({
   initialPost,
   initialInternalLinkTargets,
+  initialBacklinks,
+  initialInternalLinkPreviews,
   initialImageMetadata,
   initialAdjacentPosts,
   initialRelatedByTagPosts,
@@ -129,6 +156,8 @@ const CanonicalPostPage: NextPageWithLayout<CanonicalPostPageProps> = ({
         <PostDetail
           initialPost={post}
           initialInternalLinkTargets={initialInternalLinkTargets}
+          initialBacklinks={initialBacklinks}
+          initialInternalLinkPreviews={initialInternalLinkPreviews}
           initialImageMetadata={initialImageMetadata}
           initialAdjacentPosts={initialAdjacentPosts}
           initialRelatedByTagPosts={initialRelatedByTagPosts}

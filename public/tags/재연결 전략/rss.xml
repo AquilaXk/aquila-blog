@@ -1,0 +1,444 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="/rss.xsl"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>AquilaLog — #재연결 전략</title>
+    <link>https://www.aquilaxk.site/tags/%EC%9E%AC%EC%97%B0%EA%B2%B0%20%EC%A0%84%EB%9E%B5</link>
+    <atom:link href="https://www.aquilaxk.site/tags/%EC%9E%AC%EC%97%B0%EA%B2%B0%20%EC%A0%84%EB%9E%B5/rss.xml" rel="self" type="application/rss+xml; charset=utf-8" />
+    <description>AquilaLog에서 #재연결 전략 태그로 분류된 글 모음</description>
+    <language>ko-KR</language>
+    <lastBuildDate>Sat, 24 Oct 2026 10:36:14 GMT</lastBuildDate>
+    <item>
+      <title>잠깐 되다가 멈추는 SSE 알림을 운영 가능한 구조로 바꾼 과정</title>
+      <link>https://www.aquilaxk.site/posts/%EC%9E%A0%EA%B9%90-%EB%90%98%EB%8B%A4%EA%B0%80-%EB%A9%88%EC%B6%94%EB%8A%94-sse-%EC%95%8C%EB%A6%BC%EC%9D%84-%EC%9A%B4%EC%98%81-%EA%B0%80%EB%8A%A5%ED%95%9C-%EA%B5%AC%EC%A1%B0%EB%A1%9C-%EB%B0%94%EA%BE%BC-%EA%B3%BC%EC%A0%95</link>
+      <guid isPermaLink="true">https://www.aquilaxk.site/posts/%EC%9E%A0%EA%B9%90-%EB%90%98%EB%8B%A4%EA%B0%80-%EB%A9%88%EC%B6%94%EB%8A%94-sse-%EC%95%8C%EB%A6%BC%EC%9D%84-%EC%9A%B4%EC%98%81-%EA%B0%80%EB%8A%A5%ED%95%9C-%EA%B5%AC%EC%A1%B0%EB%A1%9C-%EB%B0%94%EA%BE%BC-%EA%B3%BC%EC%A0%95</guid>
+      <description>SSE 알림이 &quot;잠깐 되다가 멈추는&quot; 현상을 추적한 트러블슈팅 기록입니다. 단일 원인이 아니라 프록시 버퍼링, 클라이언트 연결 정책, 재연결 누락, 환경 정합성 문제가 복합적으로 얽혀 있었고, 이를 하나씩 풀어간 과정을 공유합니다. 시작하며 안녕하세요, 개인 블로그를…</description>
+      <content:encoded><![CDATA[<blockquote><p><strong>요약:</strong> <code>aquila-blog</code>의 실시간 알림은 처음에는 정상적으로 동작했지만, 네트워크나 배포 환경이 조금만 달라져도 알림이 멈추거나 이벤트가 누락되었습니다. 원인은 하나가 아니었습니다. 프록시 버퍼링, 클라이언트 연결 정책, 재연결 이후의 복구 부재, 환경 변수 불일치가 함께 얽혀 있었습니다. 이 글에서는 서로 다른 장애를 분리해서 진단하고, SSE 전용 프록시 설정과 heartbeat, backoff, <code>Last-Event-ID</code> replay, polling fallback을 조합해 알림 경로를 안정화한 과정을 정리합니다.</p></blockquote>
+<h2>시작하며</h2>
+<p>댓글을 작성한 뒤 다른 계정으로 화면을 확인했는데, 알림 벨의 숫자가 바뀌지 않았습니다.</p>
+<p>새로고침하자 알림은 정상적으로 나타났습니다. 알림 데이터 생성에는 문제가 없었지만, 브라우저까지 실시간으로 전달되는 경로가 중간에 멈추고 있었습니다.</p>
+<p>더 혼란스러웠던 점은 처음부터 완전히 동작하지 않은 것이 아니라는 점이었습니다. 페이지에 접속한 직후에는 정상적으로 알림이 도착하다가, 몇 분이 지나거나 네트워크가 잠시 흔들리면 더 이상 반응하지 않았습니다.</p>
+<p><code>aquila-blog</code>에서는 다음 엔드포인트를 통해 SSE 알림을 전달하고 있었습니다.</p>
+<pre><code class="language-text">/member/api/v1/notifications/stream</code></pre>
+<p>SSE(Server-Sent Events)는 서버가 하나의 HTTP 연결을 유지하면서 브라우저에 이벤트를 계속 전달하는 방식입니다. 알림처럼 서버에서 클라이언트로만 데이터를 보내면 되는 기능에 비교적 단순하게 적용할 수 있습니다.</p>
+<p>문제는 SSE 엔드포인트를 하나 만드는 것만으로 운영 가능한 실시간 알림이 완성되지는 않는다는 점이었습니다.</p>
+<p><strong>연결이 끊기지 않게 만드는 것과, 끊긴 뒤에도 이벤트를 잃지 않게 만드는 것은 서로 다른 문제였습니다.</strong></p>
+<p>이 설명을 기준으로 문제를 다시 나누기 시작했습니다.</p>
+<p>| 항목         | 내용                                                              | | ---------- | --------------------------------------------------------------- | | 주요 증상      | 알림 벨이 갱신되지 않거나 잠깐 동작한 뒤 멈춤                                      | | 데이터 저장     | 정상적으로 처리됨                                                       | | 문제가 발생한 구간 | 서버에서 브라우저까지의 실시간 전달 경로                                          | | 원인         | 프록시, 클라이언트 정책, 재연결, 환경 설정이 복합적으로 작용                             | | 적용한 해결책    | SSE 전용 프록시 처리, heartbeat, backoff, 이벤트 replay, polling fallback | | 관련 커밋      | <code>237cefe</code>, <code>43794d3</code>, <code>b31f14c</code>                                 |</p>
+<p>이 글의 장애 증상, 커밋 정보와 검증 결과는 <code>aquila-blog</code>에서 정리한 트러블슈팅 기록을 기반으로 작성했습니다.</p>
+<p>---</p>
+<h2>새로고침하면 보이는데, 왜 실시간 알림만 멈췄을까</h2>
+<p>처음 확인한 흐름은 다음과 같았습니다.</p>
+<pre><code class="language-text">댓글 또는 답글 작성
+→ 서버에서 알림 데이터 생성
+→ 상대방 브라우저의 알림 벨은 그대로 유지
+→ 페이지 새로고침
+→ 최신 알림과 카운트가 정상적으로 표시</code></pre>
+<p>새로고침했을 때 알림이 나타난다는 것은 알림 생성과 조회 API가 완전히 실패한 상태는 아니라는 의미였습니다.</p>
+<p>따라서 확인 범위를 다음 세 구간으로 나눴습니다.</p>
+<pre><code class="language-text">알림 생성
+→ SSE 이벤트 발행
+→ 프록시를 거쳐 브라우저에 전달</code></pre>
+<p>알림 데이터 생성에는 문제가 없었습니다. SSE 스트림에 이벤트가 전달되는지, 프록시가 응답을 즉시 내보내는지, 브라우저가 연결을 계속 유지하는지가 핵심이었습니다.</p>
+<p>실제 증상도 하나로 고정되어 있지 않았습니다.</p>
+<ul><li>댓글이나 답글을 작성해도 알림 벨에 즉시 반영되지 않았습니다.</li><li>처음에는 동작하다가 몇 분 후부터 알림이 멈춘 것처럼 보였습니다.</li><li>네트워크가 잠시 끊겼다가 복구되면, 단절 구간에 발생한 이벤트가 사라졌습니다.</li><li><code>www</code>와 <code>api</code> 도메인이 분리된 환경에서는 SSE 대신 polling만 사용했습니다.</li><li>배포 환경에 따라 쿠키와 CORS 동작이 달라졌습니다.</li></ul>
+<p>사용자 입장에서는 모두 “알림이 오지 않는다”는 하나의 문제처럼 보입니다. 하지만 내부적으로는 서로 다른 계층에서 발생하는 문제였습니다.</p>
+<pre><code class="language-mermaid">flowchart LR
+    A[&quot;댓글·답글 작성&quot;] --&gt; B[&quot;알림 데이터 생성&quot;]
+    B --&gt; C[&quot;SSE 이벤트 발행&quot;]
+    C --&gt; D[&quot;Caddy 프록시&quot;]
+    D --&gt; E[&quot;브라우저 연결&quot;]
+    E --&gt; F[&quot;알림 벨 갱신&quot;]
+
+    C -. &quot;replay 부재&quot; .-&gt; X[&quot;이벤트 누락&quot;]
+    D -. &quot;버퍼링&quot; .-&gt; Y[&quot;전달 지연&quot;]
+    E -. &quot;재연결 부재&quot; .-&gt; Z[&quot;연결 중단&quot;]</code></pre>
+<p>그렇다면 이 구간 중 어디에서 문제가 발생한 것인지 어떻게 확인해야 할까요?</p>
+<p>저희가 가장 먼저 한 일은 해결 코드를 추가하는 것이 아니라, <strong>같은 시간대에 발생한 다른 오류를 SSE 장애에서 분리하는 것</strong>이었습니다.</p>
+<p>---</p>
+<h2>로그가 많을수록 먼저 해야 할 일: 원인과 노이즈 분리</h2>
+<p>장애 시점의 로그에는 여러 오류가 함께 쌓여 있었습니다.</p>
+<p>처음에는 같은 시간에 발생했다는 이유로 모두 SSE 문제와 연결해 생각했습니다. 그러나 요청 경로와 실패 지점을 하나씩 확인하자 대부분은 별도의 문제였습니다.</p>
+<h3>좋아요 API 500</h3>
+<p>가장 먼저 눈에 띈 오류는 좋아요 요청의 500 응답이었습니다.</p>
+<pre><code class="language-text">POST https://api.aquilaxk.site/post/api/v1/posts/402/like
+500 Internal Server Error</code></pre>
+<p>좋아요 기능도 알림을 발생시킬 수 있기 때문에 SSE 스트림을 중단시키는 원인처럼 보였습니다.</p>
+<p>하지만 좋아요 API 요청과 SSE 연결은 별도의 HTTP 요청이었습니다. 좋아요 API가 실패했다고 해서 이미 열려 있는 SSE 연결이 직접 종료되는 구조는 아니었습니다.</p>
+<p>따라서 이 오류는 별도의 애플리케이션 장애로 분리했습니다.</p>
+<h3>Next.js 라우팅 취소</h3>
+<p>클라이언트에서는 다음 오류도 확인됐습니다.</p>
+<pre><code class="language-text">Error: Loading initial props cancelled</code></pre>
+<p>페이지 이동 중 이전 요청이 취소되면서 발생한 클라이언트 오류였습니다. 발생 시점은 비슷했지만 SSE 스트림 중단과 직접적인 관련은 없었습니다.</p>
+<h3>SMTP 도메인 오타</h3>
+<p>메일 전송 로그에는 다음 오류가 있었습니다.</p>
+<pre><code class="language-text">SSLHandshakeException:
+No subject alternative DNS name matching smtp.gamil.com found.</code></pre>
+<p><code>gmail.com</code> 대신 <code>gamil.com</code>이 설정된 오타였습니다.</p>
+<p>이 오류는 이메일 전송 경로에서 발생한 문제였고, 브라우저에 알림을 전달하는 SSE 경로와는 별개였습니다.</p>
+<h3>배포 헬스체크 오류</h3>
+<p>Blue/Green 배포 과정에서 다음과 같은 로그도 섞여 있었습니다.</p>
+<pre><code class="language-text">The host [back_blue:8080] is not valid
+healthcheck pending: back_blue (status=400)</code></pre>
+<p>배포 과정의 일시적인 헬스체크 실패였습니다. 이것도 SSE 연결 장애와 같은 타임라인에 나타나면서 원인처럼 보였지만, 별도의 배포 문제로 분리해야 했습니다.</p>
+<p>로그를 분류한 결과는 다음과 같았습니다.</p>
+<p>| 로그                 | 초기 추측         | 최종 판정            | | ------------------ | ------------- | ---------------- | | 좋아요 API 500        | SSE 이벤트 발행 실패 | 별도 API 장애        | | Next.js 라우팅 취소     | SSE 연결 중단     | 페이지 전환 과정의 요청 취소 | | SMTP 인증서 오류        | 알림 처리 전체 실패   | 이메일 설정 오타        | | Blue/Green 헬스체크 실패 | SSE 백엔드 장애    | 배포 과정의 별도 오류     | | heartbeat 미수신      | 일시적인 네트워크 문제  | SSE 전달 경로 점검 필요  | | 재연결 후 이벤트 누락       | 조회 지연         | replay 부재        |</p>
+<p>여기서 얻은 첫 번째 기준은 단순했습니다.</p>
+<blockquote><p>같은 시간에 발생한 오류라고 해서 같은 원인에서 발생한 것은 아닙니다.</p></blockquote>
+<p>알림 생성, 실시간 전달, 이메일 전송, 배포 헬스체크를 각각 다른 관측 대상으로 나누자 실제 SSE 문제에 집중할 수 있었습니다.</p>
+<p>---</p>
+<h2>근본 원인은 하나가 아니었습니다</h2>
+<p>노이즈를 제거한 뒤 SSE 스트림 자체를 확인해 보니, 네 가지 문제가 함께 존재했습니다.</p>
+<p>| 계층    | 문제                             | 사용자에게 보인 증상                     | | ----- | ------------------------------ | ------------------------------- | | 프록시   | SSE 응답의 즉시 flush가 보장되지 않음      | 이벤트가 늦게 도착하거나 연결이 멈춘 것처럼 보임     | | 클라이언트 | 도메인이 다르면 무조건 polling 선택        | SSE를 사용할 수 있는 환경에서도 polling만 동작 | | 재연결   | 마지막 이벤트 이후의 누락분을 복구하지 않음       | 네트워크 단절 중 발생한 알림이 영구 누락         | | 환경 설정 | URL, 쿠키 도메인, CORS 설정이 환경별로 불일치 | 특정 배포 환경에서만 연결 또는 인증 실패         |</p>
+<h3>1. 프록시 버퍼링으로 이벤트가 즉시 전달되지 않았습니다</h3>
+<p>브라우저가 직접 Spring 서버에 연결하는 구조가 아니라 Caddy를 거쳐 연결하고 있었습니다.</p>
+<p>SSE는 일반적인 JSON 응답과 달리 연결을 종료하지 않고 데이터를 조금씩 전달합니다. 프록시가 이 데이터를 버퍼에 모았다가 한 번에 전송하면, 서버가 이벤트를 발행해도 브라우저에는 즉시 도착하지 않습니다.</p>
+<p>저희 환경에서는 SSE 경로가 일반 API와 동일한 프록시 설정을 사용하고 있었습니다. 이 때문에 응답을 즉시 내보내야 하는 SSE 특성이 프록시 계층에 명확하게 전달되지 않았습니다.</p>
+<h3>2. 클라이언트의 연결 정책이 지나치게 보수적이었습니다</h3>
+<p>초기 클라이언트는 프런트엔드와 API의 호스트가 다르면 SSE를 사용하지 않고 polling으로 전환했습니다.</p>
+<p>예를 들어 다음과 같은 구성입니다.</p>
+<pre><code class="language-text">프런트엔드: www.aquilaxk.site
+API: api.aquilaxk.site</code></pre>
+<p>두 호스트는 다르지만 동일한 사이트 범위에서 운영될 수 있습니다. 그런데 기존 로직은 호스트 문자열만 비교해 다른 호스트라면 모두 cross-site로 판단했습니다.</p>
+<p>결과적으로 SSE를 사용할 수 있는 배포 환경에서도 polling만 동작했습니다.</p>
+<h3>3. 재연결은 했지만, 누락된 이벤트를 복구하지 못했습니다</h3>
+<p>네트워크 연결은 언제든 끊길 수 있습니다.</p>
+<p>초기 구현에서는 연결이 끊긴 뒤 SSE를 다시 여는 것만 고려했습니다. 재연결 이후부터 발생하는 이벤트는 받을 수 있었지만, 연결이 끊어진 동안 발생한 이벤트는 복구되지 않았습니다.</p>
+<pre><code class="language-text">이벤트 101 수신
+→ 네트워크 단절
+→ 이벤트 102, 103 발생
+→ 네트워크 복구
+→ 이벤트 104부터 다시 수신</code></pre>
+<p>이 구조에서는 <code>102</code>, <code>103</code>이 영구적으로 누락됩니다.</p>
+<p>연결을 다시 여는 것만으로는 충분하지 않았습니다. 클라이언트가 마지막으로 정상 처리한 이벤트를 서버에 알려주고, 서버가 그 이후의 이벤트를 다시 보내야 했습니다.</p>
+<h3>4. 환경 변수의 정합성이 보장되지 않았습니다</h3>
+<p>SSE는 인증 쿠키, CORS, 프런트엔드 URL, API URL의 영향을 함께 받았습니다.</p>
+<p>배포 환경에서는 다음 설정들이 서로 연결되어 있었습니다.</p>
+<ul><li><code>FRONTURL</code></li><li><code>BACKURL</code></li><li><code>COOKIEDOMAIN</code></li><li><code>API_DOMAIN</code></li></ul>
+<p>이 값들이 조금씩 다르면 애플리케이션 자체는 실행되더라도 브라우저에서 인증 쿠키가 전달되지 않거나, 허용되지 않은 origin으로 판단될 수 있습니다.</p>
+<p>개발 환경에서는 정상인데 운영 환경에서만 실패하는 이유도 이 정합성 문제에 있었습니다.</p>
+<p>---</p>
+<h2>해결책을 고른 기준</h2>
+<p>각 원인에는 여러 해결 방법이 있었습니다.</p>
+<p>예를 들어 프록시 문제만 보더라도 Caddy 설정을 수정할 수도 있고, Nginx로 교체할 수도 있으며, 백엔드를 직접 노출할 수도 있습니다.</p>
+<p>저희 팀에서는 가장 기능이 많은 방법보다 현재 서비스 규모와 운영 방식에 맞는 방법을 선택했습니다.</p>
+<p>기준은 네 가지였습니다.</p>
+<ul><li><strong>현재 스택을 유지할 수 있는가</strong></li><li><strong>구현 복잡도에 비해 효과가 충분한가</strong></li><li><strong>근본 경로가 실패해도 기능을 유지할 수 있는가</strong></li><li><strong>운영자의 수동 점검을 줄일 수 있는가</strong></li></ul>
+<p>이 기준으로 다음 구조를 선택했습니다.</p>
+<p>---</p>
+<h2>1. SSE 경로를 프록시에서 별도로 처리했습니다</h2>
+<p>프록시를 교체하는 대신 Caddy에서 SSE 경로만 별도 핸들러로 분리했습니다.</p>
+<p>핵심은 SSE 응답을 버퍼링하지 않고 즉시 전달하도록 <code>flush_interval</code>을 <code>-1</code>로 설정하는 것이었습니다.</p>
+<pre><code class="language-text">일반 API 요청
+→ 기존 reverse proxy 설정 사용
+
+/notifications/stream 요청
+→ SSE 전용 reverse proxy 설정 사용
+→ flush_interval -1</code></pre>
+<p>Nginx로 전환하는 방법도 검토할 수 있었지만, SSE 문제를 해결하기 위해 전체 프록시를 교체하는 것은 변경 범위가 너무 컸습니다.</p>
+<p>백엔드를 프록시 없이 직접 노출하는 방법은 TLS 인증서 관리와 접근 제어 측면에서 운영 환경에 적합하지 않았습니다.</p>
+<p>현재 사용 중인 Caddy를 유지하면서 SSE 경로에 필요한 동작만 명시하는 것이 가장 작은 변경이었습니다.</p>
+<p>---</p>
+<h2>2. same-site에서는 SSE를 우선 사용했습니다</h2>
+<p>클라이언트의 연결 정책도 변경했습니다.</p>
+<p>기존에는 프런트엔드와 API의 호스트가 다르면 polling을 선택했습니다. 변경 후에는 단순한 호스트 일치 여부가 아니라 same-site 여부를 기준으로 판단하도록 개선했습니다.</p>
+<pre><code class="language-text">same-site
+→ SSE 연결 우선
+
+cross-site 또는 SSE 연결 불가
+→ polling fallback</code></pre>
+<p>항상 SSE를 강제하는 방법은 선택하지 않았습니다. 인증 쿠키와 CORS 설정이 맞지 않는 환경까지 무리하게 SSE로 연결하면 장애 범위가 커질 수 있기 때문입니다.</p>
+<p>반대로 항상 polling만 사용하면 실시간 알림을 도입한 의미가 줄어듭니다.</p>
+<p>따라서 정상적인 배포 환경에서는 SSE를 우선 사용하고, 연결이 어려운 환경에서는 polling으로 기능을 유지하도록 구성했습니다.</p>
+<p>---</p>
+<h2>3. heartbeat와 backoff로 연결 수명을 관리했습니다</h2>
+<p>SSE 연결은 오랫동안 데이터가 없으면 프록시나 네트워크 장비에서 비활성 연결로 판단될 수 있습니다.</p>
+<p>서버에서는 20초마다 heartbeat 이벤트를 전송하도록 변경했습니다.</p>
+<pre><code class="language-text">실제 알림이 없음
+→ 20초마다 heartbeat 전송
+→ 프록시와 브라우저가 연결이 살아 있음을 확인</code></pre>
+<p>heartbeat는 사용자에게 표시할 알림이 아닙니다. 연결이 정상적으로 유지되는지 확인하기 위한 신호입니다.</p>
+<p>클라이언트에는 backoff 재연결도 추가했습니다. 연결이 실패할 때마다 즉시 반복해서 재시도하면 서버와 브라우저 모두 불필요한 부하를 받습니다.</p>
+<p>따라서 실패가 반복될수록 재시도 간격을 점진적으로 늘렸습니다.</p>
+<pre><code class="language-text">연결 실패
+→ 짧은 간격으로 재시도
+→ 다시 실패
+→ 재시도 간격 증가
+→ 반복 실패 시 polling 전환</code></pre>
+<p>여기서 중요한 점은 heartbeat와 backoff의 역할이 다르다는 것입니다.</p>
+<p>| 구성               | 역할                      | | ---------------- | ----------------------- | | heartbeat        | 정상 연결이 불필요하게 종료되는 것을 줄임 | | backoff          | 연결 실패가 반복될 때 재시도 부하를 줄임 | | polling fallback | SSE를 복구하지 못해도 알림 기능을 유지 |</p>
+<p>---</p>
+<h2>4. <code>Last-Event-ID</code> 기반 replay를 추가했습니다</h2>
+<p>재연결 이후 누락된 이벤트를 복구하기 위해 각 이벤트에 ID를 부여했습니다.</p>
+<p>클라이언트는 마지막으로 정상 수신한 이벤트의 ID를 저장합니다. 연결이 다시 열릴 때 해당 값을 서버에 전달합니다.</p>
+<pre><code class="language-text">마지막 수신 이벤트 ID: 101
+→ 네트워크 단절
+→ 서버에서 102, 103 생성
+→ 클라이언트 재연결
+→ lastEventId=101 전달
+→ 서버가 102, 103 replay
+→ 이후 실시간 이벤트 수신</code></pre>
+<p>서버에서는 최근 이벤트 100개를 인메모리 버퍼에 보관했습니다.</p>
+<p>현재 <code>aquila-blog</code>가 단일 인스턴스로 운영되고 있다는 점을 고려한 선택이었습니다. Redis Streams와 같은 별도 인프라를 도입하면 멀티 인스턴스 환경에서도 replay를 구현할 수 있지만, 현재 규모에서는 운영 복잡도가 더 커질 수 있었습니다.</p>
+<p>다만 이 선택에는 명확한 한계가 있습니다.</p>
+<ul><li>서버가 재시작되면 인메모리 이벤트가 사라집니다.</li><li>100개보다 오래된 이벤트는 replay할 수 없습니다.</li><li>인스턴스가 여러 개라면 연결된 인스턴스에 따라 replay 결과가 달라질 수 있습니다.</li></ul>
+<p>따라서 인메모리 버퍼는 현재 규모에 맞춘 선택이지, 모든 환경에서 사용할 수 있는 최종 구조는 아닙니다.</p>
+<p>---</p>
+<h2>5. 환경 설정을 <code>doctor.sh</code>로 진단했습니다</h2>
+<p>환경 변수 문제는 코드 리뷰만으로 발견하기 어려웠습니다.</p>
+<p>각 설정이 개별적으로는 올바른 값처럼 보여도, 서로 조합했을 때 쿠키 도메인이나 origin이 맞지 않을 수 있기 때문입니다.</p>
+<p>이를 확인하기 위해 배포 후 실행할 수 있는 진단 스크립트를 추가했습니다.</p>
+<pre><code class="language-bash">bash deploy/homeserver/doctor.sh</code></pre>
+<p>스크립트는 다음 값의 정합성을 확인합니다.</p>
+<pre><code class="language-text">FRONTURL
+BACKURL
+COOKIEDOMAIN
+API_DOMAIN</code></pre>
+<p>특히 다음과 같은 상황을 경고 대상으로 삼았습니다.</p>
+<pre><code class="language-text">FRONTURL/BACKURL are cross-site
+COOKIEDOMAIN does not match ...
+API_DOMAIN does not match BACKURL ...</code></pre>
+<p>CI 파이프라인에서 모든 환경 값을 자동 검증하는 방식도 검토할 수 있습니다. 다만 당시에는 GitHub Actions, GHCR, Blue/Green 배포 전반을 수정해야 했기 때문에 변경 범위를 줄이기 위해 독립적인 진단 스크립트부터 적용했습니다.</p>
+<p>수동 체크리스트 대신 실행 가능한 도구를 만든 이유는 분명했습니다.</p>
+<p><strong>한 번 발생한 설정 실수를 운영자가 매번 기억해서 막도록 두지 않기 위해서였습니다.</strong></p>
+<p>---</p>
+<h2>최종 알림 흐름</h2>
+<p>변경 후 알림은 다음 순서로 동작합니다.</p>
+<pre><code class="language-mermaid">sequenceDiagram
+    participant B as Browser
+    participant C as Caddy
+    participant A as Spring Controller
+    participant S as SSE Service
+
+    B-&gt;&gt;C: GET /notifications/stream?lastEventId=...
+    C-&gt;&gt;A: SSE 전용 proxy, 즉시 flush
+    A-&gt;&gt;S: subscribe(memberId, lastEventId)
+    S--&gt;&gt;A: 누락 이벤트 replay
+    A--&gt;&gt;B: replay 이벤트 전달
+    S--&gt;&gt;A: 신규 알림 이벤트
+    A--&gt;&gt;B: 실시간 이벤트 전달
+    A--&gt;&gt;B: 20초마다 heartbeat
+
+    Note over B: 연결 실패 시 backoff 재시도
+    Note over B: 반복 실패 시 polling fallback</code></pre>
+<p>구성별 역할은 다음과 같이 정리할 수 있습니다.</p>
+<p>| 구성                     | 해결하는 문제                   | | ---------------------- | ------------------------- | | Caddy SSE 전용 경로        | 프록시 버퍼링과 전달 지연            | | <code>flush_interval -1</code>    | 이벤트 발생 즉시 브라우저로 전달        | | heartbeat              | 장시간 무응답 연결 종료 방지          | | backoff                | 반복 재연결로 인한 부하 감소          | | 이벤트 ID                 | 클라이언트가 마지막 처리 위치를 추적      | | <code>Last-Event-ID</code> replay | 네트워크 단절 중 누락된 이벤트 복구      | | same-site SSE 우선       | 사용할 수 있는 환경에서 실시간 연결 활용   | | polling fallback       | SSE 장애 시에도 알림 기능 유지       | | <code>doctor.sh</code>            | 도메인, 쿠키, CORS 관련 설정 오류 탐지 |</p>
+<p>---</p>
+<h2>실제 적용은 세 단계로 진행했습니다</h2>
+<p>처음부터 최종 구조를 한 번에 설계한 것은 아니었습니다.</p>
+<p>장애를 경험하고 원인을 분리하면서 세 번의 커밋에 걸쳐 보완했습니다.</p>
+<h3><code>237cefe</code>: SSE 최초 도입</h3>
+<p>첫 번째 커밋에서는 SSE 알림의 기본 흐름을 구현했습니다.</p>
+<p>주요 대상은 다음과 같았습니다.</p>
+<pre><code class="language-text">back/.../ApiV1MemberNotificationController.kt
+back/.../MemberNotificationSseService.kt
+front/src/layouts/RootLayout/Header/NotificationBell.tsx</code></pre>
+<p>이 단계의 목표는 알림 이벤트를 브라우저까지 전달하는 것이었습니다.</p>
+<pre><code class="language-text">알림 발생
+→ 서버에서 SSE 이벤트 전송
+→ NotificationBell 갱신</code></pre>
+<p>로컬 환경과 짧은 테스트에서는 정상적으로 동작했습니다. 하지만 다음 상황은 충분히 고려하지 못했습니다.</p>
+<ul><li>네트워크가 순간적으로 끊기는 경우</li><li>오랫동안 알림 이벤트가 없는 경우</li><li>프록시가 스트림을 버퍼링하는 경우</li><li>재연결 사이에 이벤트가 발생하는 경우</li><li>배포 환경의 도메인 구성이 다른 경우</li></ul>
+<p>“처음 연결된다”와 “운영 중 계속 동작한다”를 같은 문제로 본 것이 초기 구현의 한계였습니다.</p>
+<h3><code>43794d3</code>: 연결 유지와 재시도 보강</h3>
+<p>두 번째 커밋에서는 잠시 동작한 뒤 멈추는 문제를 다뤘습니다.</p>
+<p>적용한 내용은 다음과 같습니다.</p>
+<ul><li>서버에서 20초마다 heartbeat 전송</li><li>클라이언트에 backoff 재연결 추가</li><li>Caddy에 SSE 전용 핸들러 추가</li><li><code>flush_interval -1</code> 설정</li></ul>
+<p>관련 파일은 다음과 같았습니다.</p>
+<pre><code class="language-text">deploy/homeserver/Caddyfile
+back/.../MemberNotificationSseService.kt
+front/.../NotificationBell.tsx</code></pre>
+<p>이 변경으로 연결이 아무 이유 없이 종료되거나, 프록시 버퍼링 때문에 이벤트가 늦게 전달되는 문제를 줄일 수 있었습니다.</p>
+<p>다만 연결이 끊어진 동안 발생한 이벤트는 여전히 복구하지 못했습니다.</p>
+<h3><code>b31f14c</code>: 누락 복구와 환경 정합성 보강</h3>
+<p>세 번째 커밋에서는 재연결 이후의 데이터 복구와 배포 환경 문제를 다뤘습니다.</p>
+<p>적용 범위는 다음과 같습니다.</p>
+<ul><li>최근 이벤트 100개를 서버 메모리에 보관</li><li><code>Last-Event-ID</code>를 기준으로 누락 이벤트 replay</li><li>클라이언트에서 <code>event.lastEventId</code> 추적</li><li>stream 응답 헤더 명시</li><li>CORS 허용 origin 보강</li><li>same-site 판단 로직 개선</li><li><code>doctor.sh</code> 환경 진단 스크립트 추가</li></ul>
+<p>관련 파일은 다음과 같았습니다.</p>
+<pre><code class="language-text">back/.../ApiV1MemberNotificationController.kt
+back/.../MemberNotificationSseService.kt
+front/.../NotificationBell.tsx
+back/.../SecurityConfig.kt
+deploy/homeserver/doctor.sh</code></pre>
+<p>이 단계에서 단순한 재연결을 넘어, <strong>끊긴 구간을 복구하는 연결</strong>로 구조가 바뀌었습니다.</p>
+<p>---</p>
+<h2>Before / After</h2>
+<p>적용 전후의 차이는 다음과 같았습니다.</p>
+<p>| 검증 항목             | Before                   | After                         | | ----------------- | ------------------------ | ----------------------------- | | 댓글·답글 알림          | 수 분 동안 반영되지 않거나 새로고침 필요  | 약 1~2초 안에 알림 벨 카운트 반영         | | 장시간 이벤트 없음        | 프록시나 브라우저에서 연결이 종료될 수 있음 | 20초 간격 heartbeat로 연결 유지       | | 순간적인 네트워크 단절      | 단절 구간의 이벤트가 영구적으로 누락     | 마지막 이벤트 ID 이후의 알림 replay      | | <code>www</code>·<code>api</code> 분리 환경 | 호스트가 다르면 polling만 선택     | same-site라면 SSE 우선 연결         | | SSE 반복 실패         | 실시간 알림 기능 중단             | backoff 재시도 후 polling으로 기능 유지 | | 환경 설정 확인          | 운영자가 URL과 쿠키 설정을 수동으로 비교 | <code>doctor.sh</code>로 주요 불일치 진단        |</p>
+<p>작업 단계도 달라졌습니다.</p>
+<h3>Before</h3>
+<pre><code class="language-text">SSE 연결
+→ 연결 종료
+→ 다시 연결
+→ 단절 구간 이벤트 유실
+→ 사용자가 새로고침</code></pre>
+<h3>After</h3>
+<pre><code class="language-text">SSE 연결
+→ heartbeat로 연결 유지
+→ 연결 종료 감지
+→ backoff 재연결
+→ Last-Event-ID 전달
+→ 누락 이벤트 replay
+→ 반복 실패 시 polling fallback</code></pre>
+<p>원문에서 기록한 여섯 개 검증 항목은 모두 통과했습니다. 수정 이후 관찰 범위에서는 SSE 관련 운영 문의도 발생하지 않았습니다.</p>
+<p>다만 별도의 장기 부하 테스트나 대규모 표본을 이용한 결과는 아닙니다. 알림 도착 시간과 운영 문의 수는 <code>aquila-blog</code>의 현재 배포 규모에서 확인한 값이며, 다른 프로젝트에 그대로 일반화하기는 어렵습니다.</p>
+<p>---</p>
+<h2>polling fallback은 임시방편이 아니었을까</h2>
+<p>polling만 추가하고 SSE 문제를 그대로 둔다면 임시방편에 가깝습니다.</p>
+<p>하지만 이번 구조에서는 polling을 먼저 선택하지 않았습니다.</p>
+<pre><code class="language-text">SSE 근본 경로 안정화
+→ 연결 유지와 재연결 구현
+→ 누락 이벤트 복구
+→ 환경 설정 진단
+→ 마지막 안전망으로 polling 추가</code></pre>
+<p>즉, fallback이 장애를 숨기는 역할을 하지 않도록 했습니다.</p>
+<p>SSE 연결이 실패하면 클라이언트는 먼저 backoff 방식으로 재연결을 시도합니다. 재연결 시 마지막 이벤트 이후의 데이터를 replay합니다. 이러한 시도에도 연결을 복구하지 못했을 때 polling으로 전환합니다.</p>
+<p>| 접근                         | 평가                    | | -------------------------- | --------------------- | | SSE 문제를 두고 polling만 추가     | 근본 원인을 숨길 가능성이 있음     | | SSE를 무한 재시도                | 서버와 클라이언트에 불필요한 부하 발생 | | SSE 실패 시 알림 기능 중단          | 사용자 기능 가용성이 낮음        | | SSE 안정화 후 polling fallback | 실시간성과 가용성을 함께 확보      |</p>
+<p>fallback의 목적은 SSE가 정상인 것처럼 보이게 만드는 것이 아닙니다.</p>
+<p><strong>실시간 연결이 실패하더라도 사용자가 알림 기능 자체를 잃지 않게 만드는 것</strong>이 목적입니다.</p>
+<p>---</p>
+<h2>운영하면서 세운 기준</h2>
+<p>이번 문제를 해결한 뒤 SSE 알림을 운영할 때 확인해야 할 기준도 정리했습니다.</p>
+<h3>1. 연결 성공과 운영 안정성을 구분합니다</h3>
+<p>개발자 도구에서 SSE 요청이 <code>200 OK</code>로 열렸다고 해서 구현이 끝난 것은 아닙니다.</p>
+<p>다음 상황까지 확인해야 합니다.</p>
+<ul><li>이벤트가 없을 때도 연결이 유지되는가</li><li>프록시가 응답을 즉시 전달하는가</li><li>네트워크 단절 후 다시 연결되는가</li><li>단절 중 발생한 이벤트를 복구하는가</li><li>반복 실패 시 사용자 기능이 유지되는가</li></ul>
+<p>초기 연결 성공만 확인하면 “잠깐 되다가 멈추는” 문제를 놓치기 쉽습니다.</p>
+<h3>2. 재연결과 복구를 하나의 기능으로 봅니다</h3>
+<p>연결을 다시 여는 것은 전송 경로만 복구합니다.</p>
+<p>누락된 데이터까지 복구하려면 마지막으로 처리한 이벤트의 위치를 저장해야 합니다.</p>
+<pre><code class="language-text">재연결
+≠
+누락 복구</code></pre>
+<p>이벤트 ID와 replay 정책이 없다면 재연결 이후에도 사용자에게 보이는 알림 상태는 불완전할 수 있습니다.</p>
+<h3>3. 프록시를 애플리케이션 밖의 문제로 취급하지 않습니다</h3>
+<p>Spring 서버가 정상적으로 이벤트를 전송해도 Caddy, Nginx, CDN 또는 터널이 데이터를 버퍼링할 수 있습니다.</p>
+<p>SSE 장애를 조사할 때는 다음 구간을 함께 확인해야 합니다.</p>
+<pre><code class="language-text">브라우저
+→ CDN 또는 터널
+→ reverse proxy
+→ 애플리케이션 서버</code></pre>
+<p>애플리케이션 로그만 확인하면 서버가 이벤트를 발행했다는 사실까지만 알 수 있습니다. 그 이벤트가 실제 브라우저에 도착했는지는 별도의 관측이 필요합니다.</p>
+<h3>4. fallback은 근본 장애를 감추지 않게 설계합니다</h3>
+<p>polling으로 전환했다고 해서 SSE 장애를 해결한 것은 아닙니다.</p>
+<p>운영에서는 다음 정보를 구분해서 기록해야 합니다.</p>
+<ul><li>현재 SSE로 연결된 클라이언트 수</li><li>재연결 시도 횟수</li><li>polling으로 전환된 횟수</li><li>heartbeat 미수신 횟수</li><li>replay된 이벤트 수</li><li>replay할 수 없었던 이벤트 수</li></ul>
+<p>현재 초안에는 이 지표들의 실측값이 포함되어 있지 않습니다. 이후 관측 체계를 확장한다면 우선 수집할 항목입니다.</p>
+<h3>5. 환경 설정은 문서보다 실행 가능한 검증으로 관리합니다</h3>
+<p><code>FRONTURL</code>과 <code>COOKIEDOMAIN</code>을 문서에 적어 두는 것만으로는 설정 오류를 막기 어렵습니다.</p>
+<p>문서는 오래되거나 운영자가 일부 항목을 놓칠 수 있습니다. 반면 진단 스크립트나 CI 검증은 잘못된 조합을 반복해서 확인할 수 있습니다.</p>
+<p>저희는 작은 범위의 <code>doctor.sh</code>부터 시작했습니다. 이후 필요하면 같은 규칙을 CI 배포 게이트로 옮길 수 있습니다.</p>
+<p>---</p>
+<h2>장애가 다시 발생했을 때의 Runbook</h2>
+<p>비슷한 문제가 다시 발생하면 다음 순서로 확인합니다.</p>
+<pre><code class="language-mermaid">flowchart TD
+    A[&quot;1. stream 요청 확인&quot;] --&gt; B{&quot;200 응답이며\ntext/event-stream인가?&quot;}
+    B -- &quot;아니요&quot; --&gt; C[&quot;인증·CORS·쿠키·프록시 점검&quot;]
+    B -- &quot;예&quot; --&gt; D{&quot;20초 안에\nheartbeat가 도착하는가?&quot;}
+    D -- &quot;아니요&quot; --&gt; E[&quot;프록시 flush와 서버 heartbeat 점검&quot;]
+    D -- &quot;예&quot; --&gt; F{&quot;네트워크 단절 후\n재연결되는가?&quot;}
+    F -- &quot;아니요&quot; --&gt; G[&quot;클라이언트 backoff 로직 점검&quot;]
+    F -- &quot;예&quot; --&gt; H{&quot;누락 이벤트가\nreplay되는가?&quot;}
+    H -- &quot;아니요&quot; --&gt; I[&quot;lastEventId와 서버 버퍼 점검&quot;]
+    H -- &quot;예&quot; --&gt; J[&quot;SSE 정상\n별도 장애 분리 진단&quot;]</code></pre>
+<h3>1. 스트림 응답 확인</h3>
+<p>브라우저 개발자 도구에서 다음 항목을 확인합니다.</p>
+<pre><code class="language-text">상태 코드: 200
+Content-Type: text/event-stream
+요청 상태: 연결이 종료되지 않고 유지</code></pre>
+<p>응답 자체가 열리지 않는다면 먼저 인증, 쿠키, CORS와 프록시 라우팅을 확인합니다.</p>
+<h3>2. heartbeat 확인</h3>
+<p>실제 알림이 발생하지 않더라도 20초 안에 heartbeat가 도착해야 합니다.</p>
+<p>heartbeat가 서버 로그에는 기록되지만 브라우저에는 도착하지 않는다면 프록시 버퍼링 가능성이 큽니다.</p>
+<h3>3. 재연결 확인</h3>
+<p>브라우저 네트워크를 잠시 오프라인으로 전환했다가 복구합니다.</p>
+<p>이후 클라이언트가 재연결을 시도하는지, 실패가 반복될 때 재시도 간격이 늘어나는지 확인합니다.</p>
+<h3>4. replay 확인</h3>
+<p>네트워크가 끊어진 상태에서 새로운 알림을 생성합니다.</p>
+<p>연결을 복구한 뒤 해당 알림이 전달된다면 <code>Last-Event-ID</code> 기반 replay가 정상적으로 동작하는 것입니다.</p>
+<h3>5. 환경 설정 확인</h3>
+<p>마지막으로 진단 스크립트를 실행합니다.</p>
+<pre><code class="language-bash">bash deploy/homeserver/doctor.sh</code></pre>
+<p>SSE만 보지 않고 별도로 발생한 좋아요 API, SMTP, 배포 헬스체크 오류도 각각 분리해서 확인합니다.</p>
+<p>---</p>
+<h2>이런 상황에서 적용하기 좋습니다</h2>
+<p>이번 구조는 다음 조건을 가진 서비스에 적합합니다.</p>
+<ul><li>서버에서 브라우저로 단방향 알림을 보내는 경우</li><li>알림 빈도가 비교적 높지 않은 경우</li><li>WebSocket의 양방향 통신까지는 필요하지 않은 경우</li><li>프록시와 애플리케이션 서버를 직접 설정할 수 있는 경우</li><li>연결이 잠시 끊겨도 누락 이벤트를 복구해야 하는 경우</li><li>SSE 실패 시 polling으로 기능을 유지할 수 있는 경우</li><li>현재 서비스가 단일 인스턴스이거나 이벤트 버퍼의 범위가 명확한 경우</li></ul>
+<p>예를 들어 <code>aquila-blog</code>의 댓글, 답글, 좋아요 알림처럼 서버에서 사용자에게 상태 변경을 알려주는 기능에는 잘 맞았습니다.</p>
+<p>반대로 다음 상황에서는 현재 구조를 그대로 사용하기 어렵습니다.</p>
+<ul><li>클라이언트와 서버가 빈번하게 양방향 메시지를 주고받아야 하는 경우</li><li>서버 인스턴스가 여러 개이며 모든 인스턴스에서 동일한 replay가 필요할 때</li><li>서버 재시작 이후에도 이벤트를 반드시 복구해야 하는 경우</li><li>이벤트가 매우 빠르게 발생해 인메모리 100개 버퍼가 금방 소진되는 경우</li><li>사용자별 순서 보장과 장기 보관이 필요한 경우</li></ul>
+<p>이런 환경에서는 Redis Streams, 메시지 브로커 또는 영속 이벤트 로그를 검토해야 합니다.</p>
+<p>---</p>
+<h2>남아 있는 한계</h2>
+<p>현재 구조는 이전보다 안정적이지만 완성된 최종 구조는 아닙니다.</p>
+<h3>인메모리 버퍼는 서버 재시작을 견디지 못합니다</h3>
+<p>최근 이벤트 100개가 애플리케이션 메모리에 저장됩니다.</p>
+<p>따라서 배포나 장애로 서버가 재시작되면 replay 데이터가 사라집니다. 재시작 직전과 직후 사이의 이벤트를 반드시 복구해야 한다면 영속 저장소가 필요합니다.</p>
+<h3>멀티 인스턴스에서는 이벤트가 분산될 수 있습니다</h3>
+<p>현재 방식은 단일 인스턴스를 전제로 합니다.</p>
+<p>두 개 이상의 서버가 동작하면 알림 이벤트를 생성한 인스턴스와 사용자가 연결된 인스턴스가 달라질 수 있습니다. 각 인스턴스의 메모리 버퍼도 서로 공유되지 않습니다.</p>
+<p>스케일 아웃 시에는 다음과 같은 구조가 필요합니다.</p>
+<pre><code class="language-text">알림 이벤트 발생
+→ 중앙 메시지 스트림에 기록
+→ 각 애플리케이션 인스턴스가 이벤트 구독
+→ 연결된 사용자에게 전달
+→ Last-Event-ID 기준 중앙 replay</code></pre>
+<h3>프록시와 터널 정책 변화의 영향을 받습니다</h3>
+<p>Cloudflare Tunnel이나 Caddy 설정이 변경되면 장기 연결 처리 방식도 달라질 수 있습니다.</p>
+<p>배포 후 단순한 HTTP 헬스체크만 통과했다고 SSE까지 정상이라고 판단하기는 어렵습니다. 실제 스트림을 열고 heartbeat를 확인하는 synthetic check가 추가로 필요합니다.</p>
+<h3>fallback이 동작하면 장애를 늦게 발견할 수 있습니다</h3>
+<p>polling fallback 덕분에 사용자는 알림을 계속 받을 수 있습니다.</p>
+<p>하지만 운영자가 SSE 실패를 별도로 관측하지 않으면, 모든 사용자가 polling을 사용하고 있어도 기능이 정상인 것으로 오해할 수 있습니다.</p>
+<p>따라서 다음 단계에서는 연결 방식별 지표가 필요합니다.</p>
+<pre><code class="language-text">SSE 연결 성공률
+평균 연결 유지 시간
+재연결 횟수
+polling 전환 비율
+replay 이벤트 수
+heartbeat 누락 횟수</code></pre>
+<p>현재 프로젝트에서는 이 수치가 별도로 측정되지 않았기 때문에 임의의 성과 값은 제시하지 않습니다.</p>
+<p>---</p>
+<h2>다음 단계</h2>
+<p>현재 구조에서 우선순위가 높은 개선 사항은 세 가지입니다.</p>
+<h3>1. SSE synthetic check 추가</h3>
+<p>배포 후 테스트 계정으로 SSE 연결을 열고, heartbeat와 테스트 이벤트가 실제로 도착하는지 확인합니다.</p>
+<pre><code class="language-text">배포 완료
+→ 테스트 SSE 연결
+→ heartbeat 수신 확인
+→ 테스트 알림 생성
+→ 이벤트 도착 확인
+→ 배포 승격</code></pre>
+<p>일반적인 API 헬스체크와 SSE 헬스체크를 분리할 필요가 있습니다.</p>
+<h3>2. fallback 전환 지표 수집</h3>
+<p>클라이언트가 polling으로 전환한 횟수를 수집하면, 사용자가 문제를 신고하기 전에 SSE 장애를 발견할 수 있습니다.</p>
+<p>fallback은 기능을 유지하는 장치이면서 동시에 장애를 보여주는 신호가 되어야 합니다.</p>
+<h3>3. 영속 replay 구조 검토</h3>
+<p>멀티 인스턴스 전환이나 서버 재시작 이후의 복구가 중요해지는 시점에는 인메모리 버퍼를 교체해야 합니다.</p>
+<p>다만 현재 규모에서 미리 Redis와 메시지 브로커를 도입하기보다, 다음 조건이 나타났을 때 전환하는 편이 적절합니다.</p>
+<ul><li>단일 인스턴스 제약이 실제 확장 병목이 될 때</li><li>서버 재시작 중 이벤트 유실이 서비스 요구사항을 위반할 때</li><li>100개 버퍼를 초과하는 상황이 반복될 때</li><li>인스턴스 간 이벤트 공유가 필요해질 때</li></ul>
+<p>---</p>
+<h2>마치며</h2>
+<p>처음에는 SSE 컨트롤러나 알림 생성 로직에서 하나의 버그를 찾으면 해결될 것이라고 생각했습니다.</p>
+<p>하지만 실제 원인은 여러 계층에 흩어져 있었습니다.</p>
+<pre><code class="language-text">프록시의 즉시 flush
++ 연결을 유지하는 heartbeat
++ 실패 부하를 줄이는 backoff
++ 누락을 복구하는 Last-Event-ID replay
++ 사용할 수 있는 환경을 구분하는 same-site 정책
++ 기능을 유지하는 polling fallback
++ 환경 오류를 찾는 자동 진단</code></pre>
+<p>이번 경험에서 가장 중요했던 변화는 SSE를 단순한 API 하나가 아니라 <strong>오랫동안 유지되고, 끊어지고, 다시 복구되어야 하는 전달 경로</strong>로 보기 시작한 것입니다.</p>
+<p>실시간 기능은 연결되는 순간보다 연결이 끊어진 순간에 구조의 차이가 드러납니다.</p>
+<p>처음부터 모든 인프라를 도입할 필요는 없습니다. 현재 서비스 규모에 맞춰 heartbeat와 재연결부터 시작하고, 누락 복구가 필요해지는 시점에 이벤트 ID와 replay를 추가할 수 있습니다.</p>
+<p>다만 한 가지는 처음부터 확인하는 편이 좋습니다.</p>
+<p><strong>재연결 이후 사용자가 놓친 이벤트를 어떻게 복구할 것인지가 정해져 있지 않다면, 아직 실시간 알림의 실패 시나리오는 완성되지 않은 상태입니다.</strong></p>]]></content:encoded>
+      <enclosure url="https://www.aquilaxk.site/post-images/55235ec0-fd7b-4c08-a3d0-90278d043dab.jpg" length="112503" type="image/jpeg" />
+      <dc:creator>aquila</dc:creator>
+      <category>실시간 알림</category>
+      <category>프록시 설정</category>
+      <category>재연결 전략</category>
+      <category>트러블슈팅</category>
+      <pubDate>Tue, 24 Mar 2026 06:19:36 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,173 @@
+/**
+ * Cleanroom Korean Hangul choseong (initial consonant) and jamo decomposition helpers
+ * for static client search.
+ *
+ * Reference: toss/es-hangul (MIT, src/core/getChoseong/getChoseong.ts)
+ */
+
+const HANGUL_SYLLABLE_START = 0xac00
+const HANGUL_SYLLABLE_END = 0xd7a3
+const CHOSEONG_INTERVAL = 588 // 21 * 28
+const JUNGSEONG_INTERVAL = 28
+
+const CHOSEONG_TABLE = [
+  "ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ",
+  "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
+] as const
+
+const JUNGSEONG_TABLE = [
+  "ㅏ", "ㅐ", "ㅑ", "ㅒ", "ㅓ", "ㅔ", "ㅕ", "ㅖ", "ㅗ", "ㅘ",
+  "ㅙ", "ㅚ", "ㅛ", "ㅜ", "ㅝ", "ㅞ", "ㅟ", "ㅠ", "ㅡ", "ㅢ", "ㅣ",
+] as const
+
+const JONGSEONG_TABLE = [
+  "", "ㄱ", "ㄲ", "ㄳ", "ㄴ", "ㄵ", "ㄶ", "ㄷ", "ㄹ", "ㄺ",
+  "ㄻ", "ㄼ", "ㄽ", "ㄾ", "ㄿ", "ㅀ", "ㅁ", "ㅂ", "ㅄ", "ㅅ",
+  "ㅆ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
+] as const
+
+const isCompatConsonantCode = (code: number): boolean => code >= 0x3131 && code <= 0x314e
+const isLeadingJamoCode = (code: number): boolean => code >= 0x1100 && code <= 0x1112
+const isVowelJamoCode = (code: number): boolean => code >= 0x1161 && code <= 0x1175
+const isHangulSyllableCode = (code: number): boolean =>
+  code >= HANGUL_SYLLABLE_START && code <= HANGUL_SYLLABLE_END
+const isHangulJamoOrSyllableCode = (code: number): boolean =>
+  isHangulSyllableCode(code) ||
+  (code >= 0x3131 && code <= 0x3163) ||
+  isLeadingJamoCode(code) ||
+  isVowelJamoCode(code)
+
+/**
+ * Normalizes NFKC conjoining Hangul Jamo (U+1100..U+1112, U+1161..U+1175) back to
+ * Compatibility Jamo (U+3131..U+3163) so choseong/jamo queries work identically
+ * before and after NFKC normalization.
+ */
+export const normalizeHangulJamoToCompat = (input: string): string => {
+  if (!input) return ""
+  let out = ""
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i)
+    if (isLeadingJamoCode(code)) {
+      out += CHOSEONG_TABLE[code - 0x1100] ?? input[i]
+    } else if (isVowelJamoCode(code)) {
+      out += JUNGSEONG_TABLE[code - 0x1161] ?? input[i]
+    } else {
+      out += input[i]
+    }
+  }
+  return out
+}
+
+/**
+ * Extracts Hangul initial consonants (choseong) while keeping exact 1:1 character
+ * offset alignment with the input string (every syllable maps to 1 choseong char).
+ */
+export const extractHangulChoseong = (input: string): string => {
+  if (!input) return ""
+  const normalized = normalizeHangulJamoToCompat(input.normalize("NFC"))
+  let out = ""
+  for (let i = 0; i < normalized.length; i += 1) {
+    const code = normalized.charCodeAt(i)
+    if (isHangulSyllableCode(code)) {
+      const choIdx = Math.floor((code - HANGUL_SYLLABLE_START) / CHOSEONG_INTERVAL)
+      out += CHOSEONG_TABLE[choIdx] ?? normalized[i]
+    } else {
+      out += normalized[i]
+    }
+  }
+  return out
+}
+
+/**
+ * Decomposes Hangul syllables into compatibility jamo sequences so partial-syllable
+ * prefix queries (e.g. "부하 테ㅅ" matching "부하 테스트") match accurately.
+ */
+export const decomposeHangulJamo = (input: string): string => {
+  if (!input) return ""
+  const normalized = normalizeHangulJamoToCompat(input.normalize("NFC").toLowerCase())
+  let out = ""
+  for (let i = 0; i < normalized.length; i += 1) {
+    const code = normalized.charCodeAt(i)
+    if (isHangulSyllableCode(code)) {
+      const offset = code - HANGUL_SYLLABLE_START
+      const choIdx = Math.floor(offset / CHOSEONG_INTERVAL)
+      const jungIdx = Math.floor((offset % CHOSEONG_INTERVAL) / JUNGSEONG_INTERVAL)
+      const jongIdx = offset % JUNGSEONG_INTERVAL
+      out += CHOSEONG_TABLE[choIdx]! + JUNGSEONG_TABLE[jungIdx]! + JONGSEONG_TABLE[jongIdx]!
+    } else {
+      out += normalized[i]
+    }
+  }
+  return out
+}
+
+export const isChoseongOnlyToken = (token: string): boolean => {
+  if (!token) return false
+  const compat = normalizeHangulJamoToCompat(token)
+  let hasConsonant = false
+  for (let i = 0; i < compat.length; i += 1) {
+    const code = compat.charCodeAt(i)
+    if (isCompatConsonantCode(code)) {
+      hasConsonant = true
+      continue
+    }
+    return false
+  }
+  return hasConsonant
+}
+
+export const hasHangulJamoToken = (token: string): boolean => {
+  for (let i = 0; i < token.length; i += 1) {
+    const code = token.charCodeAt(i)
+    if ((code >= 0x3131 && code <= 0x3163) || isLeadingJamoCode(code) || isVowelJamoCode(code)) {
+      return true
+    }
+  }
+  return false
+}
+
+export const hasAnyHangul = (text: string): boolean => {
+  for (let i = 0; i < text.length; i += 1) {
+    if (isHangulJamoOrSyllableCode(text.charCodeAt(i))) return true
+  }
+  return false
+}
+
+/**
+ * Checks whether `haystack` matches `token` via exact substring, choseong sequence,
+ * or partial jamo decomposition.
+ */
+export const matchesHangulAwareToken = (
+  haystackLower: string,
+  haystackChoseong: string,
+  token: string,
+  tokenIsChoseong: boolean,
+  tokenHasJamo: boolean,
+  tokenJamo: string
+): boolean => {
+  if (!haystackLower || !token) return false
+  if (haystackLower.includes(token)) return true
+  const compatToken = normalizeHangulJamoToCompat(token)
+  if (tokenIsChoseong && haystackChoseong.includes(compatToken)) return true
+  if (tokenHasJamo && tokenJamo && decomposeHangulJamo(haystackLower).includes(tokenJamo)) {
+    return true
+  }
+  return false
+}
+
+/**
+ * Finds the best character offset in `bodyText` for a token, supporting both exact
+ * lowercase match and 1:1 offset-aligned choseong match.
+ */
+export const findHangulAwareMatchIndex = (
+  bodyLower: string,
+  bodyChoseong: string | null,
+  token: string
+): number => {
+  const exactIdx = bodyLower.indexOf(token)
+  if (exactIdx >= 0) return exactIdx
+  if (bodyChoseong && isChoseongOnlyToken(token)) {
+    return bodyChoseong.indexOf(normalizeHangulJamoToCompat(token))
+  }
+  return -1
+}

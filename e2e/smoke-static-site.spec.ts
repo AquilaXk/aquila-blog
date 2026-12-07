@@ -277,4 +277,61 @@ test.describe("Static GitHub Pages export smoke suite", () => {
         .toBeLessThanOrEqual(1)
     }
   })
+
+  test("serves build-time Shiki & prerendered Mermaid SVGs, Hangul choseong search, /tags archive + tag RSS, llms-full.txt, raw .md, and 1200x630 OG card", async ({
+    page,
+    request,
+  }) => {
+    // 1. Korean choseong search on home feed uses chunked MiniSearch + Hangul choseong
+    await page.goto("/")
+    const searchInput = page.locator('input[type="search"]').first()
+    await searchInput.fill("ㅂㅎ ㅌㅅㅌ")
+    const cards = page.locator('[data-ui="feed-post-card"]')
+    await expect(cards.first()).toContainText("부하 테스트")
+    await searchInput.fill("")
+
+    // 2. Post detail serves build-time pre-rendered Shiki code blocks and pre-rendered Mermaid SVGs
+    await page.goto("/posts/507")
+    await expect(page.locator('[data-mermaid-prerendered="true"] svg').first()).toBeVisible()
+    await expect(page.locator('[data-shiki-highlighted="true"]').first()).toBeVisible()
+
+    // Clicking a pre-rendered Mermaid diagram opens the interactive pan/zoom overlay without client mermaid bundle
+    await page.locator('[data-mermaid-prerendered="true"]').first().click()
+    const overlay = page.locator('[data-aq-mermaid-overlay="true"]')
+    await expect(overlay).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(overlay).toHaveCount(0)
+
+    // 3. Static tag archive routes (/tags and /tags/JWT) render cleanly with tag RSS link
+    await page.goto("/tags")
+    await expect(page.locator('[data-ui="tags-archive-page"]')).toBeVisible()
+    await page.locator('a[href="/tags/JWT"]').first().click()
+    await expect(page).toHaveURL(/\/tags\/JWT$/)
+    await expect(page.locator('[data-ui="tag-detail-page"] h1')).toHaveText("#JWT")
+    await expect(page.locator('a[href="/tags/JWT/rss.xml"]')).toBeVisible()
+
+    // 4. Static SEO/feed/LLM/OG artifacts
+    const tagRss = await request.get("/tags/JWT/rss.xml")
+    expect(tagRss.status()).toBe(200)
+    expect(await tagRss.text()).toContain("<content:encoded><![CDATA[")
+
+    const rssXsl = await request.get("/rss.xsl")
+    expect(rssXsl.status()).toBe(200)
+    expect(await rssXsl.text()).toContain("<xsl:stylesheet")
+
+    const llmsFull = await request.get("/llms-full.txt")
+    expect(llmsFull.status()).toBe(200)
+    expect(await llmsFull.text()).toContain("Stateless란 무엇인가?")
+
+    const rawMd = await request.get("/posts/stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80.md")
+    expect(rawMd.status()).toBe(200)
+    expect(await rawMd.text()).toContain("# Stateless란 무엇인가?")
+
+    const defaultOg = await request.get("/og/site-default.png")
+    expect(defaultOg.status()).toBe(200)
+    expect((await defaultOg.body()).byteLength).toBeGreaterThan(5000)
+
+    const miniSearchChunk = await request.get("/search-chunks/minisearch.json")
+    expect(miniSearchChunk.status()).toBe(200)
+  })
 })

@@ -49,6 +49,7 @@ jobs:
       - run: yarn build
       - run: yarn check:bundle-size
       - run: yarn check:runtime-image-payload
+      - run: yarn check:export-integrity
       - run: yarn test:unit
 
   playwright-smoke:

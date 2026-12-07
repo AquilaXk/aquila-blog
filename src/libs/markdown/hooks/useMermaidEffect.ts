@@ -15,8 +15,15 @@ interface MermaidEffectOptions {
 export const shouldScheduleMermaidResize = (lastWidth: number, nextWidth: number) =>
   Math.abs(Math.floor(nextWidth) - Math.floor(lastWidth)) >= 2
 
-const hasAnyPreBlock = (root: HTMLElement): boolean =>
-  typeof root.querySelector === "function" ? root.querySelector("pre") !== null : true
+const hasAnyUnrenderedMermaidPre = (root: HTMLElement): boolean =>
+  typeof root.querySelector === "function"
+    ? root.querySelector('pre.aq-mermaid, pre code.language-mermaid, pre[data-aq-mermaid="true"]') !== null
+    : true
+
+const hasAnyPrerenderedMermaid = (root: HTMLElement): boolean =>
+  typeof root.querySelector === "function"
+    ? root.querySelector('[data-mermaid-prerendered="true"]') !== null
+    : false
 
 const useMermaidEffect = (
   rootRef?: RefObject<HTMLElement | null>,
@@ -35,7 +42,53 @@ const useMermaidEffect = (
     if (!enabled) return
     const root = rootRef?.current
     if (!root) return
-    if (!observeMutations && !hasAnyPreBlock(root)) return
+
+    let overlayCleanup: (() => void) | null = null
+    const handlePrerenderedOpen = (diagramEl: HTMLElement) => {
+      const svgNode = diagramEl.querySelector("svg")
+      if (!svgNode) return
+      const svgMarkup = svgNode.outerHTML
+      const sourceText = diagramEl.getAttribute("data-mermaid-source") || ""
+      void import("src/libs/markdown/mermaidRuntimeOverlay").then(({ openMermaidOverlay }) => {
+        overlayCleanup = openMermaidOverlay(svgMarkup, overlayCleanup, sourceText)
+      })
+    }
+
+    const handlePrerenderedClick = (event: MouseEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const diagram = target.closest<HTMLElement>('[data-mermaid-prerendered="true"]')
+      if (!diagram || !root.contains(diagram)) return
+      handlePrerenderedOpen(diagram)
+    }
+
+    const handlePrerenderedKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" && event.key !== " ") return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const diagram = target.closest<HTMLElement>('[data-mermaid-prerendered="true"]')
+      if (!diagram || !root.contains(diagram)) return
+      event.preventDefault()
+      handlePrerenderedOpen(diagram)
+    }
+
+    const hasPrerendered = hasAnyPrerenderedMermaid(root)
+    if (hasPrerendered) {
+      root.addEventListener("click", handlePrerenderedClick)
+      root.addEventListener("keydown", handlePrerenderedKeyDown)
+    }
+
+    const needsClientMermaidRuntime = observeMutations || hasAnyUnrenderedMermaidPre(root)
+    if (!needsClientMermaidRuntime) {
+      return () => {
+        overlayCleanup?.()
+        overlayCleanup = null
+        if (hasPrerendered) {
+          root.removeEventListener("click", handlePrerenderedClick)
+          root.removeEventListener("keydown", handlePrerenderedKeyDown)
+        }
+      }
+    }
 
     let disposed = false
     let running = false
@@ -73,7 +126,7 @@ const useMermaidEffect = (
 
     const scheduleRun = (forceResetCache = false) => {
       if (disposed) return
-      if (!hasAnyPreBlock(root)) return
+      if (!hasAnyUnrenderedMermaidPre(root)) return
       if (forceResetCache) pendingForceResetCache = true
       if (typeof document !== "undefined" && document.visibilityState !== "visible") {
         rerunRequested = true
@@ -160,6 +213,12 @@ const useMermaidEffect = (
 
     return () => {
       disposed = true
+      overlayCleanup?.()
+      overlayCleanup = null
+      if (hasPrerendered) {
+        root.removeEventListener("click", handlePrerenderedClick)
+        root.removeEventListener("keydown", handlePrerenderedKeyDown)
+      }
       controller?.dispose()
       resizeObserver?.disconnect()
       mutationObserver?.disconnect()

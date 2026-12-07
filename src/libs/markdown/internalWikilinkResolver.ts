@@ -1,7 +1,45 @@
+/**
+ * Internal wikilink resolution, bidirectional backlinks graph, and link preview metadata.
+ *
+ * References:
+ * - jackyzha0/quartz (MIT, v4:quartz/components/Backlinks.tsx, popover.inline.ts)
+ */
 import { findWikilinkSpans } from "./inlineTokenScanners"
 import { slugifyMarkdownHeading } from "./markdownDocumentInsights"
 import { toCanonicalPostPath } from "src/libs/utils/postPath"
 import { isValidCanonicalPostSlug, isValidPublicPostId } from "src/libs/utils/postSlugPolicy"
+
+export type InternalLinkCatalogPost = {
+  id: string
+  slug?: string
+  title: string
+  summary?: string
+  publishedAt?: string | null
+  createdAt?: string | null
+  readingMinutes?: number | null
+  tags?: string[]
+  legacyId?: number | null
+  content?: string
+}
+
+export type BacklinkItem = {
+  id: string
+  slug: string
+  title: string
+  summary: string
+  publishedAt: string
+  excerpt: string
+}
+
+export type InternalLinkPreviewItem = {
+  id: string
+  slug: string
+  title: string
+  summary: string
+  publishedAt: string
+  readingMinutes: number | null
+  tags: string[]
+}
 
 const isValidResolvedCanonicalPostPath = (matchedPath: string): boolean => {
   if (!matchedPath.startsWith("/posts/")) return false
@@ -125,4 +163,157 @@ export const resolveInternalWikilinkHref = (
     href: anchorSlug ? `${matchedPath}#${encodeURIComponent(anchorSlug)}` : matchedPath,
     isResolvedPost: true,
   }
+}
+
+const extractLinkContextExcerpt = (markdown: string, offset: number): string => {
+  const start = Math.max(0, offset - 64)
+  const end = Math.min(markdown.length, offset + 96)
+  const raw = markdown
+    .slice(start, end)
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target: string, alias?: string) => (alias || target).trim())
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[#>*_`~]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  const prefix = start > 0 ? "…" : ""
+  const suffix = end < markdown.length ? "…" : ""
+  return raw ? `${prefix}${raw}${suffix}` : ""
+}
+
+const buildCatalogLookupMap = (catalogPosts: readonly InternalLinkCatalogPost[]) => {
+  const byKey = new Map<string, InternalLinkCatalogPost>()
+  const byCanonicalPath = new Map<string, InternalLinkCatalogPost>()
+
+  for (const post of catalogPosts) {
+    const postId = String(post.id ?? "").trim()
+    const slug = (post.slug ?? "").trim().normalize("NFC")
+    const canonicalPath = toCanonicalPostPath(postId, slug)
+    byCanonicalPath.set(canonicalPath, post)
+
+    const keys = [
+      normalizeWikilinkLookupKey(post.title || ""),
+      slug ? normalizeWikilinkLookupKey(slug) : "",
+      postId ? normalizeWikilinkLookupKey(postId) : "",
+      post.legacyId ? String(post.legacyId) : "",
+      post.legacyId && slug ? normalizeWikilinkLookupKey(`${post.legacyId}-${slug}`) : "",
+    ]
+    for (const key of keys) {
+      if (key && !byKey.has(key)) {
+        byKey.set(key, post)
+      }
+    }
+  }
+
+  return { byKey, byCanonicalPath }
+}
+
+const MARKDOWN_INTERNAL_POST_LINK_RE = /\[[^\]]*\]\((\/posts\/[^)\s#?]+)(?:[#?][^)\s]*)?\)/g
+
+export const extractOutgoingInternalPostLinks = (
+  markdown: string,
+  catalogPosts: readonly InternalLinkCatalogPost[]
+): Array<{ targetPost: InternalLinkCatalogPost; canonicalPath: string; excerpt: string }> => {
+  if (!markdown || catalogPosts.length === 0) return []
+  const { byKey } = buildCatalogLookupMap(catalogPosts)
+  const seen = new Map<string, { targetPost: InternalLinkCatalogPost; canonicalPath: string; excerpt: string }>()
+
+  if (markdown.includes("[[")) {
+    const spans = findWikilinkSpans(markdown)
+    for (const span of spans) {
+      const { baseTarget } = splitWikilinkTargetAndAnchor(span.rawTarget)
+      if (!baseTarget || /^https?:\/\//i.test(baseTarget)) continue
+      const lookupSegment = baseTarget.startsWith("/posts/")
+        ? baseTarget.slice("/posts/".length)
+        : baseTarget
+      let decoded = lookupSegment
+      try {
+        decoded = decodeURIComponent(lookupSegment)
+      } catch {
+        decoded = lookupSegment
+      }
+      const matched = byKey.get(normalizeWikilinkLookupKey(decoded.normalize("NFC")))
+      if (!matched) continue
+      const canonicalPath = toCanonicalPostPath(matched.id, matched.slug)
+      if (!seen.has(canonicalPath)) {
+        seen.set(canonicalPath, {
+          targetPost: matched,
+          canonicalPath,
+          excerpt: extractLinkContextExcerpt(markdown, span.from),
+        })
+      }
+    }
+  }
+
+  if (markdown.includes("/posts/")) {
+    MARKDOWN_INTERNAL_POST_LINK_RE.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = MARKDOWN_INTERNAL_POST_LINK_RE.exec(markdown)) !== null) {
+      const rawPath = match[1] ?? ""
+      const rawSeg = rawPath.slice("/posts/".length)
+      let decoded = rawSeg
+      try {
+        decoded = decodeURIComponent(rawSeg)
+      } catch {
+        decoded = rawSeg
+      }
+      const matched = byKey.get(normalizeWikilinkLookupKey(decoded.normalize("NFC")))
+      if (!matched) continue
+      const canonicalPath = toCanonicalPostPath(matched.id, matched.slug)
+      if (!seen.has(canonicalPath)) {
+        seen.set(canonicalPath, {
+          targetPost: matched,
+          canonicalPath,
+          excerpt: extractLinkContextExcerpt(markdown, match.index),
+        })
+      }
+    }
+  }
+
+  return Array.from(seen.values())
+}
+
+export const buildBacklinksForPost = (
+  targetPost: InternalLinkCatalogPost,
+  allPosts: readonly InternalLinkCatalogPost[]
+): BacklinkItem[] => {
+  const targetCanonical = toCanonicalPostPath(targetPost.id, targetPost.slug)
+  const backlinks: BacklinkItem[] = []
+
+  for (const candidate of allPosts) {
+    if (candidate.id === targetPost.id || !candidate.content) continue
+    const outgoing = extractOutgoingInternalPostLinks(candidate.content, allPosts)
+    const hit = outgoing.find((entry) => entry.canonicalPath === targetCanonical)
+    if (!hit) continue
+    backlinks.push({
+      id: candidate.id,
+      slug: candidate.slug ?? candidate.id,
+      title: candidate.title,
+      summary: candidate.summary ?? "",
+      publishedAt: candidate.publishedAt || candidate.createdAt || "",
+      excerpt: hit.excerpt,
+    })
+  }
+
+  return backlinks
+}
+
+export const buildInternalLinkPreviewsForPost = (
+  markdown: string,
+  catalogPosts: readonly InternalLinkCatalogPost[]
+): Record<string, InternalLinkPreviewItem> => {
+  const outgoing = extractOutgoingInternalPostLinks(markdown, catalogPosts)
+  const previews: Record<string, InternalLinkPreviewItem> = {}
+  for (const entry of outgoing) {
+    const post = entry.targetPost
+    previews[entry.canonicalPath] = {
+      id: post.id,
+      slug: post.slug ?? post.id,
+      title: post.title,
+      summary: post.summary ?? "",
+      publishedAt: post.publishedAt || post.createdAt || "",
+      readingMinutes: post.readingMinutes ?? null,
+      tags: Array.isArray(post.tags) ? post.tags.slice(0, 4) : [],
+    }
+  }
+  return previews
 }

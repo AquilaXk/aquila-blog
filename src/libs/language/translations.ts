@@ -139,6 +139,18 @@ const translationTable = {
   codeExpandPrefix: ["전체 코드 펼치기", "Expand full code"],
   codeLinesUnit: ["줄", " lines"],
   codeCollapse: ["코드 접기", "Collapse code"],
+  tagsArchiveTitle: ["태그 아카이브", "Tag Archive"],
+  tagsArchiveDesc: ["주제별로 분류된 모든 글을 한눈에 살펴봅니다.", "Browse every article grouped by topic."],
+  tagsArchiveAllLink: ["전체 태그", "All tags"],
+  tagsArchiveRssLink: ["태그 RSS", "Tag RSS"],
+  tagsArchiveCountUnit: ["편", " posts"],
+  tagsArchiveEmpty: ["등록된 태그가 없습니다.", "No tags available yet."],
+  postBacklinksHeading: ["이 글을 참조하는 글", "Linked from"],
+  postBacklinksAria: ["역링크 목록", "Backlinks"],
+  internalLinkPreviewLabel: ["내부 글 미리보기", "Linked post"],
+  postCommentsHeading: ["댓글", "Comments"],
+  postCommentsAria: ["게시글 댓글", "Post comments"],
+  postCommentsLoading: ["댓글을 불러오는 중...", "Loading comments..."],
 } as const
 
 export type TranslationKey = keyof typeof translationTable

@@ -1,4 +1,5 @@
 import { stripMarkdownHighlightDelimiters } from "./inlineHighlightModel"
+import { estimateMixedReadingStats } from "./readingTimeModel"
 import {
   findWikilinkSpans,
   replaceRawBrTags,
@@ -528,10 +529,12 @@ export const createMarkdownDocumentInsights = (markdown: string): MarkdownDocume
     lineStart = nextBreak + 1
   }
 
+  const readingStats = estimateMixedReadingStats(markdown)
+
   return {
     characterCount,
     wordCount,
-    readingMinutes: characterCount ? Math.max(1, Math.ceil(characterCount / 500)) : 0,
+    readingMinutes: characterCount ? readingStats.readingMinutes : 0,
     headings,
   }
 }

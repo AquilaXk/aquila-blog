@@ -24,6 +24,7 @@ import { loadStaticAdminProfile } from "src/libs/staticContent/contentLoader.ser
 import { resolveRenderableProfileLinkHref } from "src/libs/utils/profileCardLinks"
 import { useLanguage, type SiteLanguage } from "src/libs/language"
 import { buildAboutPageJsonLd } from "src/libs/seoJsonLd"
+import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, STATIC_DEFAULT_OG_IMAGE_PATH } from "src/libs/og/ogUrl"
 
 export const getStaticProps: GetStaticProps<AboutPageProps> = async () => {
   const initialAdminProfile = loadStaticAdminProfile()
@@ -120,6 +121,9 @@ const AboutPage: NextPageWithLayout<AboutPageProps> = ({ initialAdminProfile }) 
     type: "website",
     url: `${CONFIG.link}/about`,
     locale: isEn ? "en_US" : "ko_KR",
+    image: resolveMetadataImageUrl(STATIC_DEFAULT_OG_IMAGE_PATH, CONFIG.link),
+    imageWidth: OG_IMAGE_WIDTH,
+    imageHeight: OG_IMAGE_HEIGHT,
     jsonLd: [
       buildAboutPageJsonLd({
         siteUrl: CONFIG.link,

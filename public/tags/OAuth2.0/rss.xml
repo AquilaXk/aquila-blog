@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="/rss.xsl"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>AquilaLog — #OAuth2.0</title>
+    <link>https://www.aquilaxk.site/tags/OAuth2.0</link>
+    <atom:link href="https://www.aquilaxk.site/tags/OAuth2.0/rss.xml" rel="self" type="application/rss+xml; charset=utf-8" />
+    <description>AquilaLog에서 #OAuth2.0 태그로 분류된 글 모음</description>
+    <language>ko-KR</language>
+    <lastBuildDate>Sat, 24 Oct 2026 10:36:14 GMT</lastBuildDate>
+    <item>
+      <title>OAuth 2.0만으로는 왜 로그인이 부족할까 (OIDC)</title>
+      <link>https://www.aquilaxk.site/posts/oauth-2-0%EB%A7%8C%EC%9C%BC%EB%A1%9C%EB%8A%94-%EC%99%9C-%EB%A1%9C%EA%B7%B8%EC%9D%B8%EC%9D%B4-%EB%B6%80%EC%A1%B1%ED%95%A0%EA%B9%8C-oidc</link>
+      <guid isPermaLink="true">https://www.aquilaxk.site/posts/oauth-2-0%EB%A7%8C%EC%9C%BC%EB%A1%9C%EB%8A%94-%EC%99%9C-%EB%A1%9C%EA%B7%B8%EC%9D%B8%EC%9D%B4-%EB%B6%80%EC%A1%B1%ED%95%A0%EA%B9%8C-oidc</guid>
+      <description>OAuth 2.0은 리소스 접근 권한을 위임하기 위한 프레임워크이고, OIDC는 그 위에 사용자 인증 계층을 얹은 표준입니다. 둘은 함께 자주 쓰이지만, 해결하려는 문제는 분명히 다릅니다. 이 글은 OAuth 2.0과 OIDC의 차이를 개념으로만 설명하지 않고, 왜…</description>
+      <content:encoded><![CDATA[<blockquote><p><strong>요약:</strong> OAuth 2.0은 리소스 접근 권한을 위임하기 위한 프레임워크이고, OIDC는 그 위에 사용자 인증 계층을 얹은 표준입니다. 둘은 함께 자주 쓰이지만, 해결하려는 문제는 분명히 다릅니다. 이 글은 OAuth 2.0과 OIDC의 차이를 개념으로만 설명하지 않고, <strong>왜 OAuth 2.0만으로는 로그인 구현이 아쉬운지</strong>, <strong>왜 실무에서는 OIDC가 더 자연스러운 선택이 되는지</strong>, 그리고 <strong>현재 프로젝트 구조에서는 어떤 방식이 가장 잘 맞는지</strong>까지 한 번에 정리한 기록입니다.</p></blockquote>
+<h2>시작하며</h2>
+<p>OAuth 2.0과 OIDC는 처음 접하면 이름부터 헷갈립니다.</p>
+<p>둘 다 토큰을 주고받고, 둘 다 외부 계정 로그인 이야기에서 자주 등장하고, 실제로 구글 로그인 같은 기능도 이 둘 위에서 동작하니까요.</p>
+<p>그래서 처음에는 자연스럽게 이런 질문을 하게 됩니다.</p>
+<p><strong>&quot;구글 로그인은 OAuth 2.0인가, OIDC인가?&quot;</strong></p>
+<p>겉으로 보면 둘 다 비슷해 보이지만, 출발점은 다릅니다.</p>
+<ul><li><strong>OAuth 2.0</strong>은 사용자가 어떤 리소스에 접근할 수 있도록 <strong>권한을 위임</strong>하는 데 초점이 있습니다.</li><li><strong>OIDC</strong>는 그 위에 사용자가 누구인지 확인할 수 있도록 <strong>인증 정보</strong>를 표준화합니다.</li></ul>
+<p>즉, 둘은 경쟁 관계가 아니라 <strong>목적이 다른 채로 함께 쓰이는 관계</strong>에 가깝습니다.</p>
+<p>이번 글에서는 OAuth 2.0과 OIDC를 따로 외우는 대신, <strong>왜 둘이 함께 등장하는지</strong>, <strong>어디서부터 역할이 갈리는지</strong>, <strong>실무에서 왜 OIDC 관점으로 설계해야 하는지</strong>를 흐름 중심으로 정리해보겠습니다.</p>
+<p>특히 이 프로젝트처럼 이미 내부 JWT(access) + refresh(HttpOnly 쿠키) 구조가 있는 경우라면, 외부 인증 도입에서 더 중요한 것은 &quot;토큰을 받아오는 것&quot;보다 <strong>외부 사용자의 신원을 얼마나 안정적으로 검증할 수 있느냐</strong>였습니다.</p>
+<p>---</p>
+<h2>TL;DR</h2>
+<p>| <strong>항목</strong> | <strong>OAuth 2.0</strong> | <strong>OIDC</strong> | | --- | --- | --- | | 핵심 목적 | 인가 (Authorization) | 인증 (Authentication) + 인가 보조 | | 무엇을 증명하나 | &quot;이 리소스에 접근할 수 있는가&quot; | &quot;이 사용자가 누구인가&quot; | | 대표 토큰 | Access Token | ID Token + Access Token | | 사용 예시 | 외부 API 접근 권한 위임 | 소셜 로그인, SSO, 사용자 인증 | | 실무 결론 | API 권한 위임에는 적합 | 로그인 구현에는 사실상 표준에 가까움 |</p>
+<p>---</p>
+<h2>먼저 결론부터 — 이 프로젝트에서는 OIDC 우선이 맞았다</h2>
+<p>이번 로그인 도입에서 우리의 핵심 목표는 명확했습니다.</p>
+<p><strong>외부 계정으로 안전하게 로그인시키는 것.</strong></p>
+<p>반대로 핵심 목표가 아니었던 것은 이것입니다.</p>
+<p><strong>외부 API 사용 권한을 위임받아 다른 리소스를 대신 호출하는 것.</strong></p>
+<p>즉, 구글 드라이브 파일을 읽어오거나 캘린더 권한을 위임받는 시나리오가 아니라, <strong>사용자의 신원을 확인해 우리 서비스의 회원으로 연결하는 것</strong>이 더 중요했습니다.</p>
+<p>현재 구조도 이를 뒷받침했습니다.</p>
+<ul><li>백엔드는 이미 <strong>내부 JWT(access) + refresh(HttpOnly 쿠키)</strong> 체계를 가지고 있음</li><li>프론트는 <code>/auth/me</code>, <code>/auth/refresh</code> 기반 세션 복원 흐름이 준비되어 있음</li><li>따라서 외부 인증은 <strong>초기 신원 확인</strong>만 맡고, 이후 세션 유지는 내부 토큰 체계로 이어지는 구성이 가장 자연스러움</li></ul>
+<p>이 기준으로 보면 선택지는 사실 많이 남지 않았습니다.</p>
+<ul><li>OAuth 2.0만 쓰면 권한 위임은 가능하지만, 신원 검증이 제공자별 API 응답에 더 많이 의존함</li><li>OIDC를 쓰면 <strong>ID Token 기반의 표준화된 신원 검증</strong>이 가능함</li></ul>
+<p>그래서 최종 결론은 다음과 같았습니다.</p>
+<blockquote><p>[!OUTLINE] 이 프로젝트의 로그인 도입 목적이라면 OIDC 우선이 맞습니다.</p></blockquote>
+<blockquote><p>정확히는 <strong>&quot;OAuth 2.0 흐름을 사용하되, 인증 시나리오는 OIDC로 구현한다&quot;</strong>가 가장 적절한 선택이었습니다.</p></blockquote>
+<p>---</p>
+<h2>왜 OAuth 2.0만으로 로그인 설명이 자꾸 헷갈렸을까</h2>
+<p>처음 OAuth 2.0을 배울 때는 이렇게 이해하기 쉽습니다.</p>
+<p>&quot;토큰을 받아오고, 그걸로 로그인하면 되는 것 아닌가?&quot;</p>
+<p>실제로도 많은 로그인 흐름은 OAuth 2.0처럼 보입니다.</p>
+<p>사용자가 외부 제공자 로그인 화면으로 이동하고, 동의하고, 다시 우리 서비스로 돌아오고, 토큰을 받아오니까요.</p>
+<p>그런데 기능이 구체화될수록 설명이 점점 애매해집니다.</p>
+<ul><li>Access Token은 원래 <strong>리소스 접근 권한</strong>을 위한 것인데, 우리는 이걸로 <strong>사용자 인증</strong>까지 설명하려고 함</li><li>사용자 정보는 결국 provider의 <code>userinfo</code> 응답에 기대게 되는데, 필드 의미와 검증 방식이 제각각일 수 있음</li><li>&quot;누가 로그인했는가&quot;를 확인하려는데, 실제로는 &quot;어떤 API를 호출할 수 있는가&quot; 중심 토큰을 보고 있음</li></ul>
+<p>겉으로 보면 &quot;소셜 로그인은 잘 돌아가는 것&quot;처럼 보이지만, 실제로는 <strong>인가용 토큰으로 인증 문제까지 같이 풀려고 하면서 경계가 흐려지고 있었던 것</strong>입니다.</p>
+<pre><code class="language-mermaid">flowchart TD
+    ROOT[&quot;OAuth 2.0만으로 로그인 설명이 애매해지는 이유&quot;]
+    ROOT --&gt; A[&quot;Access Token은 본래 인가용 토큰&quot;]
+    ROOT --&gt; B[&quot;신원 정보는 provider API 의존도가 큼&quot;]
+    ROOT --&gt; C[&quot;검증 규칙이 플랫폼마다 달라짐&quot;]
+    ROOT --&gt; D[&quot;인증과 인가의 책임이 섞이기 쉬움&quot;]</code></pre>
+<p>이 지점에서 질문이 바뀌었습니다.</p>
+<p><strong>&quot;권한 위임 말고, 사용자의 신원 자체를 표준화해서 검증할 방법은 없을까?&quot;</strong></p>
+<p>---</p>
+<h2>OAuth 2.0 — 핵심은 &apos;무엇을 할 수 있는가&apos;</h2>
+<p>OAuth 2.0은 사용자가 자신의 자원에 대해 제3자 애플리케이션에 접근 권한을 위임할 수 있게 해주는 프레임워크입니다.</p>
+<p>예를 들어 어떤 서비스가 사용자의 구글 드라이브 파일을 읽거나, 캘린더 일정을 가져와야 한다면 OAuth 2.0이 아주 자연스럽습니다.</p>
+<p>이때 중요한 건 사용자의 상세 신원 정보가 아닙니다.</p>
+<p>핵심은 딱 하나입니다.</p>
+<p><strong>&quot;이 토큰이 이 API를 호출할 수 있는가?&quot;</strong></p>
+<p>정리하면 OAuth 2.0의 관심사는 다음과 같습니다.</p>
+<ul><li><strong>목적:</strong> 리소스 접근 권한 위임</li><li><strong>대표 결과물:</strong> <strong>Access Token</strong></li><li><strong>핵심 판단 기준:</strong> scope와 권한 범위</li><li><strong>중심 질문:</strong> 특정 API 호출이 허용되는가</li></ul>
+<blockquote><p>[!TIP] Tip</p></blockquote>
+<blockquote><p>OAuth 2.0의 Access Token은 &quot;누구냐&quot;를 설명하는 신분증이라기보다, <strong>&quot;무엇을 할 수 있느냐&quot;를 나타내는 출입증</strong>에 더 가깝습니다.</p></blockquote>
+<p>그래서 OAuth 2.0 자체는 훌륭한 규격이지만, 로그인 문제를 완전히 설명해 주지는 못합니다.</p>
+<p>---</p>
+<h2>OIDC — OAuth 2.0 위에 인증 계층을 올리다</h2>
+<p>OIDC(OpenID Connect)는 바로 이 지점을 보완하기 위해 등장했습니다.</p>
+<p>OAuth 2.0의 권한 위임 구조는 그대로 활용하되, 여기에 <strong>사용자가 누구인지 확인하는 표준 계층</strong>을 추가합니다.</p>
+<p>즉, OIDC는 OAuth 2.0을 대체하는 것이 아니라, <strong>OAuth 2.0 위에서 인증 문제를 풀기 위해 확장된 표준</strong>입니다.</p>
+<p>OIDC가 추가하는 핵심은 다음과 같습니다.</p>
+<ul><li><strong>ID Token</strong> 제공</li><li><strong>UserInfo Endpoint</strong> 같은 표준 엔드포인트 제공</li><li><code>sub</code>, <code>iss</code>, <code>aud</code>, <code>exp</code>, <code>nonce</code> 같은 검증 가능한 클레임 제공</li><li>사용자 신원 확인 절차를 명확한 규칙으로 통일</li></ul>
+<pre><code class="language-mermaid">graph LR
+    U[&quot;사용자&quot;] --&gt; A[&quot;클라이언트 애플리케이션&quot;]
+    A --&gt; O[&quot;OAuth 2.0 / OIDC 제공자&quot;]
+    O --&gt; T1[&quot;Access Token&quot;]
+    O --&gt; T2[&quot;ID Token&quot;]
+    T1 --&gt; R[&quot;리소스 서버 접근 권한&quot;]
+    T2 --&gt; I[&quot;사용자 신원 확인&quot;]</code></pre>
+<p>여기서 중요한 변화는 단순히 토큰이 하나 더 생긴 것이 아닙니다.</p>
+<p><strong>인증을 어떤 기준으로 검증해야 하는지가 분명해진 것</strong>이 핵심입니다.</p>
+<p>---</p>
+<h2>진짜 차이 — Access Token으로는 &apos;로그인&apos;을 설명하기 어렵다</h2>
+<p>실무에서 가장 많이 생기는 오해는 Access Token만 있으면 로그인까지 설명할 수 있다고 생각하는 것입니다.</p>
+<p>하지만 Access Token과 ID Token은 역할이 완전히 다릅니다.</p>
+<p>| <strong>토큰</strong> | <strong>용도</strong> | <strong>주 사용처</strong> | | --- | --- | --- | | Access Token | 리소스 서버 API 호출 권한 증명 | 리소스 서버 | | ID Token | 사용자 인증 결과와 신원 정보 전달 | 클라이언트 애플리케이션 |</p>
+<p>OAuth 2.0만으로 로그인 비슷한 것은 만들 수 있습니다.</p>
+<p>보통은 Access Token을 받은 뒤 provider의 사용자 정보 API를 별도로 호출해 이메일이나 이름을 가져오는 방식이 됩니다.</p>
+<p>하지만 이 방식은 다음 한계를 가집니다.</p>
+<ul><li>사용자 정보 응답 형식이 제공자마다 다를 수 있음</li><li>어떤 필드를 신뢰해야 하는지 규칙이 표준화되어 있지 않음</li><li>인증에 필요한 검증 포인트가 구현마다 달라질 수 있음</li><li>계정 연결 기준이 흔들리면 중복 계정이나 오매핑 위험이 생길 수 있음</li></ul>
+<p>반대로 OIDC에서는 ID Token 검증 규칙이 더 명확합니다.</p>
+<ul><li>발급자 <code>iss</code></li><li>대상자 <code>aud</code></li><li>만료 시각 <code>exp</code></li><li>사용자 고유 식별자 <code>sub</code></li><li>요청-응답 연계를 위한 <code>nonce</code></li></ul>
+<blockquote><p>[!WARNING] Warning</p></blockquote>
+<blockquote><p><strong>중요한 점은 Access Token으로 로그인 상태를 판별하려 들면 설계가 쉽게 꼬인다는 것입니다.</strong> 인증은 ID Token의 책임이고, 리소스 접근 권한은 Access Token의 책임으로 분리해서 봐야 합니다.</p></blockquote>
+<p>---</p>
+<h2>이 프로젝트에서 OIDC를 선택한 이유 — 기준은 신원 검증 안정성이었다</h2>
+<p>이번 의사결정에서 비교 기준은 단순히 &quot;구현이 쉬운가&quot;가 아니었습니다.</p>
+<p>오히려 더 중요했던 것은 이것이었습니다.</p>
+<p><strong>외부 인증 결과를 우리 서비스의 계정 체계에 얼마나 안정적으로 연결할 수 있는가.</strong></p>
+<h3>1) 목표 정의</h3>
+<p>현재 요구는 <strong>외부 계정으로 안전하게 로그인</strong>하는 것입니다.</p>
+<p>핵심은 외부 리소스 API 권한 위임이 아니라, 우리 서비스 사용자 식별입니다.</p>
+<h3>2) 현재 인증 구조와의 적합성</h3>
+<p>백엔드는 이미 내부 JWT(access) + refresh 토큰 구조가 있습니다.</p>
+<p>프론트도 <code>/auth/me</code>, <code>/auth/refresh</code> 흐름이 준비되어 있습니다.</p>
+<p>즉, 외부 인증은 <strong>초기 신원 확인</strong>만 담당하고, 이후는 내부 토큰 체계로 전환하는 구조가 가장 자연스럽습니다.</p>
+<h3>3) 대안 비교</h3>
+<ul><li><strong>OAuth 2.0 단독</strong></li></ul>
+<p>장점: 구현이 비교적 단순함 단점: provider별 <code>userinfo</code> 의존이 커지고, 신원 검증 규칙이 상대적으로 약함</p>
+<ul><li><strong>OIDC</strong></li></ul>
+<p>장점: <code>id_token</code> 기반으로 표준화된 검증 가능 단점: <code>state</code>, <code>nonce</code>, 토큰 검증 등 구현 항목이 조금 더 많음</p>
+<h3>4) 리스크 기준 평가</h3>
+<ul><li><strong>계정 매핑 안정성:</strong> OIDC 우세</li><li><strong>보안 검증 가능성:</strong> OIDC 우세</li><li><strong>기존 JWT 구조와의 결합 용이성:</strong> OIDC 우세</li><li><strong>초기 구현 비용:</strong> OAuth 2.0 단독 우세</li></ul>
+<h3>5) 최종 선택</h3>
+<p>결국 우리는 다음 방식을 택하는 것이 가장 적절하다고 판단했습니다.</p>
+<ul><li><strong>OIDC 채택</strong></li><li><strong>Authorization Code + PKCE + state/nonce 검증</strong> 적용</li><li>외부 인증 성공 후 기존 <code>AuthService</code>로 <strong>내부 JWT/access-refresh 발급</strong></li><li>예외적으로 <strong>OIDC 미지원 provider만 OAuth 2.0 + userinfo fallback</strong> 고려</li></ul>
+<blockquote><p>[!TIP] Tip</p></blockquote>
+<blockquote><p><strong>핵심은 외부 인증을 세션 유지 수단으로 삼는 것이 아니라, 외부 인증을 신뢰 가능한 신원 확인 단계로 사용하는 것입니다.</strong> 이후 세션은 우리 서비스의 토큰 정책으로 일관되게 관리하는 편이 구조적으로 더 안정적이었습니다.</p></blockquote>
+<p>---</p>
+<h2>실무 흐름으로 보면 더 명확하다 — 최종 인증 흐름은 이렇게 본다</h2>
+<p>최종적으로 정리한 흐름은 아래와 같습니다.</p>
+<pre><code class="language-mermaid">sequenceDiagram
+    participant U as User
+    participant FE as Frontend
+    participant BE as Backend
+    participant P as Provider
+
+    U-&gt;&gt;FE: 소셜 로그인 버튼 클릭
+    FE-&gt;&gt;P: 인증 요청 \\(Authorization Code + PKCE\\)
+    P--&gt;&gt;U: 로그인 및 동의 화면 제공
+    U--&gt;&gt;P: 로그인 + 동의
+    P--&gt;&gt;FE: Authorization Code 반환
+    FE-&gt;&gt;BE: code 전달
+    BE-&gt;&gt;P: code로 토큰 교환 요청
+    P--&gt;&gt;BE: Access Token + ID Token 반환
+    BE-&gt;&gt;BE: ID Token 검증 \\(iss, aud, sub, exp, nonce\\)
+    BE-&gt;&gt;BE: 회원 조회 또는 신규 가입 처리
+    BE--&gt;&gt;FE: 내부 Access JWT + Refresh 쿠키 발급</code></pre>
+<p>이 흐름의 핵심 포인트는 다음과 같습니다.</p>
+<ul><li><strong>Provider는 사용자의 신원을 확인하는 단계까지 담당</strong>합니다.</li><li><strong>우리 백엔드는 ID Token을 검증해 외부 인증 결과를 신뢰</strong>합니다.</li><li>그 이후 인증 상태 유지는 <strong>우리 서비스의 내부 JWT + refresh 체계</strong>로 이어집니다.</li></ul>
+<p>즉, 외부 인증과 내부 세션 관리의 역할이 깔끔하게 분리됩니다.</p>
+<p>---</p>
+<h2>왜 OIDC가 실무에서 더 적합할까</h2>
+<p>이론적으로는 OAuth 2.0만으로도 로그인 비슷한 흐름을 구현할 수 있습니다.</p>
+<p>그런데 운영과 유지보수 관점까지 포함하면 OIDC가 훨씬 설계하기 쉬운 이유가 있습니다.</p>
+<h3>1) 사용자 식별 기준이 명확해진다</h3>
+<p>OIDC에서는 <code>provider + sub</code> 조합처럼 <strong>안정적인 고유 식별 기준</strong>을 세우기 좋습니다.</p>
+<p>이 점은 계정 연결과 중복 계정 방지에서 특히 중요합니다.</p>
+<h3>2) 보안 검증 지점이 분명하다</h3>
+<p><code>iss</code>, <code>aud</code>, <code>exp</code>, <code>nonce</code> 같은 검증 포인트가 명확하므로, 무엇을 확인해야 하는지가 흐려지지 않습니다.</p>
+<h3>3) 제공자가 늘어나도 규칙을 통일하기 쉽다</h3>
+<p>구글, 애플, 카카오처럼 여러 provider를 붙이더라도, OIDC를 중심에 두면 인증 흐름을 더 일관되게 유지할 수 있습니다.</p>
+<h3>4) 기존 내부 인증 구조와 연결하기 좋다</h3>
+<p>이번 프로젝트처럼 내부 JWT 구조가 이미 있는 경우, 외부 인증을 OIDC로 처리하고 내부 토큰으로 브릿지하는 구성이 가장 자연스럽습니다.</p>
+<pre><code class="language-mermaid">flowchart TD
+    A[&quot;OIDC 도입 효과&quot;] --&gt; B[&quot;신원 검증 표준화&quot;]
+    A --&gt; C[&quot;계정 매핑 안정성 향상&quot;]
+    A --&gt; D[&quot;다중 provider 대응 용이&quot;]
+    A --&gt; E[&quot;내부 JWT 구조와 결합이 깔끔&quot;]</code></pre>
+<p>---</p>
+<h2>그렇다고 항상 OIDC가 정답일까 — 아닙니다</h2>
+<p>여기서 중요한 건 &quot;OIDC가 더 좋아 보인다&quot;가 아니라, <strong>무슨 문제를 풀고 있는가</strong>를 먼저 분리하는 것입니다.</p>
+<h3>OAuth 2.0만으로 충분한 경우</h3>
+<ul><li>사용자의 외부 리소스에 접근 권한만 필요할 때</li><li>로그인 자체가 목적이 아닐 때</li><li>특정 API 호출 권한 위임만 처리하면 될 때</li></ul>
+<p>예를 들면 드라이브 파일 읽기, 캘린더 접근 권한, 외부 저장소 업로드 권한 위임 같은 시나리오가 여기에 가깝습니다.</p>
+<h3>OIDC가 필요한 경우</h3>
+<ul><li>사용자가 누구인지 확인해야 할 때</li><li>소셜 로그인이나 SSO를 구현할 때</li><li>사용자 신원 정보를 표준화된 방식으로 다루고 싶을 때</li><li>계정 연결과 보안 검증을 더 안정적으로 가져가야 할 때</li></ul>
+<p>즉, <strong>로그인 기능이 들어가는 순간 OIDC를 우선 고려하는 것이 자연스럽습니다.</strong></p>
+<p>---</p>
+<h2>도입 전에 확인하면 좋았던 체크리스트</h2>
+<p>| <strong>점검 항목</strong> | <strong>OIDC 권장</strong> | <strong>OAuth 2.0만으로 충분</strong> | | --- | --- | --- | | 핵심 목적 | 사용자 로그인, SSO, 계정 식별 | 외부 API 접근 권한 위임 | | 중요한 검증 대상 | 사용자 신원과 토큰 클레임 | scope와 리소스 접근 권한 | | 계정 매핑 안정성 | provider + sub 기준이 중요함 | 사용자 식별이 핵심이 아님 | | 기존 인증 구조 | 내부 세션/JWT 체계와 연결해야 함 | 단발성 외부 권한 위임이면 충분 | | 운영 리스크 | 오인증, 계정 중복, 검증 누락 방지가 중요함 | 리소스 권한 위임 실패 대응이 중심 |</p>
+<p>---</p>
+<h2>한 번에 정리하는 핵심 구조</h2>
+<pre><code class="language-mermaid">flowchart TD
+    A[&quot;OAuth 2.0&quot;] --&gt; B[&quot;권한 위임&quot;]
+    A --&gt; C[&quot;Access Token 발급&quot;]
+    D[&quot;OIDC&quot;] --&gt; E[&quot;OAuth 2.0 위에서 동작&quot;]
+    D --&gt; F[&quot;ID Token 발급&quot;]
+    D --&gt; G[&quot;사용자 신원 확인&quot;]</code></pre>
+<p>이 그림만 기억해도 큰 흐름은 정리됩니다.</p>
+<ul><li>OAuth 2.0은 <strong>권한 위임</strong>을 해결합니다.</li><li>OIDC는 그 위에서 <strong>인증</strong>을 해결합니다.</li><li>둘은 대체 관계가 아니라 <strong>확장 관계</strong>입니다.</li></ul>
+<p>---</p>
+<h2>마치며</h2>
+<p>OAuth 2.0과 OIDC는 이름이 비슷해서 자주 함께 묶이지만, 해결하는 문제는 분명히 다릅니다.</p>
+<p>OAuth 2.0은 <strong>무엇을 할 수 있는가</strong>를 다루고, OIDC는 <strong>누구인가</strong>를 다룹니다.</p>
+<p>실무에서는 둘이 함께 등장하기 때문에 경계가 흐려지기 쉽지만, 이 차이를 분명히 이해하고 나면 설계 방향도 훨씬 선명해집니다.</p>
+<blockquote><p>[!SUMMARY] 결론은 단순합니다.</p></blockquote>
+<blockquote><p>- OAuth 2.0은 권한 위임을 위한 프레임워크입니다.</p></blockquote>
+<blockquote><p>- OIDC는 OAuth 2.0 위에 인증 계층을 추가한 표준입니다.</p></blockquote>
+<blockquote><p>- 로그인처럼 <strong>사용자가 누구인지 확인해야 하는 순간</strong>에는 OIDC 관점으로 설계하는 것이 맞습니다.</p></blockquote>
+<blockquote><p>- 특히 내부 JWT 체계가 이미 있는 서비스라면, <strong>외부 인증은 OIDC로 검증하고 내부 세션은 별도로 관리하는 구조</strong>가 가장 안정적입니다.</p></blockquote>
+<p>결국 중요한 것은 기술 이름을 외우는 것이 아니라, <strong>인증과 인가의 책임을 섞지 않는 것</strong>이라고 생각합니다.</p>
+<p>이 차이를 기준으로 보면, 어떤 토큰을 왜 검증해야 하는지도 훨씬 자연스럽게 이해할 수 있습니다.</p>]]></content:encoded>
+      <enclosure url="https://www.aquilaxk.site/post-images/71ca8372-eb66-44ec-b41d-21931b86b03b.jpg" length="36150" type="image/jpeg" />
+      <dc:creator>aquila</dc:creator>
+      <category>OAuth2.0</category>
+      <category>OIDC</category>
+      <category>JWT연동</category>
+      <category>소셜로그인</category>
+      <pubDate>Mon, 23 Mar 2026 17:06:30 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

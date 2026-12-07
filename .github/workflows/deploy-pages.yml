@@ -32,6 +32,16 @@ jobs:
           cache: yarn
           cache-dependency-path: yarn.lock
       - run: yarn install --frozen-lockfile
+      - name: Restore Notion incremental sync cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/notion-sync
+            public/post-images
+            public/post-media
+          key: notion-sync-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            notion-sync-${{ runner.os }}-
       - name: Sync published posts from Notion
         run: node scripts/notion/sync-posts.mjs
         env:
@@ -55,7 +65,14 @@ jobs:
           test -f out/sitemap.xml
           test -f out/robots.txt
           test -f out/rss.xml
+          test -f out/rss.xsl
+          test -f out/llms-full.txt
+          test -f out/tags.html
           test -f out/search-index.json
+          test -f out/search-chunks/minisearch.json
+          test -f out/og/site-default.png
+      - name: Verify static export links, anchors, and assets
+        run: yarn check:export-integrity
       - uses: actions/configure-pages@v5
         with:
           enablement: true

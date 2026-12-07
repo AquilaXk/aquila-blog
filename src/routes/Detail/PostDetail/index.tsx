@@ -41,7 +41,13 @@ import {
   type RailUiState,
 } from "./usePostDetailScrollAndRail"
 import { usePostDetailTocEffects } from "./usePostDetailTocEffects"
+import type {
+  BacklinkItem,
+  InternalLinkPreviewItem,
+} from "src/libs/markdown/internalWikilinkResolver"
 import { createMarkdownDocumentInsights } from "src/libs/markdown/markdownDocumentInsights"
+import type { PostDetailBacklinksSectionProps } from "./PostDetailBacklinksSection"
+import type { PostDetailCommentsSectionProps } from "./PostDetailCommentsSection"
 import { useLanguage } from "src/libs/language"
 import { RecoverableSurfaceBoundary } from "src/components/error/ErrorBoundary"
 
@@ -63,9 +69,24 @@ const MarkdownLoadingSkeleton: React.FC = () => {
   )
 }
 
+const StaticPostHtmlRenderer = dynamic(
+  () => import("src/libs/markdown/StaticPostHtmlRenderer"),
+  {
+    loading: () => <MarkdownLoadingSkeleton />,
+  }
+)
+
 const MarkdownRenderer = dynamic(() => import("src/libs/markdown/MarkdownRenderer"), {
   loading: () => <MarkdownLoadingSkeleton />,
 })
+
+const PostDetailBacklinksSection = dynamic<PostDetailBacklinksSectionProps>(() =>
+  import("./PostDetailBacklinksSection").then((m) => m.PostDetailBacklinksSection)
+)
+const PostDetailCommentsSection = dynamic<PostDetailCommentsSectionProps>(
+  () => import("./PostDetailCommentsSection").then((m) => m.PostDetailCommentsSection),
+  { ssr: false }
+)
 
 const RelatedPostsSection = dynamic<RelatedPostsSectionProps>(() => import("./PostDetailRelatedSection").then((m) => m.RelatedPostsSection))
 const PostDetailMobileToc = dynamic(() => import("./PostDetailMobileToc"))
@@ -77,6 +98,8 @@ const PostDetailSeriesLookupCard = dynamic<PostDetailSeriesLookupCardProps>(() =
 type PostDetailProps = {
   initialPost?: PostDetailType
   initialInternalLinkTargets?: Record<string, string>
+  initialBacklinks?: BacklinkItem[]
+  initialInternalLinkPreviews?: Record<string, InternalLinkPreviewItem>
   initialImageMetadata?: Record<string, PostRenderedImageMetadata>
   initialAdjacentPosts?: StaticAdjacentPosts
   initialRelatedByTagPosts?: TPost[]
@@ -87,6 +110,8 @@ type PostDetailProps = {
 const PostDetail: React.FC<PostDetailProps> = ({
   initialPost,
   initialInternalLinkTargets,
+  initialBacklinks,
+  initialInternalLinkPreviews,
   initialImageMetadata,
   initialAdjacentPosts,
   initialRelatedByTagPosts,
@@ -355,15 +380,26 @@ const PostDetail: React.FC<PostDetailProps> = ({
           ) : null}
           <BodySection ref={bodyRef}>
             <RecoverableSurfaceBoundary surface="markdown" resetKey={postId}>
-              <MarkdownRenderer
-                content={renderedContent}
-                trustedContentHtml={data?.trustedContentHtml}
-                internalLinkTargets={initialInternalLinkTargets}
-                imageMetadata={initialImageMetadata}
-                forceScheme="light"
-              />
+              {data?.trustedContentHtml?.html ? (
+                <StaticPostHtmlRenderer
+                  trustedContentHtml={data.trustedContentHtml}
+                  internalLinkPreviews={initialInternalLinkPreviews}
+                  forceScheme="light"
+                />
+              ) : (
+                <MarkdownRenderer
+                  content={renderedContent}
+                  trustedContentHtml={data?.trustedContentHtml}
+                  internalLinkTargets={initialInternalLinkTargets}
+                  imageMetadata={initialImageMetadata}
+                  forceScheme="light"
+                />
+              )}
             </RecoverableSurfaceBoundary>
           </BodySection>
+          {isPostType && initialBacklinks && initialBacklinks.length > 0 ? (
+            <PostDetailBacklinksSection backlinks={initialBacklinks} />
+          ) : null}
           {isPostType && data?.seriesName && data?.listed !== false && (initialSeriesItems?.length ?? 0) > 0 ? (
             <PostDetailSeriesLookupCard
               seriesName={data.seriesName}
@@ -381,6 +417,7 @@ const PostDetail: React.FC<PostDetailProps> = ({
               excludePostIds={[adjacentPosts.previousPost?.id, adjacentPosts.nextPost?.id]}
             />
           ) : null}
+          {isPostType ? <PostDetailCommentsSection postSlug={data.slug || String(postId)} /> : null}
           <PostDetailNavigationChrome
             previousPost={adjacentPosts.previousPost}
             nextPost={adjacentPosts.nextPost}

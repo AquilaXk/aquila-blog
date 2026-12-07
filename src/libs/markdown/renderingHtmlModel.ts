@@ -3,7 +3,6 @@ import {
   normalizeEscapedMermaidFences,
 } from "src/libs/markdown/mermaid"
 import { normalizePublicPostImageUrl } from "src/libs/markdown/postImageUrlPolicy"
-import { renderImmediateCodeToHtml } from "src/libs/markdown/prismRuntime"
 
 const MERMAID_SOURCE_PATTERN =
   /^(%%\{|\s*(?:info|flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|journey|gantt|pie|mindmap|timeline|gitGraph|quadrantChart|requirementDiagram|c4Context|C4Context|xychart-beta)\b)/
@@ -433,24 +432,33 @@ export const normalizeContentHtmlForMermaid = (rawHtml: string): string => {
       continue
     }
 
-    const presentation = renderImmediateCodeToHtml({ source, language })
+    const alreadyHighlighted =
+      readHtmlAttribute(entry.codeAttrs, "data-shiki-highlighted") === "true" ||
+      readHtmlAttribute(entry.codeAttrs, "data-prism-highlighted") === "true" ||
+      entry.codeBody.includes("aq-code-line")
+    if (alreadyHighlighted) {
+      chunks.push(entry.full)
+      continue
+    }
+
+    const normalizedLanguage = language.trim().toLowerCase() || "text"
     const retainedCodeAttrs = stripHtmlAttributes(
       entry.codeAttrs,
       new Set(["class", "data-language", "data-prism-language", "data-prism-source", "data-raw-code"])
     )
-    const normalizedClassName = mergeClassNames(codeClassName, `language-${presentation.language}`)
+    const normalizedClassName = mergeClassNames(codeClassName, `language-${normalizedLanguage}`)
     const normalizedCodeAttrs = [
       retainedCodeAttrs,
       `class="${escapeHtmlAttribute(normalizedClassName)}"`,
-      `data-language="${escapeHtmlAttribute(presentation.language)}"`,
-      `data-prism-language="${escapeHtmlAttribute(presentation.language)}"`,
+      `data-language="${escapeHtmlAttribute(normalizedLanguage)}"`,
+      `data-prism-language="${escapeHtmlAttribute(normalizedLanguage)}"`,
       `data-prism-source="${escapeHtmlAttribute(source)}"`,
       `data-raw-code="${escapeHtmlAttribute(source)}"`,
     ]
       .filter(Boolean)
       .join(" ")
 
-    chunks.push(`<pre${entry.preAttrs}><code ${normalizedCodeAttrs}>${presentation.html}</code></pre>`)
+    chunks.push(`<pre${entry.preAttrs}><code ${normalizedCodeAttrs}>${escapeHtml(source)}</code></pre>`)
   }
 
   chunks.push(rawHtml.slice(lastIndex))

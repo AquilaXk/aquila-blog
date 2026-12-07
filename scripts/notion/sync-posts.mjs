@@ -1,10 +1,17 @@
 #!/usr/bin/env node
 /**
- * Syncs Published blog posts and images from a Notion database into
- * `content/posts/*.md` and `public/post-images/*`.
+ * Syncs Published blog posts, images, and Notion-hosted media from a Notion database
+ * into `content/posts/*.md`, `public/post-images/*`, and `public/post-media/*`.
  *
  * When NOTION_TOKEN is unset, exits 0 without modifying the local snapshot
  * so offline, PR, and fork builds always succeed.
+ *
+ * References:
+ * - souvikinator/notion-to-md (MIT, src/notion-to-md.ts)
+ * - otoyo/astro-notion-blog (MIT, src/lib/notion/client.ts)
+ * - NotionX/react-notion-x (MIT, packages/notion-client/src/retry.ts)
+ * - sindresorhus/p-limit (MIT)
+ * - lovell/sharp (Apache-2.0)
  */
 import crypto from "node:crypto"
 import dns from "node:dns/promises"
@@ -20,13 +27,32 @@ import {
   extractNotionId,
   iteratePaginatedAPI,
 } from "@notionhq/client"
-import { stringify as stringifyYaml } from "yaml"
+import sharp from "sharp"
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml"
+import {
+  formatBookmarkMetadataComment,
+  unfurlBookmarkMetadata,
+} from "./bookmark-unfurl.mjs"
+import {
+  assertSafeExternalUrl,
+  createConcurrencyLimiter,
+  DEFAULT_FETCH_TIMEOUT_MS,
+  DEFAULT_RETRY_BASE_DELAY_MS,
+  DEFAULT_RETRY_MAX_ATTEMPTS,
+  fetchExternalWithSafetyAndRetry,
+  isPublicExternalHostname,
+  readResponseWithByteCap,
+} from "./network-safety.mjs"
 import { notionBlocksToMarkdown, richTextToPlainText } from "./notion-blocks-to-markdown.mjs"
+import { estimateReadingStats } from "./reading-stats.mjs"
 import {
   computeStaticImageMetadata,
   computeStaticImageMetadataFromBuffer,
   MAX_IMAGE_FILE_BYTES,
+  MAX_IMAGE_PIXELS,
 } from "./thumbhash-encode.mjs"
+
+export { assertSafeExternalUrl, estimateReadingStats, isPublicExternalHostname }
 
 const require = createRequire(import.meta.url)
 const { CONFIG } = require("../../site.config.js")
@@ -36,16 +62,28 @@ const REPO_ROOT = path.resolve(SCRIPT_DIR, "../..")
 const CONTENT_POSTS_DIR = path.join(REPO_ROOT, "content", "posts")
 const CONTENT_PROFILE_PATH = path.join(REPO_ROOT, "content", "profile.json")
 const PUBLIC_IMAGES_DIR = path.join(REPO_ROOT, "public", "post-images")
+const PUBLIC_MEDIA_DIR = path.join(REPO_ROOT, "public", "post-media")
+const DEFAULT_SYNC_CACHE_PATH = path.join(REPO_ROOT, ".cache", "notion-sync", "cache.json")
 
 export const DEFAULT_NOTION_DATABASE_ID = CONFIG.notion.databaseId
 export const DEFAULT_NOTION_DATA_SOURCE_ID = CONFIG.notion.dataSourceId
 
-// 근거·제약 고정 값: 비신뢰/비정상 Notion 응답 및 이미지 다운로드에 대한 페이지·블록·깊이·리다이렉트·타임아웃 상한이다.
+// 근거·제약 고정 값: 비신뢰/비정상 Notion 응답 및 미디어 다운로드 상한이다.
 const MAX_NOTION_PAGES = 500
 const MAX_BLOCKS_PER_PAGE = 2_000
 const MAX_BLOCK_DEPTH = 8
-const MAX_IMAGE_REDIRECTS = 5
-const FETCH_TIMEOUT_MS = 25_000
+const MAX_MEDIA_FILE_BYTES = 25 * 1024 * 1024
+// 임의·조정 가능 값: 정적 WebP 리사이즈 최대 가로 폭(px) 및 품질.
+export const MAX_OPTIMIZED_IMAGE_WIDTH = 1600
+const OPTIMIZED_WEBP_QUALITY = 82
+// 근거·제약 고정 값: Notion API 공식 평균 3 req/s 레이트 리밋 기준.
+const DEFAULT_NOTION_CONCURRENCY = 3
+const DEFAULT_NOTION_MIN_INTERVAL_MS = 340
+export const DEFAULT_NOTION_RETRY_OPTIONS = Object.freeze({
+  maxRetries: 4,
+  initialRetryDelayMs: 1_000,
+  maxRetryDelayMs: 30_000,
+})
 
 const MIME_TO_EXT = {
   "image/jpeg": ".jpg",
@@ -58,213 +96,23 @@ const MIME_TO_EXT = {
 
 const VALID_IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"])
 
-// 근거·제약 고정 값: RFC 1918/6598/3927/5737/1112 비공개·예약 IPv4 대역(32비트 무부호 정수 범위).
-const IPV4_PRIVATE_RANGES = [
-  [0x00000000, 0x00ffffff], // 0.0.0.0/8
-  [0x0a000000, 0x0affffff], // 10.0.0.0/8
-  [0x64400000, 0x647fffff], // 100.64.0.0/10 (CGNAT)
-  [0x7f000000, 0x7fffffff], // 127.0.0.0/8 (Loopback)
-  [0xa9fe0000, 0xa9feffff], // 169.254.0.0/16 (Link-local / metadata)
-  [0xac100000, 0xac1fffff], // 172.16.0.0/12
-  [0xc0000000, 0xc00000ff], // 192.0.0.0/24
-  [0xc0000200, 0xc00002ff], // 192.0.2.0/24
-  [0xc0a80000, 0xc0a8ffff], // 192.168.0.0/16
-  [0xc6120000, 0xc613ffff], // 198.18.0.0/15
-  [0xc6336400, 0xc63364ff], // 198.51.100.0/24
-  [0xcb007100, 0xcb0071ff], // 203.0.113.0/24
-  [0xe0000000, 0xffffffff], // 224.0.0.0/4 Multicast & 240.0.0.0/4 Reserved
-]
-
-const HEX_GROUP_RE = /^[0-9a-f]{1,4}$/
-
-const ipv4ToNumber = (ip) => {
-  const parts = String(ip || "").trim().split(".")
-  if (parts.length !== 4) return null
-  let result = 0
-  for (let i = 0; i < 4; i += 1) {
-    const part = parts[i]
-    if (!/^\d{1,3}$/.test(part)) return null
-    if (part.length > 1 && part.charCodeAt(0) === 48) return null
-    const octet = Number.parseInt(part, 10)
-    if (octet < 0 || octet > 255) return null
-    result = ((result << 8) | octet) >>> 0
-  }
-  return result
+const MEDIA_MIME_TO_EXT = {
+  "application/pdf": ".pdf",
+  "audio/mpeg": ".mp3",
+  "audio/mp4": ".m4a",
+  "audio/ogg": ".ogg",
+  "audio/wav": ".wav",
+  "audio/webm": ".weba",
+  "video/mp4": ".mp4",
+  "video/webm": ".webm",
+  "video/quicktime": ".mov",
+  "text/plain": ".txt",
+  "text/csv": ".csv",
+  "application/json": ".json",
+  "application/zip": ".zip",
 }
 
-const isPrivateIpv4Number = (numericIp) => {
-  const unsigned = numericIp >>> 0
-  for (let i = 0; i < IPV4_PRIVATE_RANGES.length; i += 1) {
-    const [start, end] = IPV4_PRIVATE_RANGES[i]
-    if (unsigned >= start && unsigned <= end) return true
-  }
-  return false
-}
-
-const parseIpv6Words = (rawIp) => {
-  let normalized = String(rawIp || "").trim().toLowerCase()
-  if (normalized.startsWith("[") && normalized.endsWith("]")) {
-    normalized = normalized.slice(1, -1)
-  }
-  const zoneIndex = normalized.indexOf("%")
-  if (zoneIndex >= 0) normalized = normalized.slice(0, zoneIndex)
-  if (!normalized || normalized.length > 64) return null
-
-  const words = new Uint16Array(8)
-  const doubleColonIndex = normalized.indexOf("::")
-  if (doubleColonIndex >= 0 && normalized.indexOf("::", doubleColonIndex + 2) >= 0) {
-    return null
-  }
-
-  const hasCompression = doubleColonIndex >= 0
-  const leftRaw = hasCompression ? normalized.slice(0, doubleColonIndex) : normalized
-  const rightRaw = hasCompression ? normalized.slice(doubleColonIndex + 2) : ""
-
-  const parseSegmentList = (segmentText) => {
-    if (!segmentText) return []
-    const tokens = segmentText.split(":")
-    const parsed = []
-    for (let i = 0; i < tokens.length; i += 1) {
-      const token = tokens[i]
-      if (!token) return null
-      if (token.includes(".")) {
-        if (i !== tokens.length - 1) return null
-        const v4 = ipv4ToNumber(token)
-        if (v4 === null) return null
-        parsed.push((v4 >>> 16) & 0xffff, v4 & 0xffff)
-      } else {
-        if (!HEX_GROUP_RE.test(token)) return null
-        parsed.push(Number.parseInt(token, 16) & 0xffff)
-      }
-    }
-    return parsed
-  }
-
-  const leftWords = parseSegmentList(leftRaw)
-  if (leftWords === null) return null
-  if (!hasCompression) {
-    if (leftWords.length !== 8) return null
-    for (let i = 0; i < 8; i += 1) words[i] = leftWords[i]
-    return words
-  }
-
-  const rightWords = parseSegmentList(rightRaw)
-  if (rightWords === null) return null
-  if (leftWords.length + rightWords.length > 7) return null
-
-  for (let i = 0; i < leftWords.length; i += 1) words[i] = leftWords[i]
-  const rightStart = 8 - rightWords.length
-  for (let i = 0; i < rightWords.length; i += 1) words[rightStart + i] = rightWords[i]
-  return words
-}
-
-const isPrivateIpv6 = (ip) => {
-  const w = parseIpv6Words(ip)
-  if (!w) return true
-
-  const topSixZero = w[0] === 0 && w[1] === 0 && w[2] === 0 && w[3] === 0 && w[4] === 0 && w[5] === 0
-  if (topSixZero) {
-    if (w[6] === 0 && (w[7] === 0 || w[7] === 1)) return true
-    return isPrivateIpv4Number(((w[6] << 16) | w[7]) >>> 0)
-  }
-  if (w[0] === 0 && w[1] === 0 && w[2] === 0 && w[3] === 0 && w[4] === 0 && w[5] === 0xffff) {
-    return isPrivateIpv4Number(((w[6] << 16) | w[7]) >>> 0)
-  }
-  if (w[0] === 0 && w[1] === 0 && w[2] === 0 && w[3] === 0 && w[4] === 0xffff && w[5] === 0) {
-    return isPrivateIpv4Number(((w[6] << 16) | w[7]) >>> 0)
-  }
-  if (w[0] === 0x0064 && w[1] === 0xff9b) {
-    if (w[2] === 0x0001) return true
-    if (w[2] === 0 && w[3] === 0 && w[4] === 0 && w[5] === 0) return true
-  }
-  if (w[0] === 0x0100 && w[1] === 0 && w[2] === 0 && w[3] === 0) return true
-  if (w[0] === 0x2001 && (w[1] === 0x0000 || w[1] === 0x0db8)) return true
-  if (w[0] === 0x2002) return true
-  if ((w[0] & 0xfe00) === 0xfc00) return true
-  if ((w[0] & 0xffc0) === 0xfe80) return true
-  if ((w[0] & 0xffc0) === 0xfec0) return true
-  if ((w[0] & 0xff00) === 0xff00) return true
-  return false
-}
-
-export const isPublicExternalHostname = (rawHostname) => {
-  const trimmed = String(rawHostname || "").trim().toLowerCase()
-  if (!trimmed || trimmed.includes("..") || trimmed.endsWith("..")) return false
-  const host = trimmed.replace(/\.$/, "")
-  if (!host || host.includes("%")) return false
-
-  if (
-    host === "localhost" ||
-    host === "invalid" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal") ||
-    host.endsWith(".localdomain") ||
-    host.endsWith(".arpa") ||
-    host.endsWith(".invalid")
-  ) {
-    return false
-  }
-
-  if (host.startsWith("[") || host.includes(":")) {
-    return !isPrivateIpv6(host)
-  }
-
-  const ipv4Number = ipv4ToNumber(host)
-  if (ipv4Number !== null) {
-    return !isPrivateIpv4Number(ipv4Number)
-  }
-
-  if (!host.includes(".")) return false
-  if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) return false
-  const lastLabel = host.slice(host.lastIndexOf(".") + 1)
-  if (/^\d+$/.test(lastLabel) || /^0x[0-9a-f]+$/i.test(lastLabel)) return false
-
-  return true
-}
-
-const isPrivateIpLiteral = (address) => {
-  const trimmed = String(address || "").trim()
-  if (trimmed.includes(":")) return isPrivateIpv6(trimmed)
-  const v4 = ipv4ToNumber(trimmed)
-  return v4 === null ? true : isPrivateIpv4Number(v4)
-}
-
-const assertSafeExternalUrl = async (rawUrl, dnsLookup = dns.lookup) => {
-  let parsed
-  try {
-    parsed = new URL(rawUrl)
-  } catch {
-    throw new Error(`Invalid image URL: ${String(rawUrl).slice(0, 120)}`)
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    throw new Error(`Refused unsupported image protocol: ${parsed.protocol}`)
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error(`Refused credentialed image URL for host: ${parsed.hostname}`)
-  }
-  if (!isPublicExternalHostname(parsed.hostname)) {
-    throw new Error(`Refused to download image from forbidden host: ${parsed.hostname}`)
-  }
-
-  const isIpLiteral =
-    parsed.hostname.startsWith("[") ||
-    parsed.hostname.includes(":") ||
-    ipv4ToNumber(parsed.hostname) !== null
-
-  if (!isIpLiteral && typeof dnsLookup === "function") {
-    const records = await dnsLookup(parsed.hostname, { all: true })
-    if (!Array.isArray(records) || records.length === 0) {
-      throw new Error(`Failed to resolve host: ${parsed.hostname}`)
-    }
-    for (const record of records) {
-      if (isPrivateIpLiteral(record?.address)) {
-        throw new Error(`Refused to download image from private resolved IP for host: ${parsed.hostname}`)
-      }
-    }
-  }
-  return parsed
-}
+const VALID_MEDIA_EXTS = new Set(Object.values(MEDIA_MIME_TO_EXT))
 
 export const isSafeStaticPostImagePath = (basePath, publicImagesDir = PUBLIC_IMAGES_DIR) => {
   if (typeof basePath !== "string" || !basePath.startsWith("/post-images/")) return false
@@ -278,42 +126,16 @@ export const isSafeStaticPostImagePath = (basePath, publicImagesDir = PUBLIC_IMA
   return resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`)
 }
 
-const readResponseWithByteCap = async (response, maxBytes) => {
-  const contentLength = Number(response.headers.get("content-length") || 0)
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    throw new Error(`Image exceeds byte budget (${contentLength} > ${maxBytes})`)
+export const isSafeStaticPostMediaPath = (basePath, publicMediaDir = PUBLIC_MEDIA_DIR) => {
+  if (typeof basePath !== "string" || !basePath.startsWith("/post-media/")) return false
+  if (/[\x00-\x1f\x7f\\]/.test(basePath)) return false
+  const relative = basePath.slice("/post-media/".length)
+  if (!relative || relative.includes("/") || relative === "." || relative === ".." || relative.includes("..")) {
+    return false
   }
-
-  if (response.body && typeof response.body.getReader === "function") {
-    const reader = response.body.getReader()
-    const chunks = []
-    let totalBytes = 0
-    try {
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        if (!value || value.byteLength === 0) continue
-        totalBytes += value.byteLength
-        if (totalBytes > maxBytes) {
-          await reader.cancel().catch(() => {})
-          throw new Error(`Image stream exceeds byte budget (${totalBytes} > ${maxBytes})`)
-        }
-        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength))
-      }
-    } finally {
-      reader.releaseLock?.()
-    }
-    if (totalBytes <= 0) {
-      throw new Error("Image payload size invalid (0)")
-    }
-    return Buffer.concat(chunks, totalBytes)
-  }
-
-  const arrayBuffer = await response.arrayBuffer()
-  if (arrayBuffer.byteLength <= 0 || arrayBuffer.byteLength > maxBytes) {
-    throw new Error(`Image payload size invalid (${arrayBuffer.byteLength})`)
-  }
-  return Buffer.from(arrayBuffer)
+  const resolvedRoot = path.resolve(publicMediaDir)
+  const resolvedTarget = path.resolve(resolvedRoot, relative)
+  return resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`)
 }
 
 const normalizeSlug = (raw) => {
@@ -434,17 +256,6 @@ const applyThumbnailFocus = (url, focusText) => {
   return url
 }
 
-const estimateReadingStats = (markdown) => {
-  const plain = String(markdown || "")
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/`[^`]+`/g, " ")
-    .replace(/[#>*_\-\[\]()]/g, " ")
-    .trim()
-  const words = plain ? plain.split(/\s+/).filter(Boolean).length : 0
-  const readingMinutes = Math.max(1, Math.ceil(words / 220))
-  return { wordCount: words, readingMinutes }
-}
-
 const getTitleProp = (props) => {
   const named = getTextProp(props, "Title")
   if (named) return named
@@ -467,7 +278,11 @@ export const normalizeNotionId = (rawValue) => {
 
 export const createNotionClient = (
   token,
-  { fetchImpl = fetch, timeoutMs = FETCH_TIMEOUT_MS, retry } = {}
+  {
+    fetchImpl = fetch,
+    timeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
+    retry = DEFAULT_NOTION_RETRY_OPTIONS,
+  } = {}
 ) =>
   new Client({
     auth: token,
@@ -543,7 +358,6 @@ const queryPublishedPages = async (notion, dataSourceId) => {
     try {
       response = await notion.dataSources.query(buildQueryArgs(statusFilterKey))
     } catch (error) {
-      // Fallback if Status column is a Notion `status` property type instead of `select`, and remember it for subsequent pages.
       if (statusFilterKey === "select" && isNotionValidationError(error)) {
         statusFilterKey = "status"
         response = await notion.dataSources.query(buildQueryArgs(statusFilterKey))
@@ -565,30 +379,121 @@ const queryPublishedPages = async (notion, dataSourceId) => {
   return pages
 }
 
-const fetchBlockTree = async (notion, blockId, budget, depth = 0) => {
+/**
+ * Checks whether a page's explicit `PublishedAt` date is in the future relative to `now`.
+ *
+ * @param {string} rawPublishedAt
+ * @param {Date} now
+ * @returns {boolean}
+ */
+export const isFutureScheduledPublish = (rawPublishedAt, now = new Date()) => {
+  if (typeof rawPublishedAt !== "string" || !rawPublishedAt.trim()) return false
+  const parsed = Date.parse(rawPublishedAt.trim())
+  if (!Number.isFinite(parsed)) return false
+  return parsed > now.getTime()
+}
+
+/**
+ * Fetches Notion block children recursively, resolving `synced_block` references
+ * (`synced_from.block_id`) against the source block ID while blocking circular references.
+ */
+export const fetchBlockTree = async (
+  notion,
+  blockId,
+  budget = { count: 0 },
+  depth = 0,
+  visited = new Set([normalizeNotionId(blockId)]),
+  limiter = null
+) => {
   if (depth > MAX_BLOCK_DEPTH || budget.count >= MAX_BLOCKS_PER_PAGE) return []
   const blocks = []
 
-  for await (const block of iteratePaginatedAPI(notion.blocks.children.list, {
+  const listChildren = async (args) =>
+    limiter ? limiter.run(() => notion.blocks.children.list(args)) : notion.blocks.children.list(args)
+
+  for await (const block of iteratePaginatedAPI(listChildren, {
     block_id: blockId,
     page_size: 100,
   })) {
     if (budget.count >= MAX_BLOCKS_PER_PAGE) break
     budget.count += 1
-    const canDescend =
+
+    let childTargetId = null
+    if (block.type === "synced_block") {
+      const syncedFromId = normalizeNotionId(block.synced_block?.synced_from?.block_id)
+      if (syncedFromId) {
+        childTargetId = syncedFromId
+      } else if (block.has_children) {
+        childTargetId = normalizeNotionId(block.id)
+      }
+    } else if (
       Boolean(block.has_children) &&
       block.type !== "child_page" &&
       block.type !== "child_database"
-    const hydrated = {
-      ...block,
-      children: canDescend
-        ? await fetchBlockTree(notion, block.id, budget, depth + 1)
-        : [],
+    ) {
+      childTargetId = normalizeNotionId(block.id)
     }
-    blocks.push(hydrated)
+
+    let children = []
+    if (childTargetId) {
+      const currentBlockId = normalizeNotionId(block.id)
+      const isCycle = visited.has(childTargetId)
+      if (!isCycle) {
+        const nextVisited = new Set(visited)
+        if (currentBlockId) nextVisited.add(currentBlockId)
+        nextVisited.add(childTargetId)
+        children = await fetchBlockTree(
+          notion,
+          childTargetId,
+          budget,
+          depth + 1,
+          nextVisited,
+          limiter
+        )
+      }
+    }
+
+    blocks.push({ ...block, children })
   }
 
   return blocks
+}
+
+/**
+ * Strips EXIF metadata and converts static images to WebP (resizing > 1600px wide).
+ * Preserves animated images (GIF/animated WebP with pages > 1) as-is.
+ */
+export const optimizeDownloadedImageBuffer = async (
+  buffer,
+  { contentType = "", urlExt = "", maxWidth = MAX_OPTIMIZED_IMAGE_WIDTH } = {}
+) => {
+  const probe = sharp(buffer, {
+    limitInputPixels: MAX_IMAGE_PIXELS,
+    failOn: "error",
+  })
+  const inputMeta = await probe.metadata()
+  const isAnimated = typeof inputMeta.pages === "number" && inputMeta.pages > 1
+
+  if (isAnimated) {
+    const ext = MIME_TO_EXT[contentType] || (VALID_IMAGE_EXTS.has(urlExt) ? urlExt : ".gif")
+    return { buffer, ext }
+  }
+
+  // `.rotate()` applies EXIF orientation and strips EXIF/IPTC/XMP metadata by default.
+  const optimized = await sharp(buffer, {
+    limitInputPixels: MAX_IMAGE_PIXELS,
+    failOn: "error",
+  })
+    .rotate()
+    .resize({
+      width: maxWidth,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .webp({ quality: OPTIMIZED_WEBP_QUALITY, effort: 4 })
+    .toBuffer()
+
+  return { buffer: optimized, ext: ".webp" }
 }
 
 export const downloadImageToStaticDir = async (
@@ -598,13 +503,15 @@ export const downloadImageToStaticDir = async (
     fetchImpl = fetch,
     dnsLookup = dns.lookup,
     maxBytes = MAX_IMAGE_FILE_BYTES,
+    maxRetries = DEFAULT_RETRY_MAX_ATTEMPTS,
+    retryBaseDelayMs = DEFAULT_RETRY_BASE_DELAY_MS,
+    optimize = true,
   } = {}
 ) => {
   const [baseUrl, hashPart] = String(rawUrl || "").split("#")
   const fragment = hashPart ? `#${hashPart}` : ""
   if (!baseUrl) return { url: "", meta: null }
 
-  // Local static asset must stay strictly inside public/post-images/ (no traversal).
   if (baseUrl.startsWith("/")) {
     if (!isSafeStaticPostImagePath(baseUrl, publicImagesDir)) {
       throw new Error(`Refused unsafe local static image path: ${baseUrl}`)
@@ -614,61 +521,114 @@ export const downloadImageToStaticDir = async (
     return { url: `${baseUrl}${fragment}`, meta }
   }
 
-  let currentUrl = await assertSafeExternalUrl(baseUrl, dnsLookup)
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
-  let buffer
-  let contentType = ""
-  try {
-    let response = null
-    for (let hop = 0; hop <= MAX_IMAGE_REDIRECTS; hop += 1) {
-      response = await fetchImpl(currentUrl.toString(), {
-        signal: controller.signal,
-        redirect: "manual",
-      })
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get("location")
-        if (!location) {
-          throw new Error(`Image redirect (${response.status}) missing Location header`)
-        }
-        if (hop === MAX_IMAGE_REDIRECTS) {
-          throw new Error(`Image exceeded max redirects (${MAX_IMAGE_REDIRECTS})`)
-        }
-        const nextUrl = new URL(location, currentUrl)
-        currentUrl = await assertSafeExternalUrl(nextUrl.toString(), dnsLookup)
-        continue
-      }
-      break
-    }
+  const { response, finalUrl } = await fetchExternalWithSafetyAndRetry(baseUrl, {
+    fetchImpl,
+    dnsLookup,
+    maxRetries,
+    retryBaseDelayMs,
+    label: "image",
+  })
 
-    if (!response || !response.ok) {
-      throw new Error(
-        `Image fetch failed (${response?.status ?? "unknown"}) for ${currentUrl.hostname}${currentUrl.pathname}`
-      )
-    }
-
-    contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase()
-    buffer = await readResponseWithByteCap(response, maxBytes)
-  } finally {
-    clearTimeout(timer)
+  if (!response || !response.ok) {
+    throw new Error(
+      `Image fetch failed (${response?.status ?? "unknown"}) for ${finalUrl.hostname}${finalUrl.pathname}`
+    )
   }
+
+  const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase()
+  const rawBuffer = await readResponseWithByteCap(response, maxBytes, "Image")
 
   // Validate image decoding, pixel count, and dimension limits BEFORE touching disk.
-  const meta = await computeStaticImageMetadataFromBuffer(buffer)
-  if (!meta) {
-    throw new Error(`Refused invalid or oversized image payload from ${currentUrl.hostname}`)
+  const initialMeta = await computeStaticImageMetadataFromBuffer(rawBuffer)
+  if (!initialMeta) {
+    throw new Error(`Refused invalid or oversized image payload from ${finalUrl.hostname}`)
   }
 
-  const hash = crypto.createHash("sha256").update(buffer).digest("hex").slice(0, 16)
-  const urlExt = path.extname(currentUrl.pathname).toLowerCase()
-  const ext = MIME_TO_EXT[contentType] || (VALID_IMAGE_EXTS.has(urlExt) ? urlExt : ".png")
+  const urlExt = path.extname(finalUrl.pathname).toLowerCase()
+  let finalBuffer = rawBuffer
+  let ext = MIME_TO_EXT[contentType] || (VALID_IMAGE_EXTS.has(urlExt) ? urlExt : ".png")
+  let finalMeta = initialMeta
+
+  if (optimize) {
+    const optimized = await optimizeDownloadedImageBuffer(rawBuffer, { contentType, urlExt })
+    finalBuffer = optimized.buffer
+    ext = optimized.ext
+    finalMeta = (await computeStaticImageMetadataFromBuffer(finalBuffer)) || initialMeta
+  }
+
+  const hash = crypto.createHash("sha256").update(finalBuffer).digest("hex").slice(0, 16)
   const filename = `notion-${hash}${ext}`
   fs.mkdirSync(publicImagesDir, { recursive: true })
   const destPath = path.join(publicImagesDir, filename)
   if (!fs.existsSync(destPath)) {
+    fs.writeFileSync(destPath, finalBuffer)
+  }
+  return { url: `/post-images/${filename}${fragment}`, meta: finalMeta }
+}
+
+/**
+ * Mirrors Notion-hosted (1-hour expiring signed URL) file/video/pdf/audio assets into
+ * `public/post-media/` with SSRF protection, byte budget, and content-addressed filenames.
+ */
+export const downloadMediaToStaticDir = async (
+  rawUrl,
+  {
+    publicMediaDir = PUBLIC_MEDIA_DIR,
+    fetchImpl = fetch,
+    dnsLookup = dns.lookup,
+    maxBytes = MAX_MEDIA_FILE_BYTES,
+    maxRetries = DEFAULT_RETRY_MAX_ATTEMPTS,
+    retryBaseDelayMs = DEFAULT_RETRY_BASE_DELAY_MS,
+    fallbackName = "",
+  } = {}
+) => {
+  const trimmed = String(rawUrl || "").trim()
+  if (!trimmed) return { url: "", mimeType: "", sizeBytes: 0, name: fallbackName }
+
+  if (trimmed.startsWith("/")) {
+    if (!isSafeStaticPostMediaPath(trimmed, publicMediaDir)) {
+      throw new Error(`Refused unsafe local static media path: ${trimmed}`)
+    }
+    const localPath = path.join(publicMediaDir, trimmed.slice("/post-media/".length))
+    const sizeBytes = fs.existsSync(localPath) ? fs.statSync(localPath).size : 0
+    return { url: trimmed, mimeType: "", sizeBytes, name: fallbackName || path.basename(localPath) }
+  }
+
+  const { response, finalUrl } = await fetchExternalWithSafetyAndRetry(trimmed, {
+    fetchImpl,
+    dnsLookup,
+    maxRetries,
+    retryBaseDelayMs,
+    label: "media",
+  })
+
+  if (!response || !response.ok) {
+    throw new Error(
+      `Media fetch failed (${response?.status ?? "unknown"}) for ${finalUrl.hostname}${finalUrl.pathname}`
+    )
+  }
+
+  const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase()
+  const buffer = await readResponseWithByteCap(response, maxBytes, "Media")
+  const urlExt = path.extname(finalUrl.pathname).toLowerCase()
+  const ext =
+    MEDIA_MIME_TO_EXT[contentType] ||
+    (VALID_MEDIA_EXTS.has(urlExt) ? urlExt : ".bin")
+  const hash = crypto.createHash("sha256").update(buffer).digest("hex").slice(0, 16)
+  const filename = `notion-${hash}${ext}`
+
+  fs.mkdirSync(publicMediaDir, { recursive: true })
+  const destPath = path.join(publicMediaDir, filename)
+  if (!fs.existsSync(destPath)) {
     fs.writeFileSync(destPath, buffer)
   }
-  return { url: `/post-images/${filename}${fragment}`, meta }
+
+  return {
+    url: `/post-media/${filename}`,
+    mimeType: contentType || "",
+    sizeBytes: buffer.byteLength,
+    name: fallbackName || path.basename(finalUrl.pathname) || filename,
+  }
 }
 
 const loadDefaultAuthor = (profilePath = CONTENT_PROFILE_PATH) => {
@@ -686,6 +646,120 @@ const loadDefaultAuthor = (profilePath = CONTENT_PROFILE_PATH) => {
   }
 }
 
+const loadSyncCache = (cachePath) => {
+  if (!cachePath || !fs.existsSync(cachePath)) return { version: 1, entries: {} }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(cachePath, "utf8"))
+    if (parsed && typeof parsed === "object" && parsed.entries && typeof parsed.entries === "object") {
+      return { version: 1, entries: { ...parsed.entries } }
+    }
+  } catch {
+    // Ignore malformed cache and rebuild cleanly.
+  }
+  return { version: 1, entries: {} }
+}
+
+const saveSyncCache = (cachePath, cacheData) => {
+  if (!cachePath) return
+  fs.mkdirSync(path.dirname(cachePath), { recursive: true })
+  fs.writeFileSync(cachePath, `${JSON.stringify(cacheData, null, 2)}\n`, "utf8")
+}
+
+/**
+ * Extracts all `/post-images/<file>` and `/post-media/<file>` filenames referenced inside a markdown file.
+ */
+export const collectReferencedAssetFilenames = (markdownText) => {
+  const images = new Set()
+  const media = new Set()
+  const text = String(markdownText || "")
+  const imageRe = /\/post-images\/([A-Za-z0-9._-]+)/g
+  const mediaRe = /\/post-media\/([A-Za-z0-9._-]+)/g
+  let m
+  while ((m = imageRe.exec(text)) !== null) {
+    if (m[1]) images.add(m[1])
+  }
+  while ((m = mediaRe.exec(text)) !== null) {
+    if (m[1]) media.add(m[1])
+  }
+  return { images, media }
+}
+
+/**
+ * Removes unreferenced orphan regular files from an asset directory.
+ *
+ * @param {string} dirPath
+ * @param {Set<string>} referencedNames
+ * @returns {string[]}
+ */
+export const pruneOrphanAssetsInDir = (dirPath, referencedNames) => {
+  if (!dirPath || !fs.existsSync(dirPath)) return []
+  const removed = []
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    if (!entry.isFile()) continue
+    if (!referencedNames.has(entry.name)) {
+      fs.unlinkSync(path.join(dirPath, entry.name))
+      removed.push(entry.name)
+    }
+  }
+  return removed
+}
+
+const readExistingCachedPostIfUnchanged = ({
+  pageId,
+  lastEditedTime,
+  expectedFilename,
+  postsDir,
+  publicImagesDir,
+  publicMediaDir,
+  cacheEntry,
+}) => {
+  if (!lastEditedTime || !cacheEntry || cacheEntry.lastEditedTime !== lastEditedTime) {
+    return null
+  }
+  const candidateFilename = expectedFilename || cacheEntry.filename
+  if (!candidateFilename) return null
+  const filePath = path.join(postsDir, candidateFilename)
+  if (!fs.existsSync(filePath)) return null
+
+  const fileContent = fs.readFileSync(filePath, "utf8")
+  const match = fileContent.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
+  if (!match) return null
+  let fm = {}
+  try {
+    fm = parseYaml(match[1]) || {}
+    if (fm.notionPageId && normalizeNotionId(fm.notionPageId) !== normalizeNotionId(pageId)) {
+      return null
+    }
+  } catch {
+    return null
+  }
+
+  // Verify post-owned images/media (thumbnail, imageMetadata keys, and body) exist on disk,
+  // excluding authorProfileImgUrl which comes from content/profile.json.
+  const bodyRefs = collectReferencedAssetFilenames(match[2] || "")
+  const postOwnedImages = new Set(bodyRefs.images)
+  if (typeof fm.thumbnail === "string") {
+    for (const img of collectReferencedAssetFilenames(fm.thumbnail).images) {
+      postOwnedImages.add(img)
+    }
+  }
+  if (fm.imageMetadata && typeof fm.imageMetadata === "object") {
+    for (const key of Object.keys(fm.imageMetadata)) {
+      for (const img of collectReferencedAssetFilenames(key).images) {
+        postOwnedImages.add(img)
+      }
+    }
+  }
+
+  for (const imgFile of postOwnedImages) {
+    if (!fs.existsSync(path.join(publicImagesDir, imgFile))) return null
+  }
+  for (const mediaFile of bodyRefs.media) {
+    if (!fs.existsSync(path.join(publicMediaDir, mediaFile))) return null
+  }
+  return { filename: candidateFilename, fileContent, refs: collectReferencedAssetFilenames(fileContent) }
+}
+
 export const syncNotionPosts = async ({
   token = process.env.NOTION_TOKEN?.trim() || "",
   databaseId = process.env.NOTION_DATABASE_ID?.trim() || DEFAULT_NOTION_DATABASE_ID,
@@ -693,9 +767,17 @@ export const syncNotionPosts = async ({
   postsDir = CONTENT_POSTS_DIR,
   profilePath = CONTENT_PROFILE_PATH,
   publicImagesDir = PUBLIC_IMAGES_DIR,
+  publicMediaDir = PUBLIC_MEDIA_DIR,
+  cachePath = DEFAULT_SYNC_CACHE_PATH,
   fetchImpl = fetch,
   dnsLookup = dns.lookup,
   notionClient = null,
+  now = new Date(),
+  concurrency = DEFAULT_NOTION_CONCURRENCY,
+  minIntervalMs = DEFAULT_NOTION_MIN_INTERVAL_MS,
+  retryBaseDelayMs = DEFAULT_RETRY_BASE_DELAY_MS,
+  pruneOrphanImages = true,
+  unfurlBookmarks = true,
 } = {}) => {
   if (!token && !notionClient) {
     console.log("[notion-sync] NOTION_TOKEN is not set; using committed snapshot in content/posts/")
@@ -711,99 +793,215 @@ export const syncNotionPosts = async ({
   console.log(
     `[notion-sync] querying Published posts from Notion data source ${resolvedDataSourceId} (db=${databaseId})`
   )
-  const pages = await queryPublishedPages(notion, resolvedDataSourceId)
-  if (pages.length === 0) {
+  const rawPages = await queryPublishedPages(notion, resolvedDataSourceId)
+  if (rawPages.length === 0) {
     console.warn("[notion-sync] Notion returned 0 Published posts; preserving existing content/posts/ snapshot")
     return { synced: 0, skipped: true }
   }
 
-  const defaultAuthor = loadDefaultAuthor(profilePath)
-  const writtenFiles = new Set()
-  const stagedWrites = []
-  const downloadOpts = { publicImagesDir, fetchImpl, dnsLookup }
+  // Filter out scheduled posts whose PublishedAt is still in the future.
+  const pages = []
+  let scheduledSkipped = 0
+  for (const page of rawPages) {
+    const props = page.properties || {}
+    const explicitPublishedAt = getDateProp(props, "PublishedAt")
+    if (isFutureScheduledPublish(explicitPublishedAt, now)) {
+      scheduledSkipped += 1
+      continue
+    }
+    pages.push(page)
+  }
 
+  if (pages.length === 0) {
+    console.warn("[notion-sync] All Published posts are scheduled for the future; preserving snapshot")
+    return { synced: 0, skipped: true }
+  }
+
+  // Build page-ID -> slug/title lookup table for internal `link_to_page` & page `mention` blocks.
+  const pageLinkCatalog = new Map()
   for (const page of pages) {
     const props = page.properties || {}
     const title = getTitleProp(props)
-    const legacyIdNum = getNumberProp(props, "LegacyId")
-    const legacyId = legacyIdNum !== null ? Math.trunc(legacyIdNum) : null
     const rawSlug = getTextProp(props, "Slug")
     const slug = normalizeSlug(rawSlug || title) || page.id.replace(/-/g, "").slice(0, 12)
-    const id = legacyId !== null ? String(legacyId) : slug
-    const listed = getBooleanProp(props, "Listed", true)
-    const category = getMultiSelectProp(props, "Category")
-    const tags = getMultiSelectProp(props, "Tags")
-    const summary = getTextProp(props, "Summary")
-    const seriesName = getTextProp(props, "Series") || null
-    const seriesOrderNum = getNumberProp(props, "SeriesOrder")
-    const seriesOrder = seriesOrderNum !== null ? Math.trunc(seriesOrderNum) : null
-    const publishedAt = getDateProp(props, "PublishedAt") || page.created_time || new Date().toISOString()
-    const createdAt = publishedAt
-    const modifiedAt = page.last_edited_time || publishedAt
-    const canonicalUrl = getTextProp(props, "CanonicalUrl") || null
-    const thumbnailFocus = getTextProp(props, "ThumbnailFocus")
-
-    const imageMetadata = {}
-    const recordMeta = (staticUrl, meta) => {
-      const basePath = staticUrl.split("#", 1)[0]
-      if (basePath.startsWith("/post-images/") && meta) {
-        imageMetadata[basePath] = meta
-      }
+    const normId = normalizeNotionId(page.id)
+    if (normId) {
+      pageLinkCatalog.set(normId, {
+        slug,
+        title,
+        href: `/posts/${encodeURIComponent(slug)}`,
+      })
     }
-
-    const rawThumbnail = getThumbnailPropUrl(props, page)
-    let thumbnail = ""
-    if (rawThumbnail) {
-      const { url: downloadedThumb, meta } = await downloadImageToStaticDir(rawThumbnail, downloadOpts)
-      thumbnail = applyThumbnailFocus(downloadedThumb, thumbnailFocus)
-      if (thumbnail) recordMeta(thumbnail, meta)
-    }
-
-    const blocks = await fetchBlockTree(notion, page.id, { count: 0 }, 0)
-    const body = await notionBlocksToMarkdown(blocks, {
-      resolveImage: async (url) => {
-        const { url: staticUrl, meta } = await downloadImageToStaticDir(url, downloadOpts)
-        if (staticUrl) recordMeta(staticUrl, meta)
-        return staticUrl || url
-      },
-    })
-
-    const stats = estimateReadingStats(body)
-    const frontmatter = {
-      id,
-      ...(legacyId !== null ? { legacyId } : {}),
-      slug,
-      title,
-      status: "Published",
-      listed,
-      category,
-      tags,
-      summary,
-      summarySource: summary ? "MANUAL" : "NONE",
-      seriesName,
-      seriesOrder,
-      publishedAt,
-      createdAt,
-      modifiedAt,
-      ...(thumbnail ? { thumbnail } : {}),
-      ...(canonicalUrl ? { canonicalUrl } : {}),
-      authorName: defaultAuthor.name,
-      authorProfileImgUrl: defaultAuthor.profileImageUrl,
-      wordCount: stats.wordCount,
-      readingMinutes: stats.readingMinutes,
-      ...(Object.keys(imageMetadata).length > 0 ? { imageMetadata } : {}),
-    }
-
-    const fileBase = legacyId !== null ? `${legacyId}-${slug}` : slug
-    const filename = `${fileBase}.md`
-    const fileContent = `---\n${stringifyYaml(frontmatter).trimEnd()}\n---\n\n${body}\n`
-    writtenFiles.add(filename)
-    stagedWrites.push({ filename, fileContent })
   }
 
+  const defaultAuthor = loadDefaultAuthor(profilePath)
+  const syncCache = loadSyncCache(cachePath)
+  const nextCacheEntries = {}
+  const limiter = createConcurrencyLimiter({ concurrency, minIntervalMs })
+  const downloadOpts = { publicImagesDir, fetchImpl, dnsLookup, retryBaseDelayMs }
+  const mediaOpts = { publicMediaDir, fetchImpl, dnsLookup, retryBaseDelayMs }
+  const bookmarkUnfurlCache = new Map()
+
+  const resolveBookmarkComment = async (url) => {
+    if (!unfurlBookmarks) return null
+    if (bookmarkUnfurlCache.has(url)) return bookmarkUnfurlCache.get(url)
+    try {
+      const metadata = await unfurlBookmarkMetadata(url, {
+        fetchImpl,
+        dnsLookup,
+        retryBaseDelayMs,
+      })
+      const comment = metadata ? formatBookmarkMetadataComment(metadata) : null
+      bookmarkUnfurlCache.set(url, comment || null)
+      return comment || null
+    } catch {
+      bookmarkUnfurlCache.set(url, null)
+      return null
+    }
+  }
+
+  let cacheHits = 0
+
+  const processedResults = await Promise.all(
+    pages.map((page) =>
+      limiter.run(async () => {
+        const props = page.properties || {}
+        const title = getTitleProp(props)
+        const legacyIdNum = getNumberProp(props, "LegacyId")
+        const legacyId = legacyIdNum !== null ? Math.trunc(legacyIdNum) : null
+        const rawSlug = getTextProp(props, "Slug")
+        const slug = normalizeSlug(rawSlug || title) || page.id.replace(/-/g, "").slice(0, 12)
+        const id = legacyId !== null ? String(legacyId) : slug
+        const fileBase = legacyId !== null ? `${legacyId}-${slug}` : slug
+        const filename = `${fileBase}.md`
+        const normPageId = normalizeNotionId(page.id)
+        const lastEditedTime = String(page.last_edited_time || "").trim()
+
+        // Incremental cache reuse when page.last_edited_time matches and all local files are intact.
+        const cached = readExistingCachedPostIfUnchanged({
+          pageId: normPageId,
+          lastEditedTime,
+          expectedFilename: filename,
+          postsDir,
+          publicImagesDir,
+          publicMediaDir,
+          cacheEntry: syncCache.entries[normPageId],
+        })
+        if (cached) {
+          cacheHits += 1
+          nextCacheEntries[normPageId] = {
+            lastEditedTime,
+            filename: cached.filename,
+          }
+          return { filename: cached.filename, fileContent: cached.fileContent, reused: true }
+        }
+
+        const listed = getBooleanProp(props, "Listed", true)
+        const category = getMultiSelectProp(props, "Category")
+        const tags = getMultiSelectProp(props, "Tags")
+        const summary = getTextProp(props, "Summary")
+        const seriesName = getTextProp(props, "Series") || null
+        const seriesOrderNum = getNumberProp(props, "SeriesOrder")
+        const seriesOrder = seriesOrderNum !== null ? Math.trunc(seriesOrderNum) : null
+        const publishedAt = getDateProp(props, "PublishedAt") || page.created_time || now.toISOString()
+        const createdAt = publishedAt
+        const modifiedAt = lastEditedTime || publishedAt
+        const canonicalUrl = getTextProp(props, "CanonicalUrl") || null
+        const thumbnailFocus = getTextProp(props, "ThumbnailFocus")
+
+        const imageMetadata = {}
+        const recordMeta = (staticUrl, meta) => {
+          const basePath = staticUrl.split("#", 1)[0]
+          if (basePath.startsWith("/post-images/") && meta) {
+            imageMetadata[basePath] = meta
+          }
+        }
+
+        const rawThumbnail = getThumbnailPropUrl(props, page)
+        let thumbnail = ""
+        if (rawThumbnail) {
+          const { url: downloadedThumb, meta } = await downloadImageToStaticDir(rawThumbnail, downloadOpts)
+          thumbnail = applyThumbnailFocus(downloadedThumb, thumbnailFocus)
+          if (thumbnail) recordMeta(thumbnail, meta)
+        }
+
+        const blocks = await fetchBlockTree(
+          notion,
+          page.id,
+          { count: 0 },
+          0,
+          new Set([normPageId]),
+          null
+        )
+        const body = await notionBlocksToMarkdown(blocks, {
+          resolveImage: async (url) => {
+            const { url: staticUrl, meta } = await downloadImageToStaticDir(url, downloadOpts)
+            if (staticUrl) recordMeta(staticUrl, meta)
+            return staticUrl || url
+          },
+          resolveMedia: async (url, context) => {
+            if (!context.isNotionHosted) {
+              return { url, name: context.name }
+            }
+            return downloadMediaToStaticDir(url, {
+              ...mediaOpts,
+              fallbackName: context.name,
+            })
+          },
+          resolveBookmark: async (url) => resolveBookmarkComment(url),
+          resolvePageLink: (targetId) => pageLinkCatalog.get(normalizeNotionId(targetId)) || null,
+        })
+
+        const stats = estimateReadingStats(body)
+        const frontmatter = {
+          id,
+          ...(legacyId !== null ? { legacyId } : {}),
+          ...(normPageId ? { notionPageId: normPageId } : {}),
+          slug,
+          title,
+          status: "Published",
+          listed,
+          category,
+          tags,
+          summary,
+          summarySource: summary ? "MANUAL" : "NONE",
+          seriesName,
+          seriesOrder,
+          publishedAt,
+          createdAt,
+          modifiedAt,
+          ...(thumbnail ? { thumbnail } : {}),
+          ...(canonicalUrl ? { canonicalUrl } : {}),
+          authorName: defaultAuthor.name,
+          authorProfileImgUrl: defaultAuthor.profileImageUrl,
+          wordCount: stats.wordCount,
+          readingMinutes: stats.readingMinutes,
+          ...(Object.keys(imageMetadata).length > 0 ? { imageMetadata } : {}),
+        }
+
+        const fileContent = `---\n${stringifyYaml(frontmatter).trimEnd()}\n---\n\n${body}\n`
+        nextCacheEntries[normPageId] = {
+          lastEditedTime,
+          filename,
+        }
+        return { filename, fileContent, reused: false }
+      })
+    )
+  )
+
+  const writtenFiles = new Set()
+  const referencedImages = new Set()
+  const referencedMedia = new Set()
+
   fs.mkdirSync(postsDir, { recursive: true })
-  for (const { filename, fileContent } of stagedWrites) {
-    fs.writeFileSync(path.join(postsDir, filename), fileContent, "utf8")
+  for (const item of processedResults) {
+    writtenFiles.add(item.filename)
+    if (!item.reused) {
+      fs.writeFileSync(path.join(postsDir, item.filename), item.fileContent, "utf8")
+    }
+    const refs = collectReferencedAssetFilenames(item.fileContent)
+    for (const img of refs.images) referencedImages.add(img)
+    for (const med of refs.media) referencedMedia.add(med)
   }
 
   for (const existing of fs.readdirSync(postsDir)) {
@@ -812,8 +1010,22 @@ export const syncNotionPosts = async ({
     }
   }
 
-  console.log(`[notion-sync] synced ${stagedWrites.length} posts into content/posts/`)
-  return { synced: stagedWrites.length, skipped: false }
+  if (pruneOrphanImages) {
+    pruneOrphanAssetsInDir(publicImagesDir, referencedImages)
+    pruneOrphanAssetsInDir(publicMediaDir, referencedMedia)
+  }
+
+  saveSyncCache(cachePath, { version: 1, entries: nextCacheEntries })
+
+  console.log(
+    `[notion-sync] synced ${processedResults.length} posts (cacheHits=${cacheHits}, scheduledSkipped=${scheduledSkipped}) into content/posts/`
+  )
+  return {
+    synced: processedResults.length,
+    skipped: false,
+    ...(cacheHits > 0 ? { cacheHits } : {}),
+    ...(scheduledSkipped > 0 ? { scheduledSkipped } : {}),
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

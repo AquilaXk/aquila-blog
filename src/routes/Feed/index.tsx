@@ -5,21 +5,17 @@
  */
 import Footer from "./Footer"
 import styled from "@emotion/styled"
-import { useAdminProfile, type AdminProfile } from "src/hooks/useAdminProfile"
 import FeedExplorer from "./FeedExplorer"
 
 type Props = {
-  initialAdminProfile?: AdminProfile | null
   initialHomeBootstrapStatus?: "ready" | "degraded" | "shell"
 }
 
-const Feed: React.FC<Props> = ({ initialAdminProfile, initialHomeBootstrapStatus = "ready" }) => {
-  const adminProfile = useAdminProfile(initialAdminProfile)
+const Feed: React.FC<Props> = ({ initialHomeBootstrapStatus = "ready" }) => {
   return (
     <StyledWrapper data-ui="feed-home-product-shell">
       <div className="mid">
         <FeedExplorer
-          adminProfile={adminProfile}
           initialBootstrapDegraded={initialHomeBootstrapStatus === "degraded"}
         />
         <div className="footer">

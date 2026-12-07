@@ -76,7 +76,7 @@ const CONFIG = {
     },
   },
 
-  // CONFIG configration (required)
+  // CONFIG configuration (required)
   link: SITE_URL,
   since: 2026, // If leave this empty, current year will be used.
   lang: "ko-KR", // ['en-US', 'zh-CN', 'zh-HK', 'zh-TW', 'ja-JP', 'es-ES', 'ko-KR']

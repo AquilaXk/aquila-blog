@@ -103,6 +103,7 @@ export const computeMermaidSourceHash = (source) =>
 export const extractMermaidBlocksFromMarkdown = (markdown) => {
   const blocks = []
   const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n")
+  let inFence = false
   let inMermaid = false
   let fenceChar = ""
   let fenceLen = 0
@@ -110,12 +111,17 @@ export const extractMermaidBlocksFromMarkdown = (markdown) => {
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]
-    if (!inMermaid) {
-      const openMatch = line.match(/^\s{0,3}(`{3,}|~{3,})\s*mermaid\b/i)
+    if (!inFence) {
+      const openMatch = line.match(/^\s{0,3}(`{3,}|~{3,})([^\n]*)$/)
       if (openMatch) {
-        inMermaid = true
-        fenceChar = openMatch[1][0]
-        fenceLen = openMatch[1].length
+        const marker = openMatch[1]
+        const info = openMatch[2].trim()
+        // CommonMark: backtick fence info strings cannot contain backticks.
+        if (marker[0] === "`" && info.includes("`")) continue
+        inFence = true
+        fenceChar = marker[0]
+        fenceLen = marker.length
+        inMermaid = /^mermaid(?:\s|$)/i.test(info)
         buf = []
       }
       continue
@@ -123,13 +129,16 @@ export const extractMermaidBlocksFromMarkdown = (markdown) => {
 
     const closeMatch = line.match(/^\s{0,3}(`{3,}|~{3,})\s*$/)
     if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
-      const normalized = normalizeMermaidDiagramSource(buf.join("\n"))
-      if (normalized) blocks.push(normalized)
+      if (inMermaid) {
+        const normalized = normalizeMermaidDiagramSource(buf.join("\n"))
+        if (normalized) blocks.push(normalized)
+      }
+      inFence = false
       inMermaid = false
       buf = []
       continue
     }
-    buf.push(line)
+    if (inMermaid) buf.push(line)
   }
 
   return blocks

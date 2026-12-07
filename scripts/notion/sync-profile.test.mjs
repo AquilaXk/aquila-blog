@@ -768,7 +768,45 @@ test("syncNotionProfile fails closed on local symlinks, directories, and corrupt
   assert.equal(fs.readFileSync(profilePath, "utf8"), original)
 })
 
-test("deploy-pages.yml wires NOTION_PROFILE_PAGE_ID into Notion sync step", () => {
-  const workflow = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/deploy-pages.yml"), "utf8")
-  assert.match(workflow, /NOTION_PROFILE_PAGE_ID:\s*\$\{\{\s*vars\.NOTION_PROFILE_PAGE_ID\s*\}\}/)
+test("parseNotionProfilePage inherits aboutRole from profileRole when unset and resets subPendingDivider on content", () => {
+  const { profile: inherited } = parseNotionProfilePage({
+    page: { last_edited_time: "2026-12-07T07:00:00.000Z" },
+    blocks: [
+      h2("기본 정보"),
+      bullet("직무: Staff Backend Engineer"),
+      h2("소개 섹션"),
+      h3("이력"),
+      { object: "block", type: "divider", divider: {} },
+      bullet("첫 항목"),
+      h3("자격"),
+      bullet("둘째 항목"),
+    ],
+    existingProfile: {
+      profileRole: "Backend Developer",
+      aboutRole: "Backend Developer",
+    },
+  })
+  assert.equal(inherited.profileRole, "Staff Backend Engineer")
+  assert.equal(inherited.aboutRole, "Staff Backend Engineer")
+  assert.equal(inherited.aboutSections.length, 2)
+  assert.equal(inherited.aboutSections[0].dividerBefore, false)
+  assert.equal(inherited.aboutSections[1].dividerBefore, false)
+
+  const { profile: preservedCustom } = parseNotionProfilePage({
+    page: { last_edited_time: "2026-12-07T07:00:00.000Z" },
+    blocks: [h2("기본 정보"), bullet("직무: Backend Lead")],
+    existingProfile: {
+      profileRole: "Backend Developer",
+      aboutRole: "Distributed Systems Architect",
+    },
+  })
+  assert.equal(preservedCustom.profileRole, "Backend Lead")
+  assert.equal(preservedCustom.aboutRole, "Distributed Systems Architect")
+})
+
+test("deploy-pages.yml wires NOTION_PROFILE_PAGE_ID and ci.yml executes sync-profile.test.mjs", () => {
+  const deployWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/deploy-pages.yml"), "utf8")
+  assert.match(deployWorkflow, /NOTION_PROFILE_PAGE_ID:\s*\$\{\{\s*vars\.NOTION_PROFILE_PAGE_ID\s*\}\}/)
+  const ciWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8")
+  assert.match(ciWorkflow, /node --test scripts\/notion\/sync-profile\.test\.mjs/)
 })

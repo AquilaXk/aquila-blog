@@ -588,6 +588,12 @@ export const buildStaticArtifacts = ({
     const candidate = toIsoOrFallback(post.modifiedAt || post.publishedAt || post.createdAt)
     return Date.parse(candidate) > Date.parse(latest) ? candidate : latest
   }, "1970-01-01T00:00:00.000Z")
+  const profileModifiedMs =
+    typeof profile?.modifiedAt === "string" ? Date.parse(profile.modifiedAt) : Number.NaN
+  const aboutLastmod =
+    Number.isFinite(profileModifiedMs) && profileModifiedMs > Date.parse(latestLastmod)
+      ? new Date(profileModifiedMs).toISOString()
+      : latestLastmod
 
   const sortedTags = Array.from(postsByTag.keys()).sort((a, b) => a.localeCompare(b, "ko"))
 
@@ -596,7 +602,7 @@ export const buildStaticArtifacts = ({
     { loc: `${normalizedSiteUrl}/projects`, lastmod: latestLastmod, changefreq: "monthly", priority: "0.7" },
     { loc: `${normalizedSiteUrl}/easysubway`, lastmod: latestLastmod, changefreq: "monthly", priority: "0.6" },
     { loc: `${normalizedSiteUrl}/download`, lastmod: latestLastmod, changefreq: "monthly", priority: "0.6" },
-    { loc: `${normalizedSiteUrl}/about`, lastmod: latestLastmod, changefreq: "monthly", priority: "0.6" },
+    { loc: `${normalizedSiteUrl}/about`, lastmod: aboutLastmod, changefreq: "monthly", priority: "0.6" },
     { loc: `${normalizedSiteUrl}/series`, lastmod: latestLastmod, changefreq: "weekly", priority: "0.8" },
     { loc: `${normalizedSiteUrl}/tags`, lastmod: latestLastmod, changefreq: "weekly", priority: "0.7" },
     ...sortedTags.map((tag) => ({

@@ -59,6 +59,8 @@ jobs:
       - name: Verify GitHub Pages export artifacts
         run: |
           test -f out/index.html
+          test -f out/about.html
+          test -f out/series.html
           test -f out/projects.html
           test -f out/company.html
           test -f out/easysubway.html
@@ -68,7 +70,9 @@ jobs:
           test -f out/sitemap.xml
           test -f out/robots.txt
           test -f out/rss.xml
+          test -f out/feed.json
           test -f out/rss.xsl
+          test -f out/llms.txt
           test -f out/llms-full.txt
           test -f out/tags.html
           test -f out/search-index.json

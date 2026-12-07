@@ -42,6 +42,7 @@ jobs:
       - run: node --test scripts/repo-boundary/web-build-inputs.test.mjs
       - run: node scripts/security/check-web-vulnerability-exceptions.mjs
       - run: node --test scripts/security/check-web-vulnerability-exceptions.test.mjs
+      - run: node --test scripts/notion/sync-profile.test.mjs
       - run: yarn lint
       - run: yarn type-check
       - run: yarn check:refactor-boundaries

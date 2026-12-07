@@ -106,10 +106,7 @@ const FeedPage: NextPageWithLayout<FeedPageProps> = ({
   return (
     <>
       <MetaConfig {...meta} />
-      <Feed
-        initialAdminProfile={initialAdminProfile}
-        initialHomeBootstrapStatus={initialHomeBootstrapStatus}
-      />
+      <Feed initialHomeBootstrapStatus={initialHomeBootstrapStatus} />
     </>
   )
 }

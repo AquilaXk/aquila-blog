@@ -477,6 +477,9 @@ export const parseNotionProfilePage = ({
           subSection = { title: getBlockPlainText(blk), dividerBefore: subPendingDivider, blocks: [] }
           subPendingDivider = false
         } else if (subSection) {
+          if (blk?.type !== "paragraph" || getBlockPlainText(blk).length > 0) {
+            subPendingDivider = false
+          }
           subSection.blocks.push(blk)
         }
       }
@@ -511,9 +514,13 @@ export const parseNotionProfilePage = ({
   const name = pickScalar("name") || username
   const nickname = pickScalar("nickname") || name
   const profileRole = pickScalar("profileRole")
+  const hasCustomExistingAboutRole =
+    Boolean(existingProfile?.aboutRole) && existingProfile?.aboutRole !== existingProfile?.profileRole
   const aboutRole = basicPresentKeys.has("aboutRole")
     ? basicFields.aboutRole
-    : String(base.aboutRole ?? profileRole)
+    : basicPresentKeys.has("profileRole") && !hasCustomExistingAboutRole
+      ? profileRole
+      : String(base.aboutRole ?? profileRole)
   const explicitProjectTitle = basicPresentKeys.has("aboutProjectSectionTitle")
     ? basicFields.aboutProjectSectionTitle
     : ""

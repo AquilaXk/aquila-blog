@@ -1069,4 +1069,58 @@ test.describe("ThumbHash, image URL policy, and static artifact generator", () =
       fs.rmSync(tempDir, { recursive: true, force: true })
     }
   })
+
+  test("uses newer profile.modifiedAt for /about lastmod in sitemap.xml and ignores nested mermaid fences", async () => {
+    const { buildStaticArtifacts } = await importMjs<{
+      buildStaticArtifacts: (opts: {
+        profilePath?: string
+        publicDir: string
+        siteUrl: string
+      }) => { postCount: number }
+    }>("scripts/notion/build-static-artifacts.mjs")
+    const { extractMermaidBlocksFromMarkdown } = await importMjs<{
+      extractMermaidBlocksFromMarkdown: (md: string) => string[]
+    }>("scripts/notion/prerender-mermaid.mjs")
+
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "static-artifacts-about-lastmod-"))
+    const tempProfilePath = path.join(tempDir, "profile.json")
+    const tempPublicDir = path.join(tempDir, "public")
+    try {
+      fs.writeFileSync(
+        tempProfilePath,
+        JSON.stringify({
+          username: "aquila",
+          name: "aquila",
+          nickname: "aquila",
+          modifiedAt: "2027-01-15T09:30:00.000Z",
+          blogTitle: "AquilaLog",
+        }),
+        "utf8"
+      )
+      buildStaticArtifacts({
+        profilePath: tempProfilePath,
+        publicDir: tempPublicDir,
+        siteUrl: "https://www.aquilaxk.site",
+      })
+      const sitemap = fs.readFileSync(path.join(tempPublicDir, "sitemap.xml"), "utf8")
+      expect(sitemap).toContain(
+        "<url><loc>https://www.aquilaxk.site/about</loc><lastmod>2027-01-15T09:30:00.000Z</lastmod>"
+      )
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true })
+    }
+
+    const mdWithNestedFence = [
+      "````markdown",
+      "```mermaid",
+      "graph TD; Fake-->Ignored;",
+      "```",
+      "````",
+      "",
+      "```mermaid",
+      "graph TD; Real-->Rendered;",
+      "```",
+    ].join("\n")
+    expect(extractMermaidBlocksFromMarkdown(mdWithNestedFence)).toEqual(["graph TD; Real-->Rendered;"])
+  })
 })

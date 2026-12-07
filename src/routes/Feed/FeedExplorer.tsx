@@ -17,7 +17,6 @@ import SearchInput from "./SearchInput"
 import PinnedPosts from "./PostList/PinnedPosts"
 import PostList from "./PostList"
 import TagList from "./TagList"
-import type { AdminProfile } from "src/hooks/useAdminProfile"
 import useExplorePostsQuery from "src/hooks/useExplorePostsQuery"
 import { useDebouncedValue } from "src/hooks/useDebouncedValue"
 import { useRouter } from "next/router"
@@ -44,14 +43,11 @@ import {
   type FeedSortMode,
 } from "./FeedSortMenuModel"
 import { useFeedExplorerSessionRestore } from "./useFeedExplorerSessionRestore"
+import { useFeedLoadMoreObserver } from "./useFeedLoadMoreObserver"
 import { focusTopicsRailElement } from "src/layouts/RootLayout/Header/NavBarSearchModel"
 import { Toast } from "src/design-system/Toast"
 
-const LOAD_MORE_THROTTLE_MS = 800
-const LOAD_MORE_OBSERVER_THROTTLE_MS = 180
-
 type FeedExplorerProps = {
-  adminProfile?: AdminProfile | null
   initialBootstrapDegraded?: boolean
 }
 
@@ -260,24 +256,12 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
       setDismissedRetainedError(false)
     }
   }, [isRetainedDataError])
-  const loadMoreTriggerRef = useRef<HTMLDivElement | null>(null)
-  const lastLoadMoreAtRef = useRef(0)
-  const lastObserverTriggerAtRef = useRef(0)
-  const hasNextPageRef = useRef(hasNextPage)
-  const isFetchingNextPageRef = useRef(isFetchingNextPage)
-  const isFetchNextPageErrorRef = useRef(isFetchNextPageError)
-
-  useEffect(() => {
-    hasNextPageRef.current = hasNextPage
-  }, [hasNextPage])
-
-  useEffect(() => {
-    isFetchingNextPageRef.current = isFetchingNextPage
-  }, [isFetchingNextPage])
-
-  useEffect(() => {
-    isFetchNextPageErrorRef.current = isFetchNextPageError
-  }, [isFetchNextPageError])
+  const { loadMoreTriggerRef, handleLoadMore, handleRetryLoadMore } = useFeedLoadMoreObserver({
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  })
 
   const closeSortMenu = useCallback((restoreTriggerFocus: boolean) => {
     setSortOpen(false)
@@ -304,47 +288,6 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
       window.cancelAnimationFrame(frameId)
     }
   }, [closeSortMenu, sortOpen])
-
-  const handleLoadMore = useCallback(() => {
-    if (isFetchNextPageErrorRef.current || !hasNextPageRef.current || isFetchingNextPageRef.current) return
-    const now = Date.now()
-    if (now - lastLoadMoreAtRef.current < LOAD_MORE_THROTTLE_MS) return
-    lastLoadMoreAtRef.current = now
-    void fetchNextPage()
-  }, [fetchNextPage])
-  const handleRetryLoadMore = useCallback(() => {
-    if (!hasNextPageRef.current || isFetchingNextPageRef.current) return
-    lastLoadMoreAtRef.current = 0
-    void fetchNextPage()
-  }, [fetchNextPage])
-  const handleLoadMoreRef = useRef(handleLoadMore)
-
-  useEffect(() => {
-    handleLoadMoreRef.current = handleLoadMore
-  }, [handleLoadMore])
-
-  useEffect(() => {
-    const target = loadMoreTriggerRef.current
-    if (!target) return
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return
-        if (isFetchNextPageErrorRef.current) return
-        if (typeof document !== "undefined" && document.visibilityState !== "visible") return
-        const now = Date.now()
-        if (now - lastObserverTriggerAtRef.current < LOAD_MORE_OBSERVER_THROTTLE_MS) return
-        lastObserverTriggerAtRef.current = now
-        handleLoadMoreRef.current()
-      },
-      {
-        rootMargin: "220px 0px",
-      }
-    )
-
-    observer.observe(target)
-    return () => observer.disconnect()
-  }, [])
 
   const hasFilter = Boolean(normalizedQuery || currentTag)
   const rawVisiblePosts = resolveFeedVisiblePosts(pinnedPosts, regularPosts, isRetainedDataError)

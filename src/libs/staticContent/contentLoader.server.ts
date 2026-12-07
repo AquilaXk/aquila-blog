@@ -336,10 +336,13 @@ export const collectStaticPostRouteSegments = (): string[] => {
   return Array.from(segments)
 }
 
-export const findStaticPostByRouteSegment = (rawSegment: string): LoadedStaticPost | null => {
+export const findStaticPostByRouteSegment = (
+  rawSegment: string,
+  preloadedPosts?: readonly LoadedStaticPost[]
+): LoadedStaticPost | null => {
   const normalized = rawSegment.trim().normalize("NFC")
   if (!normalized) return null
-  const all = loadAllStaticPosts()
+  const all = preloadedPosts ?? loadAllStaticPosts()
 
   for (const entry of all) {
     const slug = entry.summary.slug.trim().normalize("NFC")
@@ -377,7 +380,7 @@ export const buildRenderedImageMetadata = (
 
 export const resolveStaticPostDetailBundle = (routeSegment: string) => {
   const all = loadAllStaticPosts()
-  const matched = findStaticPostByRouteSegment(routeSegment)
+  const matched = findStaticPostByRouteSegment(routeSegment, all)
   if (!matched) return null
 
   const listed = all.filter((entry) => entry.summary.listed !== false)

@@ -18,8 +18,21 @@ import {
   decomposeHangulJamo,
   extractHangulChoseong,
   isChoseongOnlyToken,
+  normalizeHangulJamoToCompat,
 } from "../../src/libs/staticContent/hangulSearch"
-import { executeStaticPostSearch } from "../../src/libs/staticContent/staticSearchEngine"
+import {
+  normalizeKeywordQuery,
+  normalizeShallowRouteValue,
+  normalizeUnicode,
+} from "../../src/libs/query/normalize"
+import {
+  executeStaticPostSearch,
+  tokenizeStaticSearchQuery,
+} from "../../src/libs/staticContent/staticSearchEngine"
+import {
+  INITIAL_FEED_ROUTE_QUERY_SYNC_STATE,
+  resolveFeedRouteQuerySync,
+} from "../../src/routes/Feed/FeedRouteQuerySyncModel"
 import { isGiscusConfigured } from "../../src/routes/Detail/PostDetail/PostDetailCommentsSection"
 
 const importMjs = async <T = Record<string, any>>(relPath: string): Promise<T> => {
@@ -855,5 +868,152 @@ test.describe("Section 2, 3, 4: Build-time Shiki/KaTeX/Mermaid HTML, Hangul sear
     })
     expect(res?.title).toBe("Brotli Safe Card")
     expect(res?.description).toBe("Works with 0x3c byte")
+  })
+
+  test("regression: direct /?q=... hydration and external route changes never overwrite route query with empty local input", () => {
+    // 1. Before router.isReady -> noop
+    const preReady = resolveFeedRouteQuerySync({
+      isRouterReady: false,
+      isComposing: false,
+      routeQ: "",
+      normalizedInputQ: "",
+      normalizedDebouncedQ: "",
+      state: INITIAL_FEED_ROUTE_QUERY_SYNC_STATE,
+    })
+    expect(preReady.kind).toBe("noop")
+
+    // 2. First commit when router.isReady becomes true on /?q=ㅅㅍ -> must sync input from route, NOT replace URL with ""
+    const coldLoad = resolveFeedRouteQuerySync({
+      isRouterReady: true,
+      isComposing: false,
+      routeQ: "ㅅㅍ",
+      normalizedInputQ: "",
+      normalizedDebouncedQ: "",
+      state: preReady.nextState,
+    })
+    expect(coldLoad.kind).toBe("sync-input-from-route")
+    if (coldLoad.kind === "sync-input-from-route") {
+      expect(coldLoad.nextInput).toBe("ㅅㅍ")
+    }
+    expect(coldLoad.nextState.lastObservedRouteQ).toBe("ㅅㅍ")
+
+    // 3. Next commit after setQ("ㅅㅍ") -> debounced input matches route -> replace decision carries "ㅅㅍ" (no wipe)
+    const afterSync = resolveFeedRouteQuerySync({
+      isRouterReady: true,
+      isComposing: false,
+      routeQ: "ㅅㅍ",
+      normalizedInputQ: "ㅅㅍ",
+      normalizedDebouncedQ: "ㅅㅍ",
+      state: coldLoad.nextState,
+    })
+    expect(afterSync.kind).toBe("replace-route-from-input")
+    if (afterSync.kind === "replace-route-from-input") {
+      expect(afterSync.nextQ).toBe("ㅅㅍ")
+    }
+
+    // 4. External navigation (browser Back or <Link href="/?q=Unknown Topic">) -> syncs input, does NOT revert URL
+    const externalNav = resolveFeedRouteQuerySync({
+      isRouterReady: true,
+      isComposing: false,
+      routeQ: "Unknown Topic",
+      normalizedInputQ: "ㅅㅍ",
+      normalizedDebouncedQ: "ㅅㅍ",
+      state: afterSync.nextState,
+    })
+    expect(externalNav.kind).toBe("sync-input-from-route")
+    if (externalNav.kind === "sync-input-from-route") {
+      expect(externalNav.nextInput).toBe("Unknown Topic")
+    }
+
+    // 5. Async router.replace("/") in flight after user clears input -> intermediate render does not revert input,
+    //    and landing does not clobber a new query typed before replace completed
+    const pendingClearState = {
+      lastObservedRouteQ: "ㅅㅍ",
+      pendingReplacedRouteQ: "",
+    }
+    const midClear = resolveFeedRouteQuerySync({
+      isRouterReady: true,
+      isComposing: false,
+      routeQ: "ㅅㅍ",
+      normalizedInputQ: "",
+      normalizedDebouncedQ: "",
+      state: pendingClearState,
+    })
+    expect(midClear.kind).toBe("noop")
+
+    const clearLandedWhileRetyping = resolveFeedRouteQuerySync({
+      isRouterReady: true,
+      isComposing: false,
+      routeQ: "",
+      normalizedInputQ: "JWT",
+      normalizedDebouncedQ: "",
+      state: pendingClearState,
+    })
+    expect(clearLandedWhileRetyping.kind).toBe("noop")
+    expect(clearLandedWhileRetyping.nextState).toEqual({
+      lastObservedRouteQ: "",
+      pendingReplacedRouteQ: null,
+    })
+  })
+
+  test("regression: markdownToPlainText strips HTML comments, aq-table/aq-bookmark markers, and HTML tags from search artifacts", async () => {
+    const { markdownToPlainText } = await importMjs<{
+      markdownToPlainText: (md: string) => string
+    }>("scripts/notion/build-static-artifacts.mjs")
+
+    const sample = [
+      "운영 체크리스트",
+      '<!-- aq-table {"overflowMode":"normal","columnWidths":[119,192,210]} -->',
+      "| 영역 | 항목 |",
+      "| --- | --- |",
+      "| 보안 | 첫줄<br />둘째줄 |",
+      '<!-- aq-bookmark {"url":"https://example.com","title":"Docs"} -->',
+      "<!-- multi-line",
+      "internal comment -->",
+      "클라이언트는 <code>/ws-stomp</code> 로 연결합니다.",
+    ].join("\n")
+
+    const plain = markdownToPlainText(sample)
+    expect(plain).not.toContain("<!--")
+    expect(plain).not.toContain("-->")
+    expect(plain).not.toContain("aq-table")
+    expect(plain).not.toContain("aq-bookmark")
+    expect(plain).not.toContain("internal comment")
+    expect(plain).not.toContain("<code")
+    expect(plain).not.toContain("<br")
+    expect(plain).toContain("운영 체크리스트")
+    expect(plain).toContain("/ws-stomp")
+
+    // Verify real generated public/search-chunks/*.json have zero leaked HTML comments
+    const chunksDir = path.resolve(process.cwd(), "public", "search-chunks")
+    const chunkFiles = fs.readdirSync(chunksDir).filter((name) => name.startsWith("snippets-") && name.endsWith(".json"))
+    expect(chunkFiles.length).toBeGreaterThan(0)
+    for (const fileName of chunkFiles) {
+      const content = fs.readFileSync(path.join(chunksDir, fileName), "utf8")
+      expect(content).not.toContain("<!--")
+      expect(content).not.toContain("aq-table")
+      expect(content).not.toContain("aq-bookmark")
+    }
+  })
+
+  test("regression: Hangul compatibility jamo stays U+3131..U+3163 across normalizeUnicode, URL encoding, and search tokenization", () => {
+    // Compatibility jamo (U+3145 U+314D) must NOT turn into conjoining jamo (U+1109 U+1111)
+    expect(normalizeUnicode("ㅅㅍ")).toBe("\u3145\u314d")
+    expect(normalizeKeywordQuery("  ㅅㅍ  ")).toBe("\u3145\u314d")
+    expect(encodeURIComponent(normalizeKeywordQuery("ㅅㅍ"))).toBe("%E3%85%85%E3%85%8D")
+    expect(normalizeKeywordQuery("ㅂㅎ ㅌㅅㅌ")).toBe("ㅂㅎ ㅌㅅㅌ")
+    expect(normalizeKeywordQuery("부하 테ㅅ")).toBe("부하 테\u3145")
+    expect(normalizeUnicode("ㄱㅏ")).toBe("\u3131\u314f")
+    expect(normalizeUnicode("ㄳㅀㅄ")).toBe("ㄳㅀㅄ")
+
+    // Legacy conjoining jamo URLs (?q=%E1%84%89%E1%84%91) normalize back to compatibility jamo
+    expect(normalizeKeywordQuery("\u1109\u1111")).toBe("\u3145\u314d")
+    expect(normalizeShallowRouteValue("q", "\u1109\u1111")).toBe("\u3145\u314d")
+    expect(normalizeHangulJamoToCompat("\u1109\u1111\u111a\u1121\u11aa")).toBe("ㅅㅍㅀㅄㄳ")
+    expect(tokenizeStaticSearchQuery("\u1109\u1111")).toEqual(["\u3145\u314d"])
+
+    // Fullwidth Latin and NFD Hangul syllables still normalize cleanly alongside compat jamo
+    expect(normalizeUnicode("Ｒｅａｃｔ ㅅㅍ")).toBe("React \u3145\u314d")
+    expect(normalizeUnicode("한글".normalize("NFD"))).toBe("한글")
   })
 })

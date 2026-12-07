@@ -29,33 +29,54 @@ const JONGSEONG_TABLE = [
 const isCompatConsonantCode = (code: number): boolean => code >= 0x3131 && code <= 0x314e
 const isLeadingJamoCode = (code: number): boolean => code >= 0x1100 && code <= 0x1112
 const isVowelJamoCode = (code: number): boolean => code >= 0x1161 && code <= 0x1175
+const isTrailingJamoCode = (code: number): boolean => code >= 0x11a8 && code <= 0x11c2
 const isHangulSyllableCode = (code: number): boolean =>
   code >= HANGUL_SYLLABLE_START && code <= HANGUL_SYLLABLE_END
 const isHangulJamoOrSyllableCode = (code: number): boolean =>
   isHangulSyllableCode(code) ||
   (code >= 0x3131 && code <= 0x3163) ||
   isLeadingJamoCode(code) ||
-  isVowelJamoCode(code)
+  isVowelJamoCode(code) ||
+  isTrailingJamoCode(code) ||
+  code === 0x111a ||
+  code === 0x1121
+
+const mapConjoiningJamoCodeToCompat = (code: number): string | null => {
+  if (isLeadingJamoCode(code)) {
+    return CHOSEONG_TABLE[code - 0x1100] ?? null
+  }
+  if (isVowelJamoCode(code)) {
+    return JUNGSEONG_TABLE[code - 0x1161] ?? null
+  }
+  if (isTrailingJamoCode(code)) {
+    return JONGSEONG_TABLE[code - 0x11a7] || null
+  }
+  // NFKC maps compatibility clusters U+3140 (ㅀ) and U+3144 (ㅄ) to archaic leading jamo.
+  if (code === 0x111a) return "ㅀ"
+  if (code === 0x1121) return "ㅄ"
+  return null
+}
 
 /**
- * Normalizes NFKC conjoining Hangul Jamo (U+1100..U+1112, U+1161..U+1175) back to
- * Compatibility Jamo (U+3131..U+3163) so choseong/jamo queries work identically
- * before and after NFKC normalization.
+ * Normalizes conjoining Hangul Jamo (U+1100..U+11FF) back to Hangul Compatibility
+ * Jamo (U+3131..U+3163) so choseong/jamo queries stay identical before and after NFKC.
  */
 export const normalizeHangulJamoToCompat = (input: string): string => {
   if (!input) return ""
-  let out = ""
+  let out: string | null = null
+  let sliceStart = 0
   for (let i = 0; i < input.length; i += 1) {
-    const code = input.charCodeAt(i)
-    if (isLeadingJamoCode(code)) {
-      out += CHOSEONG_TABLE[code - 0x1100] ?? input[i]
-    } else if (isVowelJamoCode(code)) {
-      out += JUNGSEONG_TABLE[code - 0x1161] ?? input[i]
+    const mapped = mapConjoiningJamoCodeToCompat(input.charCodeAt(i))
+    if (mapped === null) continue
+    if (out === null) {
+      out = input.slice(0, i) + mapped
     } else {
-      out += input[i]
+      out += input.slice(sliceStart, i) + mapped
     }
+    sliceStart = i + 1
   }
-  return out
+  if (out === null) return input
+  return sliceStart < input.length ? out + input.slice(sliceStart) : out
 }
 
 /**
@@ -119,7 +140,14 @@ export const isChoseongOnlyToken = (token: string): boolean => {
 export const hasHangulJamoToken = (token: string): boolean => {
   for (let i = 0; i < token.length; i += 1) {
     const code = token.charCodeAt(i)
-    if ((code >= 0x3131 && code <= 0x3163) || isLeadingJamoCode(code) || isVowelJamoCode(code)) {
+    if (
+      (code >= 0x3131 && code <= 0x3163) ||
+      isLeadingJamoCode(code) ||
+      isVowelJamoCode(code) ||
+      isTrailingJamoCode(code) ||
+      code === 0x111a ||
+      code === 0x1121
+    ) {
       return true
     }
   }

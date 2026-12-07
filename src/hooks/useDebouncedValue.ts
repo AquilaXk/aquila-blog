@@ -9,9 +9,9 @@ export const getSearchDebounceMs = (value: string) => {
   return 240
 }
 
-export const useDebouncedValue = (value: string, pause = false) => {
+export const useDebouncedValue = (value: string, pause = false, immediate = false) => {
   const [debounced, setDebounced] = useState(value)
-  const delayMs = getSearchDebounceMs(value)
+  const delayMs = immediate ? 0 : getSearchDebounceMs(value)
 
   useEffect(() => {
     if (pause) return
@@ -23,5 +23,5 @@ export const useDebouncedValue = (value: string, pause = false) => {
     return () => window.clearTimeout(timer)
   }, [value, delayMs, pause])
 
-  return debounced
+  return immediate ? value : debounced
 }

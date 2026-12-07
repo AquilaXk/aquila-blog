@@ -13,6 +13,7 @@ import {
   hasHangulJamoToken,
   isChoseongOnlyToken,
   matchesHangulAwareToken,
+  normalizeHangulJamoToCompat,
 } from "./hangulSearch"
 import type {
   ExplorePostsPage,
@@ -59,7 +60,7 @@ const toTimestamp = (post: StaticSearchPostRecord): number => {
 }
 
 export const tokenizeStaticSearchQuery = (rawQuery: string): string[] => {
-  const normalized = rawQuery.normalize("NFC").trim().toLowerCase()
+  const normalized = normalizeHangulJamoToCompat(rawQuery.normalize("NFC")).trim().toLowerCase()
   if (!normalized) return []
   const seen = new Set<string>()
   const tokens: string[] = []

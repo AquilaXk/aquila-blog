@@ -29,6 +29,12 @@ import type { TPost } from "src/types"
 import { ExplorerCard, FeedBody, FilterContextBar } from "./FeedExplorer.styles"
 import { FEED_EXPLORER_ORDER, shouldRestoreFeedExplorerSession } from "./FeedExplorerRestoreModel"
 import {
+  INITIAL_FEED_ROUTE_QUERY_SYNC_STATE,
+  resolveFeedFilterSummary,
+  resolveFeedRouteQuerySync,
+  type FeedRouteQuerySyncState,
+} from "./FeedRouteQuerySyncModel"
+import {
   FEED_SORT_OPTIONS,
   feedSortOptionId,
   resolveFeedSortListboxKeyDown,
@@ -65,37 +71,27 @@ const resolveSortOptionLabel = (
   }
 }
 
-const resolveFilterSummary = (
-  normalizedQuery: string,
-  currentTag: string | undefined,
-  t: (key: "searchButton" | "filterTagPrefix") => string
-) => {
-  if (!normalizedQuery && !currentTag) return ""
-  const parts: string[] = []
-  if (normalizedQuery.length > 0) {
-    parts.push(`${t("searchButton")} "${normalizedQuery}"`)
-  }
-  if (currentTag) {
-    parts.push(`${t("filterTagPrefix")} "${currentTag}"`)
-  }
-  return parts.join(" · ")
-}
-
 const FeedExplorer: React.FC<FeedExplorerProps> = ({
   initialBootstrapDegraded = false,
 }) => {
   const { t } = useLanguage()
-  const [q, setQ] = useState("")
+  const router = useRouter()
+  const [q, setQ] = useState(() =>
+    router.isReady && typeof router.query.q === "string"
+      ? normalizeKeywordQuery(router.query.q)
+      : ""
+  )
   const [sortOpen, setSortOpen] = useState(false)
   const [sortActiveIndex, setSortActiveIndex] = useState(0)
   const [isComposing, setIsComposing] = useState(false)
   const [dismissedRetainedError, setDismissedRetainedError] = useState(false)
-  const router = useRouter()
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const sortMenuRef = useRef<HTMLDivElement | null>(null)
   const sortTriggerRef = useRef<HTMLButtonElement | null>(null)
   const sortListboxRef = useRef<HTMLDivElement | null>(null)
-  const lastCommittedRouteQRef = useRef<string | null>(null)
+  const routeQuerySyncStateRef = useRef<FeedRouteQuerySyncState>(
+    INITIAL_FEED_ROUTE_QUERY_SYNC_STATE
+  )
   const currentTag = normalizeOptionalTagQuery(
     typeof router.query.tag === "string" ? router.query.tag : undefined
   )
@@ -104,7 +100,10 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
   const rawRouteSort = typeof router.query.sort === "string" ? router.query.sort.trim() : ""
   const sortMode: FeedSortMode =
     rawRouteSort === "oldest" || rawRouteSort === "title" ? rawRouteSort : "latest"
-  const debouncedQ = useDebouncedValue(q, isComposing)
+  const normalizedInputQuery = normalizeKeywordQuery(q)
+  const isInputSyncedWithRoute =
+    router.isReady && !isComposing && normalizedInputQuery === routeQ
+  const debouncedQ = useDebouncedValue(q, isComposing, isInputSyncedWithRoute)
   const normalizedQuery = normalizeKeywordQuery(debouncedQ)
 
   const replaceExploreRouteQuery = useCallback(
@@ -135,7 +134,13 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
         return
       }
 
-      lastCommittedRouteQRef.current = desiredQ ?? ""
+      const nextDesiredRouteQ = desiredQ ?? ""
+      if (nextDesiredRouteQ !== routeQ) {
+        routeQuerySyncStateRef.current = {
+          ...routeQuerySyncStateRef.current,
+          pendingReplacedRouteQ: nextDesiredRouteQ,
+        }
+      }
       const {
         category: _deprecatedCategory,
         q: _prevQ,
@@ -160,20 +165,38 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
   )
 
   useEffect(() => {
-    if (!router.isReady) return
-    if (lastCommittedRouteQRef.current === routeQ) return
-    lastCommittedRouteQRef.current = routeQ
-    if (normalizeKeywordQuery(q) !== routeQ) {
-      setQ(rawRouteQ.trim())
-    }
-  }, [q, rawRouteQ, routeQ, router.isReady])
+    const decision = resolveFeedRouteQuerySync({
+      isRouterReady: router.isReady,
+      isComposing,
+      routeQ,
+      normalizedInputQ: normalizedInputQuery,
+      normalizedDebouncedQ: normalizedQuery,
+      state: routeQuerySyncStateRef.current,
+    })
+    routeQuerySyncStateRef.current = decision.nextState
 
-  useEffect(() => {
-    if (!router.isReady || isComposing) return
-    const settledInputQuery = normalizeKeywordQuery(q)
-    if (settledInputQuery !== normalizedQuery) return
-    replaceExploreRouteQuery({ nextQ: normalizedQuery })
-  }, [isComposing, normalizedQuery, q, replaceExploreRouteQuery, router.isReady])
+    switch (decision.kind) {
+      case "noop":
+        return
+      case "sync-input-from-route":
+        setQ(decision.nextInput)
+        return
+      case "replace-route-from-input":
+        replaceExploreRouteQuery({ nextQ: decision.nextQ })
+        return
+      default: {
+        const _exhaustive: never = decision
+        return _exhaustive
+      }
+    }
+  }, [
+    isComposing,
+    normalizedInputQuery,
+    normalizedQuery,
+    replaceExploreRouteQuery,
+    routeQ,
+    router.isReady,
+  ])
 
   useEffect(() => {
     if (typeof window === "undefined") return
@@ -207,9 +230,9 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
   })
   const handleRestoreSortMode = useCallback(
     (nextSort: FeedSortMode) => {
-      replaceExploreRouteQuery({ nextSort })
+      replaceExploreRouteQuery({ nextSort, nextQ: normalizedQuery || routeQ })
     },
-    [replaceExploreRouteQuery]
+    [normalizedQuery, replaceExploreRouteQuery, routeQ]
   )
   const { hasRestoredScrollRef, restoreScrollY, restoreStateRef } = useFeedExplorerSessionRestore({
     currentTag,
@@ -331,12 +354,11 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
   const resultCount = totalCount > 0 ? Math.max(totalCount, loadedCount) : loadedCount
   const showBootstrapDegraded = initialBootstrapDegraded && !hasInitialLoadSucceeded
   const filterSummary = useMemo(
-    () => resolveFilterSummary(normalizedQuery, currentTag, t),
+    () => resolveFeedFilterSummary(normalizedQuery, currentTag, t),
     [currentTag, normalizedQuery, t]
   )
 
   const handleClearFilters = useCallback(() => {
-    lastCommittedRouteQRef.current = ""
     setQ("")
     replaceExploreRouteQuery({
       nextQ: "",

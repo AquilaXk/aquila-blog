@@ -334,4 +334,58 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     const miniSearchChunk = await request.get("/search-chunks/minisearch.json")
     expect(miniSearchChunk.status()).toBe(200)
   })
+
+  test("preserves direct /?q=... entry, keeps Hangul compatibility jamo URLs, and strips HTML comments from search snippets", async ({
+    page,
+  }) => {
+    const failedResponses: string[] = []
+    const pageErrors: string[] = []
+    page.on("response", (res) => {
+      if (res.status() >= 400 && !res.url().includes("favicon")) {
+        failedResponses.push(`${res.status()} ${res.url()}`)
+      }
+    })
+    page.on("pageerror", (err) => pageErrors.push(err.message))
+
+    // 1. Direct entry to /?q=ㅅㅍ keeps query in URL & input and renders clean snippets without HTML comments
+    await page.goto("/?q=%E3%85%85%E3%85%8D")
+    const searchInput = page.locator('input[type="search"]').first()
+    await expect(searchInput).toHaveValue("ㅅㅍ")
+    await expect(page).toHaveURL(/\?q=%E3%85%85%E3%85%8D/)
+    await expect(page.locator(".filterSummary")).toContainText('검색 "ㅅㅍ"')
+
+    const cards = page.locator('[data-ui="feed-post-card"]')
+    const statelessCard = cards.filter({ hasText: "Stateless란 무엇인가?" }).first()
+    await expect(statelessCard).toBeVisible()
+    await expect(statelessCard).not.toContainText("<!--")
+    await expect(statelessCard).not.toContainText("aq-table")
+
+    // 2. Typing compatibility jamo ㅅㅍ from / writes compat jamo (%E3%85%85%E3%85%8D), not conjoining (%E1%84%89%E1%84%91), and survives reload
+    await page.goto("/")
+    await searchInput.fill("ㅅㅍ")
+    await expect(page).toHaveURL(/\?q=%E3%85%85%E3%85%8D/)
+    expect(page.url()).not.toContain("%E1%84%89%E1%84%91")
+    await expect(statelessCard).toBeVisible()
+    await expect(statelessCard).not.toContainText("<!--")
+    await expect(statelessCard).not.toContainText("aq-table")
+
+    await page.reload()
+    await expect(searchInput).toHaveValue("ㅅㅍ")
+    await expect(page).toHaveURL(/\?q=%E3%85%85%E3%85%8D/)
+    await expect(statelessCard).toBeVisible()
+
+    // 3. Legacy conjoining jamo URL (?q=%E1%84%89%E1%84%91) still restores normalized compat jamo input & results
+    await page.goto("/?q=%E1%84%89%E1%84%91")
+    await expect(searchInput).toHaveValue("ㅅㅍ")
+    await expect(statelessCard).toBeVisible()
+
+    // 4. Direct entry to unresolved wikilink fallback URL (/?q=Unknown%20Topic) keeps query without wiping to /
+    await page.goto("/?q=Unknown%20Topic")
+    await expect(searchInput).toHaveValue("Unknown Topic")
+    await expect(page).toHaveURL(/\?q=Unknown(%20|\+)Topic/)
+    await expect(page.locator(".filterSummary")).toContainText('검색 "Unknown Topic"')
+
+    expect(pageErrors).toEqual([])
+    expect(failedResponses).toEqual([])
+  })
 })

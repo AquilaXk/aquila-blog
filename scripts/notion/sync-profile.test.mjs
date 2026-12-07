@@ -567,8 +567,9 @@ test("syncNotionPosts syncs profile before posts and protects profile image from
   assert.match(postRaw, /authorName: aquila-synced/)
   assert.ok(postRaw.includes(`authorProfileImgUrl: ${syncedProfile.profileImageUrl}`))
 
-  // Even when profile avatar changes while post stays cache-hit (still pointing to old avatar),
-  // orphan pruning MUST keep the new profile avatar referenced by content/profile.json.
+  // When profile avatar and nickname change while post stays cache-hit,
+  // cached post frontmatter updates in memory (zero extra post block fetches),
+  // orphan pruning keeps the new v2 avatar and removes the superseded v1 avatar.
   const avatarPng2 = await sharp({
     create: { width: 16, height: 16, channels: 3, background: { r: 220, g: 50, b: 40 } },
   })
@@ -580,6 +581,23 @@ test("syncNotionPosts syncs profile before posts and protects profile image from
     last_edited_time: "2026-12-07T04:00:00.000Z",
     icon: { type: "file", file: { url: "https://cdn.example.com/new-avatar-v2.png" } },
   })
+  const origList = mockNotion.blocks.children.list
+  let postBlockFetchesOnRun2 = 0
+  mockNotion.blocks.children.list = async ({ block_id }) => {
+    if (block_id === profilePageId) {
+      return {
+        results: [
+          h2("기본 정보"),
+          bullet("닉네임: aquila-synced-v2"),
+          bullet("블로그 제목: AquilaLog"),
+        ],
+        has_more: false,
+        next_cursor: null,
+      }
+    }
+    postBlockFetchesOnRun2 += 1
+    return origList({ block_id })
+  }
 
   const r2 = await syncNotionPosts({
     notionClient: mockNotion,
@@ -600,10 +618,154 @@ test("syncNotionPosts syncs profile before posts and protects profile image from
   assert.equal(r2.synced, 1)
   assert.equal(r2.cacheHits, 1)
   assert.equal(r2.profileSynced, true)
+  assert.equal(postBlockFetchesOnRun2, 0)
   const syncedProfile2 = JSON.parse(fs.readFileSync(profilePath, "utf8"))
+  assert.equal(syncedProfile2.nickname, "aquila-synced-v2")
   assert.notEqual(syncedProfile2.profileImageUrl, syncedProfile.profileImageUrl)
   const avatarFilename2 = syncedProfile2.profileImageUrl.slice("/post-images/".length)
   assert.equal(fs.existsSync(path.join(imagesDir, avatarFilename2)), true)
+  assert.equal(fs.existsSync(path.join(imagesDir, avatarFilename)), false)
+
+  const postRaw2 = fs.readFileSync(path.join(postsDir, "profile-integrated-post.md"), "utf8")
+  assert.match(postRaw2, /authorName: aquila-synced-v2/)
+  assert.ok(postRaw2.includes(`authorProfileImgUrl: ${syncedProfile2.profileImageUrl}`))
+})
+
+test("parseNotionProfilePage handles toggleable headings, columns, synced_blocks, auto-linked bullets, bare URLs, empty cells, and Shift+Enter bios", () => {
+  const blocks = [
+    {
+      id: "col-list",
+      type: "column_list",
+      has_children: true,
+      children: [
+        {
+          id: "col-1",
+          type: "column",
+          has_children: true,
+          children: [imageBlock("https://cdn.example.com/col-avatar.png", "external")],
+        },
+        {
+          id: "col-2",
+          type: "column",
+          has_children: true,
+          children: [
+            {
+              id: "h2-basic-toggle",
+              type: "heading_2",
+              has_children: true,
+              heading_2: { is_toggleable: true, rich_text: rt("기본 정보") },
+              children: [
+                table([
+                  ["항목", "값"],
+                  ["닉네임", "aquila-column"],
+                  ["소개 헤드라인", []],
+                  ["프로젝트 섹션 제목", []],
+                ]),
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    h2("프로필 소개"),
+    p("첫째 줄\n둘째 줄"),
+    h2("프로젝트"),
+    table([
+      ["이름", "링크", "링크 라벨"],
+      [
+        "slash-norm",
+        [{ type: "text", plain_text: "https://example.com", href: "https://example.com/" }],
+        [],
+      ],
+    ]),
+    {
+      id: "sync-links",
+      type: "synced_block",
+      has_children: true,
+      children: [
+        h2("연락처 링크"),
+        {
+          id: "b-autolink",
+          type: "bulleted_list_item",
+          has_children: false,
+          bulleted_list_item: {
+            rich_text: [
+              { type: "text", plain_text: "GitHub: ", href: null, text: { content: "GitHub: ", link: null } },
+              {
+                type: "text",
+                plain_text: "https://github.com/AquilaXk",
+                href: "https://github.com/AquilaXk",
+                text: { content: "https://github.com/AquilaXk", link: { url: "https://github.com/AquilaXk" } },
+              },
+            ],
+          },
+        },
+        bullet("https://github.com/AquilaXk"),
+        bullet("mailto:aquila@aquilaxk.site"),
+      ],
+    },
+  ]
+
+  const { profile, explicitImageUrl } = parseNotionProfilePage({
+    page: { last_edited_time: "2026-12-07T05:00:00.000Z" },
+    blocks,
+    existingProfile: { aboutHeadline: "old-headline" },
+  })
+
+  assert.equal(explicitImageUrl, "https://cdn.example.com/col-avatar.png")
+  assert.equal(profile.nickname, "aquila-column")
+  assert.equal(profile.aboutHeadline, "")
+  assert.equal(profile.aboutProjectSectionTitle, "프로젝트")
+  assert.equal(profile.profileBio, "첫째 줄\n둘째 줄")
+  assert.deepEqual(profile.aboutProjects, [
+    {
+      id: "project-1",
+      name: "slash-norm",
+      summary: "",
+      role: "",
+      href: "https://example.com/",
+      linkLabel: "링크 보기",
+    },
+  ])
+  assert.deepEqual(profile.contactLinks, [
+    { icon: "github", label: "GitHub", href: "https://github.com/AquilaXk" },
+  ])
+})
+
+test("syncNotionProfile fails closed on local symlinks, directories, and corrupt non-image files under /post-images/", async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "profile-local-failclosed-"))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const imagesDir = path.join(tmp, "post-images")
+  const profilePath = path.join(tmp, "profile.json")
+  fs.mkdirSync(imagesDir, { recursive: true })
+  fs.mkdirSync(path.join(imagesDir, "nested-dir"))
+  const outsideSecret = path.join(tmp, "secret.txt")
+  fs.writeFileSync(outsideSecret, "TOP_SECRET", "utf8")
+  fs.symlinkSync(outsideSecret, path.join(imagesDir, "symlink.jpg"))
+  fs.writeFileSync(path.join(imagesDir, "corrupt.jpg"), "<html>not an image</html>", "utf8")
+  const original = `${JSON.stringify({ username: "aquila", profileImageUrl: "/avatar.png" }, null, 2)}\n`
+  fs.writeFileSync(profilePath, original, "utf8")
+
+  const makeOpts = (localUrl) => ({
+    profilePageId: "88888888-8888-8888-8888-888888888888",
+    profilePath,
+    publicImagesDir: imagesDir,
+    cachePath: "",
+    notionClient: {
+      pages: {
+        retrieve: async () => ({
+          id: "88888888-8888-8888-8888-888888888888",
+          last_edited_time: "2026-12-07T06:00:00.000Z",
+        }),
+      },
+    },
+    fetchBlocks: async () => [h2("기본 정보"), bullet(`프로필 이미지: ${localUrl}`)],
+  })
+
+  await assert.rejects(syncNotionProfile(makeOpts("/post-images/symlink.jpg")), /non-regular local profile image/i)
+  await assert.rejects(syncNotionProfile(makeOpts("/post-images/nested-dir")), /non-regular local profile image/i)
+  await assert.rejects(syncNotionProfile(makeOpts("/post-images/corrupt.jpg")), /invalid or oversized local profile image/i)
+  assert.equal(fs.readFileSync(profilePath, "utf8"), original)
 })
 
 test("deploy-pages.yml wires NOTION_PROFILE_PAGE_ID into Notion sync step", () => {

@@ -748,6 +748,7 @@ const readExistingCachedPostIfUnchanged = ({
   publicImagesDir,
   publicMediaDir,
   cacheEntry,
+  defaultAuthor = null,
 }) => {
   if (!lastEditedTime || !cacheEntry || cacheEntry.lastEditedTime !== lastEditedTime) {
     return null
@@ -812,17 +813,39 @@ const readExistingCachedPostIfUnchanged = ({
   for (const mediaFile of bodyRefs.media) {
     if (!fs.existsSync(path.join(publicMediaDir, mediaFile))) return null
   }
+  let finalFileContent = chosen.fileContent
+  if (defaultAuthor && typeof defaultAuthor === "object") {
+    const expectedAuthorName = String(defaultAuthor.name || "").trim()
+    const expectedAuthorImage = String(defaultAuthor.profileImageUrl || "").trim()
+    const currentAuthorName = String(chosen.fm.authorName || "").trim()
+    const currentAuthorImage = String(chosen.fm.authorProfileImgUrl || "").trim()
+    if (
+      (expectedAuthorName && currentAuthorName !== expectedAuthorName) ||
+      (expectedAuthorImage && currentAuthorImage !== expectedAuthorImage)
+    ) {
+      const updatedFm = {
+        ...chosen.fm,
+        ...(expectedAuthorName ? { authorName: expectedAuthorName } : {}),
+        ...(expectedAuthorImage ? { authorProfileImgUrl: expectedAuthorImage } : {}),
+      }
+      const bodyClean = chosen.bodyText.replace(/^\r?\n/, "")
+      finalFileContent = `---\n${stringifyYaml(updatedFm).trimEnd()}\n---\n\n${bodyClean}`
+    }
+  }
+
+  const finalContentHash = sha256Text(finalFileContent)
   const destPath = path.join(postsDir, candidateFilename)
   const needsPostsDirWrite =
     chosen.fromCacheDir ||
+    finalFileContent !== chosen.fileContent ||
     !fs.existsSync(destPath) ||
-    sha256Text(fs.readFileSync(destPath, "utf8")) !== sha256Text(chosen.fileContent)
+    sha256Text(fs.readFileSync(destPath, "utf8")) !== finalContentHash
   return {
     filename: candidateFilename,
-    fileContent: chosen.fileContent,
-    contentHash: sha256Text(chosen.fileContent),
+    fileContent: finalFileContent,
+    contentHash: finalContentHash,
     needsPostsDirWrite,
-    refs: collectReferencedAssetFilenames(chosen.fileContent),
+    refs: collectReferencedAssetFilenames(finalFileContent),
   }
 }
 
@@ -989,6 +1012,7 @@ export const syncNotionPosts = async ({
           publicImagesDir,
           publicMediaDir,
           cacheEntry: syncCache.entries[normPageId],
+          defaultAuthor,
         })
         if (cached) {
           cacheHits += 1

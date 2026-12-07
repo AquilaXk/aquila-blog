@@ -3,41 +3,20 @@
  * the normalized `content/profile.json` schema.
  */
 import { richTextToPlainText } from "./notion-blocks-to-markdown.mjs"
+import {
+  BARE_URL_TEXT_RE,
+  DEFAULT_PROFILE_BASE,
+  isBlockedLinkProtocol,
+  normalizeLinkIcon,
+  normalizeSafeProfileLinkHref,
+} from "./profile-link-policy.mjs"
 
-export const DEFAULT_PROFILE_BASE = Object.freeze({
-  username: "aquila",
-  name: "aquila",
-  nickname: "aquila",
-  modifiedAt: "",
-  profileImageUrl: "/avatar.png",
-  profileRole: "Backend Developer",
-  profileBio: "",
-  aboutHeadline: "",
-  aboutRole: "Backend Developer",
-  aboutBio: "",
-  aboutSections: [],
-  aboutProjectSectionTitle: "프로젝트",
-  aboutProjects: [],
-  blogTitle: "AquilaLog",
-  homeIntroTitle: "비밀스러운 IT 공작소",
-  homeIntroDescription: "비밀스러운 지식들을 탐구하는데 목적을 두고 있습니다",
-  blogDesign: "legacy",
-  legacyBlogScheme: "light",
-  serviceLinks: [],
-  contactLinks: [],
-})
+export { DEFAULT_PROFILE_BASE, isBlockedLinkProtocol, normalizeSafeProfileLinkHref }
 
-const KNOWN_ICON_NAMES = new Set([
-  "service", "briefcase", "laptop", "rocket", "spark", "search", "tag", "camera", "question",
-  "github", "linkedin", "mail", "message", "kakao", "instagram", "globe", "link", "phone", "bell",
-])
-
-const SERVICE_LINK_PROTOCOLS = new Set(["http:", "https:"])
-const CONTACT_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"])
-const BLOCKED_LINK_PROTOCOL_RE = /^(javascript|data|vbscript|file|blob):/i
-const EXPLICIT_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i
-const EMAIL_LIKE_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const PHONE_LIKE_RE = /^\+?[0-9][0-9\s\-()]{6,}$/
+// 근거·제약 고정 값: sync-posts.mjs MAX_BLOCK_DEPTH(8)과 동일한 레이아웃 평탄화 깊이 상한.
+const MAX_LAYOUT_DEPTH = 8
+const TRANSPARENT_CONTAINER_TYPES = new Set(["column_list", "column", "synced_block"])
+const TOGGLEABLE_HEADING_TYPES = new Set(["heading_1", "heading_2", "heading_3"])
 
 const buildAliasMap = (entries) => {
   const map = new Map()
@@ -118,6 +97,28 @@ const extractFileOrExternalUrl = (mediaObj) => {
   return ""
 }
 
+const flattenLayoutBlocks = (blocks, depth = 0, out = []) => {
+  if (!Array.isArray(blocks) || depth > MAX_LAYOUT_DEPTH) return out
+  for (const block of blocks) {
+    if (!block || typeof block !== "object") continue
+    const children = Array.isArray(block.children) ? block.children : []
+    if (TRANSPARENT_CONTAINER_TYPES.has(block.type)) {
+      flattenLayoutBlocks(children, depth + 1, out)
+      continue
+    }
+    out.push(block)
+    if (TOGGLEABLE_HEADING_TYPES.has(block.type) && children.length > 0) {
+      flattenLayoutBlocks(children, depth + 1, out)
+    }
+  }
+  return out
+}
+
+const splitKeyValueText = (text) => {
+  const match = String(text || "").match(/^([^:：]+)[:：](.*)$/)
+  return match ? [match[1].trim(), match[2].trim()] : null
+}
+
 const findFirstImageBlockUrl = (blocks) => {
   if (!Array.isArray(blocks)) return ""
   for (const block of blocks) {
@@ -132,54 +133,6 @@ const findFirstImageBlockUrl = (blocks) => {
     }
   }
   return ""
-}
-
-export const isBlockedLinkProtocol = (raw) => BLOCKED_LINK_PROTOCOL_RE.test(String(raw || "").trim())
-
-export const normalizeSafeProfileLinkHref = (section, rawHref) => {
-  const trimmed = String(rawHref || "").trim()
-  if (!trimmed || BLOCKED_LINK_PROTOCOL_RE.test(trimmed)) return null
-
-  let candidate = trimmed
-  if (!EXPLICIT_SCHEME_RE.test(candidate)) {
-    if (section === "contact" && EMAIL_LIKE_RE.test(candidate)) {
-      candidate = `mailto:${candidate}`
-    } else if (section === "contact" && PHONE_LIKE_RE.test(candidate)) {
-      candidate = `tel:${candidate.replace(/\s+/g, "")}`
-    } else {
-      candidate = `https://${candidate.replace(/^\/+/, "")}`
-    }
-  }
-
-  if (BLOCKED_LINK_PROTOCOL_RE.test(candidate)) return null
-  try {
-    const parsed = new URL(candidate)
-    const allowed = section === "contact" ? CONTACT_LINK_PROTOCOLS : SERVICE_LINK_PROTOCOLS
-    if (!allowed.has(parsed.protocol)) return null
-    if ((parsed.protocol === "http:" || parsed.protocol === "https:") && !parsed.hostname) return null
-    return parsed.toString()
-  } catch {
-    return null
-  }
-}
-
-const inferLinkIcon = (section, label, href) => {
-  if (section === "service") return "service"
-  const probe = `${label} ${href}`.toLowerCase()
-  if (probe.includes("mailto:") || probe.includes("email") || probe.includes("이메일") || probe.includes("mail")) {
-    return "mail"
-  }
-  if (probe.includes("tel:") || probe.includes("phone") || probe.includes("전화")) return "phone"
-  if (probe.includes("github.com") || probe.includes("github")) return "github"
-  if (probe.includes("linkedin.com") || probe.includes("linkedin")) return "linkedin"
-  if (probe.includes("instagram.com") || probe.includes("instagram")) return "instagram"
-  if (probe.includes("kakao")) return "kakao"
-  return "message"
-}
-
-const normalizeLinkIcon = (rawIcon, section, label, href) => {
-  const candidate = String(rawIcon || "").trim().toLowerCase()
-  return candidate && KNOWN_ICON_NAMES.has(candidate) ? candidate : inferLinkIcon(section, label, href)
 }
 
 const parseBasicInfoBlocks = (blocks) => {
@@ -216,10 +169,9 @@ const parseBasicInfoBlocks = (blocks) => {
 
     if (block.type === "bulleted_list_item" || block.type === "numbered_list_item" || block.type === "paragraph") {
       const info = extractRichTextLinkInfo(getBlockRichText(block))
-      const sepIndex = info.text.indexOf(":")
-      if (sepIndex <= 0) continue
-      const keyPart = info.text.slice(0, sepIndex).trim()
-      const valPart = info.text.slice(sepIndex + 1).trim()
+      const pair = splitKeyValueText(info.text)
+      if (!pair) continue
+      const [keyPart, valPart] = pair
       const mapped = BASIC_KEY_ALIASES.get(normalizeKey(keyPart))
       if (mapped) recordField(keyPart, mapped === "profileImageUrl" && info.href ? info.href : valPart)
     }
@@ -258,10 +210,13 @@ const buildNormalizedProject = (raw, index) => {
   const role = String(raw.role || "").trim()
   const safeHref = raw.href ? normalizeSafeProfileLinkHref("service", raw.href) || "" : ""
   const explicitLabel = String(raw.linkLabel || "").trim()
-  const inferredLabel =
-    safeHref && raw.linkedText && raw.linkedText !== raw.href && raw.linkedText !== safeHref
-      ? raw.linkedText
-      : ""
+  const linkedText = String(raw.linkedText || "").trim()
+  const linkedMatchesHref =
+    Boolean(linkedText) &&
+    (linkedText === raw.href ||
+      linkedText === safeHref ||
+      normalizeSafeProfileLinkHref("service", linkedText) === safeHref)
+  const inferredLabel = safeHref && linkedText && !linkedMatchesHref ? linkedText : ""
   const linkLabel = safeHref ? explicitLabel || inferredLabel || "링크 보기" : ""
   if (!name && !summary && !role && !safeHref) return null
   return { id: String(raw.id || "").trim() || `project-${index + 1}`, name, summary, role, href: safeHref, linkLabel }
@@ -275,7 +230,6 @@ const parseTableRowsWithHeaders = (block, colAliasMap, getFallbackCols) => {
   const hasHeader = headerCols.some((col) => col !== null)
   const colMap = hasHeader ? headerCols : getFallbackCols(firstCells.length)
   const records = []
-
   for (let r = hasHeader ? 1 : 0; r < rows.length; r += 1) {
     const cells = rows[r].table_row?.cells || []
     /** @type {Record<string, { text: string, href: string, linkedText: string }>} */
@@ -324,7 +278,6 @@ const parseProjectsBlocks = (blocks) => {
     if (normalized) projects.push(normalized)
     current = null
   }
-
   for (const block of blocks) {
     if (!block || typeof block !== "object" || block.type === "callout") continue
     if (block.type === "heading_3") {
@@ -336,15 +289,14 @@ const parseProjectsBlocks = (blocks) => {
     if (!current) continue
     if (block.type === "bulleted_list_item" || block.type === "numbered_list_item") {
       const info = extractRichTextLinkInfo(getBlockRichText(block))
-      const sep = info.text.indexOf(":")
-      if (sep > 0) {
-        const field = PROJECT_COL_ALIASES.get(normalizeKey(info.text.slice(0, sep)))
-        const val = info.text.slice(sep + 1).trim()
+      const pair = splitKeyValueText(info.text)
+      if (pair) {
+        const field = PROJECT_COL_ALIASES.get(normalizeKey(pair[0]))
         if (field === "href") {
-          current.href = info.href || val
+          current.href = info.href || pair[1]
           current.linkedText = info.linkedText
         } else if (field) {
-          current[field] = val
+          current[field] = pair[1]
         }
       } else if (!current.summary && info.text) {
         current.summary = info.text
@@ -372,10 +324,8 @@ const parseLinkItemsBlocks = (blocks, section) => {
     if (!label || !safeHref) return
     links.push({ icon: normalizeLinkIcon(rawIcon, section, label, safeHref), label, href: safeHref })
   }
-
   for (const block of blocks) {
     if (!block || typeof block !== "object" || block.type === "callout") continue
-
     if (block.type === "table") {
       const records = parseTableRowsWithHeaders(
         block,
@@ -387,7 +337,6 @@ const parseLinkItemsBlocks = (blocks, section) => {
       }
       continue
     }
-
     if (block.type === "bulleted_list_item" || block.type === "numbered_list_item" || block.type === "paragraph") {
       const info = extractRichTextLinkInfo(getBlockRichText(block))
       if (!info.text) continue
@@ -396,15 +345,17 @@ const parseLinkItemsBlocks = (blocks, section) => {
         pushLink(pipeParts[0], pipeParts[1], info.href || pipeParts[2])
       } else if (pipeParts.length === 2) {
         pushLink("", pipeParts[0], info.href || pipeParts[1])
-      } else if (info.href) {
-        pushLink("", info.linkedText || info.text, info.href)
       } else {
-        const colonMatch = info.text.match(/^([^:]+):\s*(.+)$/)
-        if (colonMatch) pushLink("", colonMatch[1], colonMatch[2])
+        const isBareUrl = BARE_URL_TEXT_RE.test(info.text)
+        const pair = !isBareUrl ? splitKeyValueText(info.text) : null
+        if (pair && pair[0] && (info.href || pair[1])) {
+          pushLink("", pair[0], info.href || pair[1])
+        } else if (info.href && !isBareUrl) {
+          pushLink("", info.linkedText || info.text, info.href)
+        }
       }
     }
   }
-
   return links
 }
 
@@ -430,8 +381,7 @@ export const parseNotionProfilePage = ({
   let currentSection = null
   let pendingDivider = false
 
-  for (const block of Array.isArray(blocks) ? blocks : []) {
-    if (!block || typeof block !== "object") continue
+  for (const block of flattenLayoutBlocks(blocks)) {
     if (block.type === "divider") {
       if (currentSection) currentSection.blocks.push(block)
       pendingDivider = true
@@ -564,6 +514,9 @@ export const parseNotionProfilePage = ({
   const aboutRole = basicPresentKeys.has("aboutRole")
     ? basicFields.aboutRole
     : String(base.aboutRole ?? profileRole)
+  const explicitProjectTitle = basicPresentKeys.has("aboutProjectSectionTitle")
+    ? basicFields.aboutProjectSectionTitle
+    : ""
 
   const profile = {
     username,
@@ -581,9 +534,11 @@ export const parseNotionProfilePage = ({
     aboutRole,
     aboutBio: aboutBioFromSection !== null ? aboutBioFromSection : pickScalar("aboutBio"),
     aboutSections: sawAboutSections ? aboutSectionsList : Array.isArray(base.aboutSections) ? base.aboutSections : [],
-    aboutProjectSectionTitle: basicPresentKeys.has("aboutProjectSectionTitle")
-      ? basicFields.aboutProjectSectionTitle
-      : projectsSectionHeading || String(base.aboutProjectSectionTitle ?? "프로젝트"),
+    aboutProjectSectionTitle:
+      explicitProjectTitle ||
+      projectsSectionHeading ||
+      String(base.aboutProjectSectionTitle ?? "프로젝트") ||
+      "프로젝트",
     aboutProjects:
       projectsFromSection !== null ? projectsFromSection : Array.isArray(base.aboutProjects) ? base.aboutProjects : [],
     blogTitle: pickScalar("blogTitle") || DEFAULT_PROFILE_BASE.blogTitle,

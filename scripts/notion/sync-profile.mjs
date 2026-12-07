@@ -14,10 +14,14 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { extractNotionId } from "@notionhq/client"
 import {
-  isBlockedLinkProtocol,
   normalizeSafeProfileLinkHref,
   parseNotionProfilePage,
 } from "./profile-blocks-parser.mjs"
+import {
+  isSafeStaticImageFilename,
+  normalizeFallbackProfileImageUrl,
+} from "./profile-link-policy.mjs"
+import { computeStaticImageMetadata } from "./thumbhash-encode.mjs"
 
 export { normalizeSafeProfileLinkHref, parseNotionProfilePage }
 
@@ -52,13 +56,13 @@ const loadExistingProfile = (profilePath) => {
   }
 }
 
-const isSafeStaticImageFilename = (relName) =>
-  Boolean(relName) &&
-  !relName.includes("/") &&
-  relName !== "." &&
-  relName !== ".." &&
-  !relName.includes("..") &&
-  !/[\x00-\x1f\x7f\\]/.test(relName)
+const isExistingRegularFile = (filePath) => {
+  try {
+    return fs.lstatSync(filePath).isFile()
+  } catch {
+    return false
+  }
+}
 
 const resolveProfileCachePath = (cachePath) =>
   cachePath ? path.join(path.dirname(cachePath), "profile-cache.json") : ""
@@ -149,7 +153,9 @@ export const syncNotionProfile = async ({
       let imageReady = true
       if (imgUrl.startsWith("/post-images/")) {
         const relName = imgUrl.slice("/post-images/".length)
-        imageReady = isSafeStaticImageFilename(relName) && fs.existsSync(path.join(publicImagesDir, relName))
+        imageReady =
+          isSafeStaticImageFilename(relName) &&
+          isExistingRegularFile(path.join(publicImagesDir, relName))
       }
       if (imageReady) {
         const needsWrite =
@@ -193,21 +199,35 @@ export const syncNotionProfile = async ({
   if (explicitImageUrl) {
     if (explicitImageUrl === "/avatar.png") {
       profile.profileImageUrl = "/avatar.png"
-    } else {
-      if (explicitImageUrl.startsWith("/")) {
-        const basePath = explicitImageUrl.split("#", 1)[0]
-        if (!basePath.startsWith("/post-images/")) {
-          throw new Error(`Refused unsafe local static profile image path: ${explicitImageUrl}`)
-        }
-        const relName = basePath.slice("/post-images/".length)
-        if (!isSafeStaticImageFilename(relName)) {
-          throw new Error(`Refused unsafe local static profile image path: ${explicitImageUrl}`)
-        }
-        if (!fs.existsSync(path.join(publicImagesDir, relName))) {
-          throw new Error(`Refused missing local profile image: ${explicitImageUrl}`)
-        }
+    } else if (explicitImageUrl.startsWith("/")) {
+      const basePath = explicitImageUrl.split("#", 1)[0]
+      if (!basePath.startsWith("/post-images/")) {
+        throw new Error(`Refused unsafe local static profile image path: ${explicitImageUrl}`)
       }
-
+      const relName = basePath.slice("/post-images/".length)
+      if (!isSafeStaticImageFilename(relName)) {
+        throw new Error(`Refused unsafe local static profile image path: ${explicitImageUrl}`)
+      }
+      const resolvedRoot = path.resolve(publicImagesDir)
+      const localPath = path.resolve(resolvedRoot, relName)
+      if (!localPath.startsWith(`${resolvedRoot}${path.sep}`)) {
+        throw new Error(`Refused unsafe local static profile image path: ${explicitImageUrl}`)
+      }
+      let stat = null
+      try {
+        stat = fs.lstatSync(localPath)
+      } catch {
+        throw new Error(`Refused missing local profile image: ${explicitImageUrl}`)
+      }
+      if (!stat.isFile()) {
+        throw new Error(`Refused non-regular local profile image: ${explicitImageUrl}`)
+      }
+      const localMeta = await computeStaticImageMetadata(localPath)
+      if (!localMeta) {
+        throw new Error(`Refused invalid or oversized local profile image: ${explicitImageUrl}`)
+      }
+      profile.profileImageUrl = explicitImageUrl
+    } else {
       const resolveDownloadedImage =
         downloadImage ||
         (async (rawUrl) => {
@@ -227,8 +247,8 @@ export const syncNotionProfile = async ({
       }
       profile.profileImageUrl = resolvedUrl
     }
-  } else if (isBlockedLinkProtocol(profile.profileImageUrl)) {
-    profile.profileImageUrl = "/avatar.png"
+  } else {
+    profile.profileImageUrl = normalizeFallbackProfileImageUrl(profile.profileImageUrl)
   }
 
   const profileJson = `${JSON.stringify(profile, null, 2)}\n`

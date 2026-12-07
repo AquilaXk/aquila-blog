@@ -5,7 +5,7 @@ const SITE_URL = INJECTED_SITE_URL || PRODUCTION_SITE_URL
 const CANONICAL_NOTION_DATABASE_ID = "42ededd9-d0ff-8124-b408-c3dc5700cbd4"
 const CANONICAL_NOTION_DATA_SOURCE_ID = "42ededd9-d0ff-8190-aa02-000bf4eaab45"
 // Notion `기술 블로그` 아래 전용 `프로필` 페이지 ID. 비어 있으면 기존 content/profile.json을 보존한다.
-const CANONICAL_NOTION_PROFILE_PAGE_ID = ""
+const CANONICAL_NOTION_PROFILE_PAGE_ID = "42fdedd9-d0ff-81f6-9e8a-cf154eecb3b1"
 const ENV_NOTION_DATABASE_ID = (process.env.NOTION_DATABASE_ID || "").trim()
 const ENV_NOTION_DATA_SOURCE_ID = (process.env.NOTION_DATA_SOURCE_ID || "").trim()
 const ENV_NOTION_PROFILE_PAGE_ID = (process.env.NOTION_PROFILE_PAGE_ID || "").trim()

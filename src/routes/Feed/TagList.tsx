@@ -389,7 +389,7 @@ const StyledWrapper = styled.div`
     border: 0;
     background: transparent;
     color: var(--aq-muted);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 600;
     text-align: left;
     padding: 0.25rem 0.75rem;
@@ -438,7 +438,7 @@ const StyledWrapper = styled.div`
     border: 1px solid var(--aq-border);
     background: var(--aq-surface);
     color: var(--aq-muted);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 500;
     cursor: pointer;
     transition:

@@ -68,9 +68,9 @@ export const ExplorerCard = styled.section`
     gap: 12px;
     min-width: 86px;
     padding: 0.375rem 10px;
-    font-size: 0.8125rem;
-    line-height: 1.2;
-    font-weight: 700;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
     letter-spacing: 0;
     cursor: pointer;
     transition:
@@ -142,7 +142,7 @@ export const ExplorerCard = styled.section`
     gap: 10px;
     text-align: left;
     padding: 0.25rem 8px;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 500;
     cursor: pointer;
     transition: background-color 0.12s ease, color 0.12s ease;
@@ -270,7 +270,7 @@ export const FilterContextBar = styled.div`
   }
 
   .contextCount {
-    font-size: 0.88rem;
+    font-size: 0.875rem;
     color: var(--aq-text);
     font-weight: 700;
     letter-spacing: -0.015em;
@@ -281,9 +281,9 @@ export const FilterContextBar = styled.div`
     flex: 1 1 0%;
     min-width: 0;
     color: var(--aq-muted);
-    font-size: 0.74rem;
-    line-height: 1.35;
-    font-weight: 600;
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    font-weight: 500;
     max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
@@ -292,13 +292,13 @@ export const FilterContextBar = styled.div`
 
   .resetButton {
     flex: 0 0 auto;
-    min-height: 1.7rem;
-    padding: 0 0.56rem;
+    min-height: 1.75rem;
+    padding: 0 0.625rem;
     border-radius: 4px;
     border: 0;
     background: var(--aq-surface-subtle);
     color: var(--aq-text-secondary, var(--aq-muted));
-    font-size: 0.74rem;
+    font-size: 0.75rem;
     font-weight: 600;
     cursor: pointer;
     transition: color 0.125s ease-in, background-color 0.125s ease-in;
@@ -326,11 +326,11 @@ export const FilterContextBar = styled.div`
     margin-bottom: 0;
 
     .contextCount {
-      font-size: 0.84rem;
+      font-size: 0.875rem;
     }
 
     .filterSummary {
-      font-size: 0.71rem;
+      font-size: 0.75rem;
       max-width: 100%;
     }
   }

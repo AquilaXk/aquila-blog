@@ -65,7 +65,7 @@ export const FeatureIndex = styled.span`
   margin-bottom: 0.5rem;
   color: ${light.violetText};
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.04em;
 `
@@ -73,7 +73,7 @@ export const FeatureIndex = styled.span`
 export const FeatureName = styled.h3`
   margin: 0 0 0.625rem;
   color: ${light.inkPrimary};
-  font-size: 1.375rem;
+  font-size: 1.25rem;
   line-height: 1.3;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -83,7 +83,7 @@ export const FeatureName = styled.h3`
 export const FeatureBody = styled.p`
   margin: 0;
   color: ${light.inkSecondary};
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.65;
   word-break: keep-all;
 `
@@ -118,7 +118,7 @@ export const DetailCrop = styled.figure`
     border-top: 1px solid ${light.gridBorder};
     background: ${light.surface};
     color: ${light.inkMuted};
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     line-height: 1.5;
   }
 `
@@ -153,7 +153,7 @@ export const FactCell = styled.div`
     align-items: center;
     gap: 0.5rem;
     color: ${light.indigoAccent};
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0;
 

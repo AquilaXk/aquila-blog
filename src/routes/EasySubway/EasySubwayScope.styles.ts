@@ -61,7 +61,7 @@ export const ComparisonTable = styled.table`
     padding: 1.25rem 1.5rem;
     text-align: center;
     vertical-align: middle;
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     font-weight: 600;
     color: ${light.inkPrimary};
     border-bottom: 1px solid ${light.gridBorder};
@@ -82,7 +82,7 @@ export const ComparisonTable = styled.table`
     background: ${light.surfaceScaffold};
     border-bottom: 1px solid ${light.gridBorder};
     color: ${light.inkPrimary};
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 600;
   }
 
@@ -120,7 +120,7 @@ export const ComparisonTable = styled.table`
   .rowTitle {
     display: block;
     color: ${light.inkPrimary};
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
     font-weight: 600;
   }
 
@@ -128,7 +128,7 @@ export const ComparisonTable = styled.table`
     display: block;
     margin-top: 0.25rem;
     color: ${light.inkMuted};
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 400;
     line-height: 1.5;
   }
@@ -205,7 +205,7 @@ export const ComparisonTable = styled.table`
       content: var(--label-2);
       flex-shrink: 0;
       white-space: nowrap;
-      font-size: 0.8125rem;
+      font-size: 0.75rem;
       font-weight: 500;
       color: ${light.inkMuted};
       text-align: left;
@@ -215,7 +215,7 @@ export const ComparisonTable = styled.table`
       content: var(--label-3);
       flex-shrink: 0;
       white-space: nowrap;
-      font-size: 0.8125rem;
+      font-size: 0.75rem;
       font-weight: 600;
       color: ${light.violetText};
       text-align: left;
@@ -253,7 +253,7 @@ export const MetroSectionLead = styled.p`
   margin: 0.625rem 0 1.5rem;
   max-width: 40rem;
   color: ${light.inkSecondary};
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.6;
 `
 
@@ -286,7 +286,7 @@ export const MetroBadgeCard = styled.li`
 
   span {
     color: ${light.inkPrimary};
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -322,7 +322,7 @@ export const CopyEmailButton = styled.button`
   border: 1px solid ${light.gridBorder};
   background: ${light.surface};
   color: ${light.inkPrimary};
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 160ms ease, box-shadow 160ms ease;

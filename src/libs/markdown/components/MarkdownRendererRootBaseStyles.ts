@@ -9,7 +9,9 @@ export const markdownRendererRootBaseStyles = (theme: Theme) => css`
   h1,
   h2,
   h3,
-  h4 {
+  h4,
+  h5,
+  h6 {
     scroll-margin-top: 6.8rem;
   }
 
@@ -184,7 +186,7 @@ export const markdownRendererRootBaseStyles = (theme: Theme) => css`
     padding: 12px 15px;
     border-top: 1px solid ${ theme.colors.gray6};
     color: ${ theme.colors.gray11};
-    font-size: 12px;
+    font-size: 0.75rem;
     line-height: 1.5;
     text-align: left;
   }
@@ -243,7 +245,7 @@ export const markdownRendererRootBaseStyles = (theme: Theme) => css`
     border-radius: 0.5rem;
     background: ${theme.publicDesign.readableSurface};
     color: ${theme.colors.gray12};
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 400;
     line-height: 1.5;
     white-space: normal;
@@ -273,7 +275,7 @@ export const markdownRendererRootBaseStyles = (theme: Theme) => css`
     align-items: center;
     min-height: 32px;
     color: ${theme.publicDesign.accent};
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     font-weight: 600;
     text-decoration: underline;
     text-underline-offset: 2px;
@@ -309,13 +311,13 @@ export const markdownRendererRootBaseStyles = (theme: Theme) => css`
     padding-top: 1.5rem;
     border-top: 1px solid ${theme.colors.gray5};
     color: ${theme.colors.gray11};
-    font-size: 0.92rem;
+    font-size: 0.875rem;
     line-height: 1.65;
   }
 
   .aq-footnotes > h2 {
     margin: 0 0 0.75rem;
-    font-size: 0.95rem;
+    font-size: 1rem;
     font-weight: 700;
     color: ${theme.colors.gray12};
   }
@@ -438,7 +440,9 @@ export const markdownRendererRootBaseStyles = (theme: Theme) => css`
     h1,
     h2,
     h3,
-    h4 {
+    h4,
+    h5,
+    h6 {
       break-after: avoid;
       page-break-after: avoid;
       color: black;

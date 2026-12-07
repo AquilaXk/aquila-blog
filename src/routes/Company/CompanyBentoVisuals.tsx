@@ -68,7 +68,7 @@ const AnimatedListItem = styled.div<{ $highlight?: boolean }>`
 
   .itemTitle {
     color: ${light.inkPrimary};
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -77,7 +77,7 @@ const AnimatedListItem = styled.div<{ $highlight?: boolean }>`
 
   .itemMeta {
     color: ${light.inkMuted};
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -94,7 +94,7 @@ const AnimatedListItem = styled.div<{ $highlight?: boolean }>`
     border: 1px solid ${light.border};
     color: ${light.emerald};
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 600;
   }
 `
@@ -114,7 +114,7 @@ const FileTreeWindow = styled.div`
     border-bottom: 1px solid ${light.gridBorder};
     background: ${light.surfaceSubtle};
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 600;
     color: ${light.inkSecondary};
   }
@@ -133,7 +133,7 @@ const FileTreeWindow = styled.div`
     padding: 0.28rem 0.45rem;
     border-radius: 0.375rem;
     color: ${light.inkPrimary};
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   }
 
@@ -151,7 +151,7 @@ const FileTreeWindow = styled.div`
   }
 
   .treeHint {
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     color: ${light.inkMuted};
   }
 `
@@ -181,7 +181,7 @@ const BeamGraphWrap = styled.div`
     box-shadow: ${light.cardShadowSm};
     color: ${light.inkPrimary};
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -198,7 +198,7 @@ const BeamGraphWrap = styled.div`
     color: ${light.onSignature};
     box-shadow: ${light.bentoShadow};
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 700;
   }
 
@@ -238,14 +238,14 @@ const MagicTerminal = styled.div`
 
   .termTitle {
     color: ${light.terminalMuted};
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
   }
 
   .termBody {
     display: grid;
     gap: 0.3rem;
     padding: 0.6875rem 0.875rem;
-    font-size: 0.74rem;
+    font-size: 0.75rem;
     line-height: 1.5;
   }
 
@@ -282,7 +282,7 @@ const UptimePanel = styled.div`
     justify-content: space-between;
     gap: 0.5rem;
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 600;
     color: ${light.inkPrimary};
   }
@@ -296,7 +296,7 @@ const UptimePanel = styled.div`
     border: 1px solid ${light.border};
     background: ${light.surfaceScaffold};
     color: ${light.emerald};
-    font-size: 0.68rem;
+    font-size: 0.75rem;
   }
 
   .uptimeBars {
@@ -321,7 +321,7 @@ const UptimePanel = styled.div`
     display: flex;
     justify-content: space-between;
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     color: ${light.inkMuted};
   }
 `
@@ -348,7 +348,7 @@ const QualityGateCell = styled.div`
     gap: 0.45rem;
     min-width: 0;
     color: ${light.inkPrimary};
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     font-weight: 600;
   }
 
@@ -356,7 +356,7 @@ const QualityGateCell = styled.div`
     flex-shrink: 0;
     color: ${light.emerald};
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 700;
   }
 `

@@ -110,7 +110,7 @@ export const markdownRendererRootCardStyles = (theme: Theme) => css`
   .aq-embed-copy small {
     margin-bottom: 5px;
     color: var(--aq-muted, ${ theme.colors.gray11});
-    font: 700 10px / 1.4 var(--aq-font-mono);
+    font: 600 0.75rem / 1.4 var(--aq-font-mono);
     letter-spacing: 0;
     text-transform: uppercase;
   }
@@ -120,15 +120,15 @@ export const markdownRendererRootCardStyles = (theme: Theme) => css`
   .aq-embed-card strong {
     display: block;
     color: ${ theme.colors.gray12};
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1.42;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5;
   }
 
   .aq-embed-caption,
   .aq-embed-fallback p {
     color: ${ theme.colors.gray10};
-    font-size: 13px;
+    font-size: 0.875rem;
     line-height: 1.5;
   }
 
@@ -137,7 +137,7 @@ export const markdownRendererRootCardStyles = (theme: Theme) => css`
     max-width: 240px;
     overflow: hidden;
     color: ${ theme.colors.gray9};
-    font: 600 10px / 1.4 var(--aq-font-mono);
+    font: 500 0.75rem / 1.4 var(--aq-font-mono);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -146,7 +146,7 @@ export const markdownRendererRootCardStyles = (theme: Theme) => css`
   .aq-file-card p {
     margin: 5px 0 0;
     color: ${ theme.colors.gray10};
-    font-size: 13px;
+    font-size: 0.875rem;
     line-height: 1.5;
   }
 
@@ -164,8 +164,8 @@ export const markdownRendererRootCardStyles = (theme: Theme) => css`
     gap: 4px;
     min-height: 44px;
     color: ${ theme.publicDesign.accent};
-    font-size: 0.84rem;
-    font-weight: 700;
+    font-size: 0.875rem;
+    font-weight: 600;
     text-decoration: none;
   }
 
@@ -216,7 +216,7 @@ export const markdownRendererRootCardStyles = (theme: Theme) => css`
 
   .aq-formula-render .katex {
     color: ${ theme.colors.gray12};
-    font-size: clamp(1.02rem, 2vw, 1.28rem);
+    font-size: clamp(1rem, 2vw, 1.25rem);
   }
 
   .katex {
@@ -241,7 +241,7 @@ export const markdownRendererRootCardStyles = (theme: Theme) => css`
     display: inline-block;
     color: ${ theme.colors.gray12};
     font-family: "Times New Roman", Georgia, serif;
-    font-size: clamp(1.05rem, 2vw, 1.35rem);
+    font-size: clamp(1rem, 2vw, 1.25rem);
     line-height: 1.8;
     white-space: pre-wrap;
   }

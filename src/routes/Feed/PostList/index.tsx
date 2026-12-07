@@ -251,13 +251,13 @@ const StyledWrapper = styled(PostListStatesWrapper)`
 
     strong {
       color: ${({ theme }) => theme.colors.red11};
-      font-size: 0.9rem;
-      font-weight: 800;
+      font-size: 0.875rem;
+      font-weight: 700;
     }
 
     span {
       color: ${({ theme }) => theme.colors.gray10};
-      font-size: 0.8rem;
+      font-size: 0.875rem;
       line-height: 1.5;
     }
 
@@ -280,8 +280,8 @@ const StyledWrapper = styled(PostListStatesWrapper)`
 
     strong {
       color: ${({ theme }) => theme.colors.gray12};
-      font-size: 0.9rem;
-      font-weight: 800;
+      font-size: 0.875rem;
+      font-weight: 700;
     }
   }
 
@@ -297,8 +297,8 @@ const StyledWrapper = styled(PostListStatesWrapper)`
     border: 1px solid ${({ theme }) => theme.colors.gray6};
     background: ${({ theme }) => theme.colors.gray2};
     color: ${({ theme }) => theme.colors.gray12};
-    font-size: 0.86rem;
-    font-weight: 700;
+    font-size: 0.875rem;
+    font-weight: 600;
     cursor: pointer;
     transition: opacity 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
 

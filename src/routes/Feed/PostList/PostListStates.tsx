@@ -97,7 +97,7 @@ export const PostListStatesWrapper = styled.div`
       border: 0;
       background: var(--aq-surface-subtle);
       color: var(--aq-muted);
-      font-size: 1.08rem;
+      font-size: 1.125rem;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -108,7 +108,7 @@ export const PostListStatesWrapper = styled.div`
     h3 {
       margin: 0;
       color: var(--aq-text);
-      font-size: 1.0625rem;
+      font-size: 1.125rem;
       font-weight: 600;
       letter-spacing: -0.015em;
     }
@@ -118,7 +118,7 @@ export const PostListStatesWrapper = styled.div`
       max-width: 26rem;
       color: var(--aq-muted);
       line-height: 1.6;
-      font-size: 0.9rem;
+      font-size: 0.875rem;
     }
 
     .emptyActions {
@@ -140,7 +140,7 @@ export const PostListStatesWrapper = styled.div`
       border: 0;
       background: var(--aq-surface-subtle);
       color: var(--aq-text);
-      font-size: 0.84rem;
+      font-size: 0.875rem;
       font-weight: 600;
       cursor: pointer;
       text-decoration: none;
@@ -190,7 +190,7 @@ export const PostListStatesWrapper = styled.div`
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.95rem;
+      font-size: 1rem;
       background: var(--aq-surface-subtle);
     }
 
@@ -202,9 +202,9 @@ export const PostListStatesWrapper = styled.div`
     h3 {
       margin: 0;
       color: var(--aq-text);
-      font-size: 0.95rem;
+      font-size: 1rem;
       font-weight: 600;
-      line-height: 1.35;
+      line-height: 1.5;
     }
   }
 

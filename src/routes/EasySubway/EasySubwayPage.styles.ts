@@ -130,7 +130,7 @@ export const NavLink = styled.a`
 
   @media (max-width: ${breakpoint.md - 1}px) {
     padding: 0 0.5rem;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
   }
 `
 
@@ -143,7 +143,7 @@ export const HeaderAction = styled.a`
   border-radius: 9999px;
   background: ${light.inkPrimary};
   color: ${light.surface};
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -243,14 +243,14 @@ export const StatusBadge = styled.span`
   background: ${light.surface};
   box-shadow: ${light.cardShadowSm};
   color: ${light.violetText};
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 600;
 `
 
 export const HeroTitle = styled.h1`
   margin: 1.5rem 0 0;
   color: ${light.inkPrimary};
-  font-size: clamp(2.25rem, 4.6vw, 3.125rem);
+  font-size: clamp(2.25rem, 4.6vw, 3rem);
   line-height: 1.15;
   font-weight: 600;
   letter-spacing: -0.03em;
@@ -265,7 +265,7 @@ export const HeroLead = styled.p`
   margin: 1.25rem 0 0;
   max-width: 32rem;
   color: ${light.inkSecondary};
-  font-size: 1.0625rem;
+  font-size: 1.125rem;
   line-height: 1.65;
   word-break: keep-all;
 `
@@ -291,7 +291,7 @@ export const ButtonAction = styled.a`
   border-radius: 0.5rem;
   background: ${light.inkPrimary};
   color: ${light.surface};
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
   transition: box-shadow 160ms ease, background-color 160ms ease;
@@ -313,7 +313,7 @@ export const SecondaryAction = styled.a`
   border: 1px solid ${light.gridBorder};
   background: ${light.surface};
   color: ${light.inkPrimary};
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
   transition: border-color 160ms ease, box-shadow 160ms ease;
@@ -489,7 +489,7 @@ export const FooterBottomBar = styled.div`
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.5rem;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: ${light.inkMuted};
 
   @media (max-width: ${breakpoint.md - 1}px) {

@@ -4,7 +4,7 @@
  */
 import styled from "@emotion/styled"
 import Link from "next/link"
-import { control } from "src/design-system/tokens"
+import { control, fontSize, fontWeight, typeScale } from "src/design-system/tokens"
 import { useLanguage } from "src/libs/language"
 import type { PublicSeriesPostItem } from "src/libs/staticContent/types"
 import { toCanonicalPostPath } from "src/libs/utils/postPath"
@@ -49,10 +49,10 @@ const SeriesHeader = styled.div`
 
   h2 {
     margin: 0;
-    font-size: 1.0625rem;
-    line-height: 1.45;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-size: ${typeScale.sectionTitle.size};
+    line-height: ${typeScale.sectionTitle.line};
+    font-weight: ${typeScale.sectionTitle.weight};
+    letter-spacing: -0.025em;
     color: var(--aq-text);
     overflow-wrap: break-word;
     word-break: keep-all;
@@ -69,15 +69,15 @@ const SeriesHeader = styled.div`
   .seriesCount {
     flex-shrink: 0;
     font-family: var(--aq-font-mono);
-    font-size: 0.8125rem;
-    font-weight: 500;
+    font-size: ${fontSize.sm};
+    font-weight: ${fontWeight.medium};
     color: var(--aq-muted);
     font-variant-numeric: tabular-nums;
   }
 
   .seriesArchiveLink {
-    font-size: 0.8125rem;
-    font-weight: 500;
+    font-size: ${fontSize.sm};
+    font-weight: ${fontWeight.medium};
     color: var(--aq-accent-link, var(--aq-accent));
     text-decoration: none;
     white-space: nowrap;
@@ -128,10 +128,10 @@ const SeriesItemLink = styled(Link, {
   min-height: 36px;
   padding: 0.375rem 0;
   text-decoration: none;
-  font-size: 0.9375rem;
+  font-size: ${fontSize.sm};
   line-height: 1.5;
   color: ${({ $active }) => ($active ? "var(--aq-accent-link, var(--aq-accent))" : "var(--aq-text-secondary)")};
-  font-weight: ${({ $active }) => ($active ? 700 : 500)};
+  font-weight: ${({ $active }) => ($active ? fontWeight.bold : fontWeight.medium)};
   transition: color 120ms ease;
 
   .orderIndex {

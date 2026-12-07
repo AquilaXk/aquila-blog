@@ -68,7 +68,7 @@ export const NewsCard = styled.a`
   h3 {
     margin: 0.625rem 0 0;
     color: ${light.inkPrimary};
-    font-size: 1.0625rem;
+    font-size: 1.125rem;
     line-height: 1.4;
     font-weight: 600;
     word-break: keep-all;
@@ -124,6 +124,6 @@ export const NewsAction = styled.div`
   align-items: center;
   gap: 0.375rem;
   color: ${light.violetText};
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
 `

@@ -176,8 +176,8 @@ const ErrorStateShell = styled.section`
     margin-bottom: 1.25rem;
     font-family: ${editorialLabel.fontFamily};
     color: ${({ theme }) => theme.colors.gray10};
-    font-size: 0.82rem;
-    font-weight: 600;
+    font-size: 0.875rem;
+    font-weight: 500;
   }
 
   .actions {

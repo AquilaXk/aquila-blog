@@ -72,29 +72,29 @@ const StyledWrapper = styled.section`
   h3 {
     margin: 0;
     color: ${({ theme }) => theme.colors.red11};
-    font-size: 1.05rem;
+    font-size: 1.125rem;
     font-weight: 600;
-    line-height: 1.35;
+    line-height: 1.5;
   }
 
   p {
     margin: 0;
     max-width: 29rem;
     color: var(--aq-muted);
-    font-size: 0.88rem;
+    font-size: 0.875rem;
     line-height: 1.55;
   }
 
   button,
   .retryBtn {
     min-height: 36px;
-    padding: 0 0.82rem;
+    padding: 0 0.875rem;
     border-radius: 6px;
     border: 1px solid var(--aq-border-strong);
     background: var(--aq-surface-elevated);
     color: var(--aq-text);
-    font-size: 0.84rem;
-    font-weight: 700;
+    font-size: 0.875rem;
+    font-weight: 600;
     cursor: pointer;
 
     &:hover {

@@ -151,7 +151,7 @@ const ToastViewport = styled.div<{ "data-tone": ToastTone; $zIndex: number }>`
 
   .text span {
     color: ${({ theme }) => semanticColors(theme).textSecondary};
-    font-size: 0.84rem;
+    font-size: 0.875rem;
     line-height: 1.5;
   }
 
@@ -193,8 +193,8 @@ const DismissButton = styled.button`
   padding: 0;
   min-width: 44px;
   min-height: 44px;
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 600;
   cursor: pointer;
   ${focusVisibleRing}
 

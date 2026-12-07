@@ -390,7 +390,7 @@ const StyledWrapper = styled.div`
       align-items: center;
       min-height: 44px;
       padding: 0 0.25rem;
-      font-size: 0.9375rem;
+      font-size: 0.875rem;
       font-weight: 500;
       color: var(--aq-text);
       text-decoration: none;

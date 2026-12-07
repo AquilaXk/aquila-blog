@@ -38,7 +38,7 @@ export const markdownRendererRootCodeStyles = (theme: Theme) => css`
     background: #0f1728;
     border-bottom: 1px solid #27334a;
     color: #a7bfe6;
-    font: 600 11px / 1 var(--aq-font-mono);
+    font: 600 0.75rem / 1 var(--aq-font-mono);
   }
 
   .aq-code-title {
@@ -64,8 +64,8 @@ export const markdownRendererRootCodeStyles = (theme: Theme) => css`
     border-radius: 4px;
     background: #131d32;
     color: #a9c5ff;
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 0.75rem;
+    font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
@@ -199,7 +199,7 @@ export const markdownRendererRootCodeStyles = (theme: Theme) => css`
     border-top: 1px solid #27334a;
     background: #131d32;
     color: #a7bfe6;
-    font: 600 12px / 1.3 var(--aq-font-mono);
+    font: 600 0.75rem / 1.3 var(--aq-font-mono);
     cursor: pointer;
     transition: background-color 0.16s ease, color 0.16s ease;
   }

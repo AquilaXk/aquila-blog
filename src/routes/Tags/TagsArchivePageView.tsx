@@ -5,6 +5,7 @@
  */
 import Link from "next/link"
 import styled from "@emotion/styled"
+import { breakpoint, control, fontSize, fontWeight, typeScale } from "src/design-system/tokens"
 import { useLanguage } from "src/libs/language"
 import { toCanonicalPostPath } from "src/libs/utils/postPath"
 import type { TPost } from "src/types"
@@ -25,7 +26,6 @@ export const TagsIndexPageView = ({
   return (
     <ArchiveShell data-ui="tags-archive-page">
       <header className="archiveHeader">
-        <span className="archiveKicker">{t("tagTitle")}</span>
         <h1>{t("tagsArchiveTitle")}</h1>
         <p className="archiveDesc">
           {t("tagsArchiveDesc")} ({tags.length} · {totalPosts}
@@ -74,7 +74,6 @@ export const TagDetailPageView = ({
         </a>
       </nav>
       <header className="archiveHeader">
-        <span className="archiveKicker">{t("tagTitle")}</span>
         <h1>#{tag}</h1>
         <p className="archiveDesc">
           {posts.length}
@@ -117,7 +116,8 @@ export const TagDetailPageView = ({
                 className="relatedTagChip"
                 aria-current={entry.tag === tag ? "page" : undefined}
               >
-                #{entry.tag} <span>{entry.count}</span>
+                <span>#{entry.tag}</span>
+                <span className="relatedTagCount">({entry.count})</span>
               </Link>
             ))}
           </div>
@@ -128,106 +128,119 @@ export const TagDetailPageView = ({
 }
 
 const ArchiveShell = styled.section`
-  max-width: 880px;
-  margin: 0 auto;
-  padding: 2rem 0 4rem;
+  width: 100%;
+  min-width: 0;
+  color: var(--aq-text);
+  padding: 0 0 4rem;
 
   .breadcrumb {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1.25rem;
-    font-size: 0.875rem;
+    padding-top: 1.25rem;
+    font-size: ${fontSize.sm};
+    font-weight: ${fontWeight.medium};
   }
 
   .breadcrumb a {
-    color: ${({ theme }) => theme.colors.gray11};
+    color: var(--aq-text-secondary);
     text-decoration: none;
-    min-height: 44px;
+    min-height: ${control.lg}px;
     display: inline-flex;
     align-items: center;
+    transition: color 120ms ease;
   }
 
   .breadcrumb a:hover {
-    color: ${({ theme }) => theme.colors.gray12};
-    text-decoration: underline;
+    color: var(--aq-accent-link, var(--aq-accent));
   }
 
   .rssChip {
-    padding: 0.25rem 0.7rem;
-    border-radius: 999px;
-    border: 1px solid ${({ theme }) => theme.colors.gray6};
-    background: ${({ theme }) => theme.publicDesign.readableSurface};
-    font-weight: 600;
-    font-size: 0.8rem;
+    padding: 0 0.75rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface);
+    color: var(--aq-text-secondary);
+    font-size: ${fontSize.sm};
+    font-weight: ${fontWeight.medium};
+    transition: border-color 120ms ease, color 120ms ease;
+  }
+
+  .rssChip:hover {
+    border-color: var(--aq-border-strong);
+    color: var(--aq-text);
   }
 
   .archiveHeader {
-    margin-bottom: 2rem;
-    padding-bottom: 1.25rem;
-    border-bottom: 1px solid ${({ theme }) => theme.colors.gray5};
-  }
-
-  .archiveKicker {
-    display: inline-block;
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: ${({ theme }) => theme.colors.gray10};
-    margin-bottom: 0.4rem;
+    display: grid;
+    gap: 0.5rem;
+    padding: 1.5rem 0;
+    border-bottom: 1px solid var(--aq-border);
   }
 
   .archiveHeader h1 {
-    margin: 0 0 0.5rem;
-    font-size: clamp(1.6rem, 3vw, 2.2rem);
-    line-height: 1.25;
-    color: ${({ theme }) => theme.colors.gray12};
+    margin: 0;
+    font-size: ${typeScale.pageTitle.size};
+    line-height: ${typeScale.pageTitle.line};
+    font-weight: ${typeScale.pageTitle.weight};
+    letter-spacing: -0.028em;
+    color: var(--aq-text);
+    text-wrap: balance;
+
+    @media (min-width: ${breakpoint.sm}px) {
+      font-size: ${typeScale.pageTitle.sizeSm};
+      line-height: ${typeScale.pageTitle.lineSm};
+    }
   }
 
   .archiveDesc {
     margin: 0;
-    font-size: 0.95rem;
-    color: ${({ theme }) => theme.colors.gray11};
+    font-size: ${fontSize.base};
+    line-height: 1.625;
+    font-weight: ${fontWeight.regular};
+    color: var(--aq-muted);
+    word-break: keep-all;
   }
 
   .tagGrid {
     list-style: none;
-    padding: 0;
+    padding: 1.75rem 0 0;
     margin: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.65rem;
+    gap: 0.5rem 1.25rem;
   }
 
   .tagCard {
     display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: 44px;
-    padding: 0.45rem 0.9rem;
-    border-radius: 10px;
-    border: 1px solid ${({ theme }) => theme.colors.gray6};
-    background: ${({ theme }) => theme.publicDesign.readableSurface};
-    color: ${({ theme }) => theme.colors.gray12};
+    align-items: baseline;
+    gap: 0.375rem;
+    min-height: ${control.lg}px;
+    padding: 0.25rem 0;
+    color: var(--aq-text);
     text-decoration: none;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition: color 120ms ease;
   }
 
-  .tagCard:hover {
-    border-color: ${({ theme }) => theme.colors.gray8};
-    background: ${({ theme }) => theme.colors.gray3};
+  .tagCard:hover .tagName {
+    color: var(--aq-accent-link, var(--aq-accent));
   }
 
   .tagName {
-    font-weight: 600;
-    font-size: 0.92rem;
+    font-size: ${fontSize.sm};
+    line-height: 1.25rem;
+    font-weight: ${fontWeight.semibold};
+    color: var(--aq-text);
+    transition: color 120ms ease;
   }
 
   .tagCount {
-    font-size: 0.78rem;
-    color: ${({ theme }) => theme.colors.gray10};
+    font-size: ${fontSize.xs};
+    line-height: 1rem;
+    font-weight: ${fontWeight.medium};
+    font-variant-numeric: tabular-nums;
+    color: var(--aq-muted);
   }
 
   .postList {
@@ -235,88 +248,113 @@ const ArchiveShell = styled.section`
     padding: 0;
     margin: 0;
     display: grid;
-    gap: 1rem;
   }
 
   .postRow {
-    border: 1px solid ${({ theme }) => theme.colors.gray5};
-    border-radius: 12px;
-    background: ${({ theme }) => theme.publicDesign.readableSurface};
-    transition: border-color 0.15s ease;
+    border-bottom: 1px solid var(--aq-border);
   }
 
-  .postRow:hover {
-    border-color: ${({ theme }) => theme.colors.gray8};
+  .postRow:last-child {
+    border-bottom: 0;
   }
 
   .postRowLink {
-    display: block;
-    padding: 1.15rem 1.25rem;
+    display: grid;
+    gap: 0.375rem;
+    padding: 1.5rem 0;
     text-decoration: none;
     color: inherit;
+  }
+
+  .postRowLink:hover h2 {
+    color: var(--aq-accent-link, var(--aq-accent));
   }
 
   .postMetaRow {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    font-size: 0.8rem;
-    color: ${({ theme }) => theme.colors.gray10};
-    margin-bottom: 0.4rem;
+    font-size: ${fontSize.sm};
+    line-height: 1.25rem;
+    font-weight: ${fontWeight.medium};
+    font-variant-numeric: tabular-nums;
+    color: var(--aq-muted);
   }
 
   .postRowLink h2 {
-    margin: 0 0 0.4rem;
-    font-size: 1.15rem;
-    line-height: 1.4;
-    color: ${({ theme }) => theme.colors.gray12};
+    margin: 0;
+    font-size: ${typeScale.cardTitle.size};
+    line-height: ${typeScale.cardTitle.line};
+    font-weight: ${typeScale.cardTitle.weight};
+    letter-spacing: -0.025em;
+    color: var(--aq-text);
+    word-break: keep-all;
+    text-wrap: balance;
+    transition: color 120ms ease;
   }
 
   .postRowLink p {
-    margin: 0;
-    font-size: 0.9rem;
-    line-height: 1.55;
-    color: ${({ theme }) => theme.colors.gray11};
+    margin: 0.125rem 0 0;
+    font-size: ${fontSize.base};
+    line-height: 1.625;
+    font-weight: ${fontWeight.regular};
+    color: var(--aq-muted);
+    word-break: keep-all;
   }
 
   .relatedTags {
     margin-top: 2.5rem;
     padding-top: 1.5rem;
-    border-top: 1px solid ${({ theme }) => theme.colors.gray5};
+    border-top: 1px solid var(--aq-border);
   }
 
   .relatedTags h3 {
     margin: 0 0 0.75rem;
-    font-size: 0.92rem;
-    color: ${({ theme }) => theme.colors.gray11};
+    font-size: ${typeScale.subTitle.size};
+    line-height: ${typeScale.subTitle.line};
+    font-weight: ${typeScale.subTitle.weight};
+    letter-spacing: -0.015em;
+    color: var(--aq-text);
   }
 
   .relatedTagChips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
+    gap: 0.25rem 1rem;
   }
 
   .relatedTagChip {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.3rem 0.65rem;
-    border-radius: 999px;
-    border: 1px solid ${({ theme }) => theme.colors.gray5};
-    background: ${({ theme }) => theme.colors.gray2};
-    color: ${({ theme }) => theme.colors.gray11};
-    font-size: 0.8rem;
+    gap: 0.25rem;
+    min-height: ${control.lg}px;
+    padding: 0.25rem 0;
+    color: var(--aq-text-secondary);
+    font-size: ${fontSize.sm};
+    line-height: 1.25rem;
+    font-weight: ${fontWeight.medium};
     text-decoration: none;
+    transition: color 120ms ease;
+  }
+
+  .relatedTagChip:hover {
+    color: var(--aq-accent-link, var(--aq-accent));
+  }
+
+  .relatedTagCount {
+    font-size: ${fontSize.xs};
+    font-variant-numeric: tabular-nums;
+    color: var(--aq-muted);
   }
 
   .relatedTagChip[aria-current="page"] {
-    border-color: ${({ theme }) => theme.colors.gray9};
-    color: ${({ theme }) => theme.colors.gray12};
-    font-weight: 700;
+    color: var(--aq-accent-link, var(--aq-accent));
+    font-weight: ${fontWeight.bold};
   }
 
   .emptyState {
-    color: ${({ theme }) => theme.colors.gray10};
+    margin: 1.5rem 0 0;
+    font-size: ${fontSize.base};
+    color: var(--aq-muted);
   }
 `

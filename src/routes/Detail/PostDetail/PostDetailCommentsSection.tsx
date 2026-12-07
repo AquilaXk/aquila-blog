@@ -9,6 +9,7 @@
 import React, { useEffect, useRef, useState } from "react"
 import styled from "@emotion/styled"
 import { CONFIG } from "site.config"
+import { fontSize, typeScale } from "src/design-system/tokens"
 import { useLanguage } from "src/libs/language"
 
 export type GiscusConfig = {
@@ -148,19 +149,21 @@ export const PostDetailCommentsSection: React.FC<PostDetailCommentsSectionProps>
 const CommentsWrapper = styled.section`
   margin-top: 2.5rem;
   padding-top: 1.75rem;
-  border-top: 1px solid ${({ theme }) => theme.colors.gray5};
+  border-top: 1px solid var(--aq-border);
 
   .commentsHeading {
     margin: 0 0 1rem;
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: ${({ theme }) => theme.colors.gray12};
+    font-size: ${typeScale.sectionTitle.size};
+    line-height: ${typeScale.sectionTitle.line};
+    font-weight: ${typeScale.sectionTitle.weight};
+    letter-spacing: -0.025em;
+    color: var(--aq-text);
   }
 
   .commentsPlaceholder {
     margin: 0;
-    font-size: 0.88rem;
-    color: ${({ theme }) => theme.colors.gray10};
+    font-size: ${fontSize.sm};
+    color: var(--aq-muted);
   }
 
   .giscusHost {

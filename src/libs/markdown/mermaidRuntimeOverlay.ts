@@ -154,7 +154,7 @@ export const openMermaidOverlay = (
   hintBadge.style.border = "1px solid var(--aq-border)"
   hintBadge.style.background = "var(--aq-surface-subtle)"
   hintBadge.style.color = "var(--aq-text-secondary)"
-  hintBadge.style.fontSize = "0.72rem"
+  hintBadge.style.fontSize = "0.75rem"
   hintBadge.style.pointerEvents = "none"
   hintBadge.style.whiteSpace = "nowrap"
   stage.appendChild(hintBadge)

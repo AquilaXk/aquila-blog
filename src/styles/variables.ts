@@ -8,7 +8,7 @@ export const variables = {
   navControl: {
     height: 40,
     radius: 6,
-    fontSize: 0.96,
+    fontSize: 1,
   },
   ui: {
     card: {
@@ -32,12 +32,12 @@ export const variables = {
       radiusPill: 999,
       minHeight: 44,
       minHeightSm: 36,
-      fontSize: 0.93,
+      fontSize: 0.875,
     },
     field: {
       radius: 6,
       minHeight: 44,
-      fontSize: 0.95,
+      fontSize: 1,
     },
   },
 }

@@ -30,9 +30,9 @@ export const markdownRendererRootTableToggleStyles = (theme: Theme) => css`
     list-style: none;
     padding: 0.75rem 1rem;
     color: ${theme.colors.gray12};
-    font-size: 0.9375rem;
+    font-size: 1rem;
     font-weight: 600;
-    line-height: 1.45;
+    line-height: 1.5;
   }
 
   .aq-toggle > summary:focus-visible {
@@ -69,7 +69,7 @@ export const markdownRendererRootTableToggleStyles = (theme: Theme) => css`
   .aq-toggle__body {
     padding: 0 1rem 0.875rem 2.5rem;
     color: ${theme.colors.gray11};
-    font-size: 0.9375rem;
+    font-size: 1rem;
   }
 
   .aq-toggle[open] > .aq-toggle__body:first-of-type {
@@ -169,7 +169,7 @@ export const markdownRendererRootTableToggleStyles = (theme: Theme) => css`
     margin: 0;
     border: 0;
     background: transparent;
-    font-size: 14px;
+    font-size: 0.875rem;
   }
 
   table[data-overflow-mode="wide"],
@@ -200,8 +200,8 @@ export const markdownRendererRootTableToggleStyles = (theme: Theme) => css`
     background: ${tableChrome.headerBackground};
     color: ${theme.colors.gray10};
     font-family: var(--aq-font-mono);
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 0.75rem;
+    font-weight: 600;
     line-height: 1.4;
     text-transform: uppercase;
     padding-top: 13px;

@@ -1,4 +1,8 @@
+/**
+ * Reference: timlrx/tailwind-nextjs-starter-blog (.prose typography hierarchy, MIT License).
+ */
 import { css } from "@emotion/react"
+import { fontSize, fontWeight } from "src/design-system/tokens"
 
 type ThemeLike = {
   colors: Record<string, string>
@@ -12,38 +16,42 @@ type ThemeLike = {
 }
 
 export const articleTypographyScale = {
-  postTitleFontSize: "2.75rem",
-  postTitleLineHeight: "52px",
-  postTitleFontSizeMobile: "2.5rem",
-  postTitleLineHeightMobile: "48px",
-  h1FontSize: "2rem",
-  h1LineHeight: "40px",
-  h1FontSizeMobile: "1.875rem",
-  h1LineHeightMobile: "39px",
-  h2FontSize: "1.625rem",
-  h2LineHeight: "36px",
-  h2FontSizeMobile: "1.5rem",
-  h2LineHeightMobile: "31.2px",
-  h3FontSize: "1.375rem",
-  h3LineHeight: "31px",
-  h3FontSizeMobile: "1.25rem",
-  h3LineHeightMobile: "26px",
-  h4FontSize: "1.125rem",
-  h4LineHeight: "27px",
-  h4FontSizeMobile: "1rem",
-  h4LineHeightMobile: "24px",
-  bodyFontSize: "1rem",
+  h1FontSize: fontSize["3xl"],
+  h1LineHeight: "2.25rem",
+  h1FontSizeMobile: fontSize["2xl"],
+  h1LineHeightMobile: "2rem",
+  h2FontSize: fontSize["2xl"],
+  h2LineHeight: "2rem",
+  h2FontSizeMobile: fontSize.xl,
+  h2LineHeightMobile: "1.75rem",
+  h3FontSize: fontSize.xl,
+  h3LineHeight: "1.75rem",
+  h3FontSizeMobile: fontSize.lg,
+  h3LineHeightMobile: "1.75rem",
+  h4FontSize: fontSize.lg,
+  h4LineHeight: "1.75rem",
+  h4FontSizeMobile: fontSize.base,
+  h4LineHeightMobile: "1.5rem",
+  h5FontSize: fontSize.base,
+  h5LineHeight: "1.5rem",
+  h5FontSizeMobile: fontSize.base,
+  h5LineHeightMobile: "1.5rem",
+  h6FontSize: fontSize.sm,
+  h6LineHeight: "1.25rem",
+  h6FontSizeMobile: fontSize.sm,
+  h6LineHeightMobile: "1.25rem",
+  bodyFontSize: fontSize.base,
   bodyLineHeight: "1.74",
-  bodyFontSizeMobile: "1rem",
+  bodyFontSizeMobile: fontSize.base,
   bodyLineHeightMobile: "1.74",
-  codeFontSize: "0.9375rem",
-  codeLineHeight: "23px",
-  codeFontSizeMobile: "0.85rem",
-  codeLineHeightMobile: "20.4px",
-  calloutTitleFontSize: "0.975rem",
-  calloutTitleLineHeight: "22px",
-  calloutTitleFontSizeMobile: "0.95rem",
-  calloutTitleLineHeightMobile: "22px",
+  codeFontSize: fontSize.sm,
+  codeLineHeight: "1.5rem",
+  codeFontSizeMobile: fontSize.sm,
+  codeLineHeightMobile: "1.25rem",
+  calloutTitleFontSize: fontSize.base,
+  calloutTitleLineHeight: "1.5rem",
+  calloutTitleFontSizeMobile: fontSize.base,
+  calloutTitleLineHeightMobile: "1.5rem",
 } as const
 
 export const markdownContentTypography = (selector: string, theme: ThemeLike) => css`
@@ -56,36 +64,57 @@ export const markdownContentTypography = (selector: string, theme: ThemeLike) =>
   ${selector} h1,
   ${selector} h2,
   ${selector} h3,
-  ${selector} h4 {
-    letter-spacing: -0.015em;
+  ${selector} h4,
+  ${selector} h5,
+  ${selector} h6 {
+    letter-spacing: -0.02em;
     margin-top: 1.75rem;
-    margin-bottom: 0.72rem;
-    font-weight: 600;
+    margin-bottom: 0.75rem;
+    font-weight: ${fontWeight.semibold};
     text-wrap: balance;
   }
 
   ${selector} h1 {
     font-size: ${articleTypographyScale.h1FontSize};
     line-height: ${articleTypographyScale.h1LineHeight};
+    font-weight: ${fontWeight.bold};
   }
 
   ${selector} h2 {
     margin-top: 2.25rem;
-    padding-bottom: 0.42rem;
+    padding-bottom: 0.375rem;
     border-bottom: 1px solid ${theme.colors.gray5};
     font-size: ${articleTypographyScale.h2FontSize};
     line-height: ${articleTypographyScale.h2LineHeight};
+    font-weight: ${fontWeight.bold};
   }
 
   ${selector} h3 {
-    margin-top: 1.85rem;
+    margin-top: 1.75rem;
     font-size: ${articleTypographyScale.h3FontSize};
     line-height: ${articleTypographyScale.h3LineHeight};
+    font-weight: ${fontWeight.semibold};
   }
 
   ${selector} h4 {
     font-size: ${articleTypographyScale.h4FontSize};
     line-height: ${articleTypographyScale.h4LineHeight};
+    font-weight: ${fontWeight.semibold};
+  }
+
+  ${selector} h5 {
+    margin-top: 1.5rem;
+    font-size: ${articleTypographyScale.h5FontSize};
+    line-height: ${articleTypographyScale.h5LineHeight};
+    font-weight: ${fontWeight.semibold};
+  }
+
+  ${selector} h6 {
+    margin-top: 1.25rem;
+    color: ${theme.colors.gray11};
+    font-size: ${articleTypographyScale.h6FontSize};
+    line-height: ${articleTypographyScale.h6LineHeight};
+    font-weight: ${fontWeight.semibold};
   }
 
   ${selector} p {
@@ -200,6 +229,16 @@ export const markdownContentTypography = (selector: string, theme: ThemeLike) =>
     ${selector} h4 {
       font-size: ${articleTypographyScale.h4FontSizeMobile};
       line-height: ${articleTypographyScale.h4LineHeightMobile};
+    }
+
+    ${selector} h5 {
+      font-size: ${articleTypographyScale.h5FontSizeMobile};
+      line-height: ${articleTypographyScale.h5LineHeightMobile};
+    }
+
+    ${selector} h6 {
+      font-size: ${articleTypographyScale.h6FontSizeMobile};
+      line-height: ${articleTypographyScale.h6LineHeightMobile};
     }
 
     ${selector} p,

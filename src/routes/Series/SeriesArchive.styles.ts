@@ -109,8 +109,8 @@ export const SeriesArchiveShell = styled.div`
   .seriesMetaDate,
   .seriesMetaCount {
     margin: 0;
-    font-size: 0.9375rem;
-    line-height: 1.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
     font-weight: 500;
     color: var(--aq-muted);
     font-variant-numeric: tabular-nums;
@@ -249,7 +249,7 @@ export const SeriesArchiveShell = styled.div`
 
     @media (max-width: ${breakpoint.sm - 1}px) {
       grid-column: 2;
-      font-size: 0.8125rem;
+      font-size: 0.75rem;
     }
   }
 
@@ -262,8 +262,8 @@ export const SeriesArchiveShell = styled.div`
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    font-size: 0.9375rem;
-    line-height: 1.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
     font-weight: 500;
     color: var(--aq-accent-link, var(--aq-accent));
     text-decoration: none;

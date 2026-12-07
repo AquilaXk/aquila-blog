@@ -18,17 +18,18 @@
 
 ## 2. 2대 표면 체계 정량 규격
 
-| 항목 | 공개 에디토리얼 (`/`, `/posts/[id]`, `/series`, `/about`) | 프로젝트·제품 쇼케이스 (`/projects`, `/company`, `/download`, `/easysubway`) |
+| 항목 | 공개 에디토리얼 (`/`, `/posts/[id]`, `/tags`, `/tags/[tag]`, `/series`, `/about`) | 프로젝트·제품 쇼케이스 (`/projects`, `/company`, `/download`, `/easysubway`) |
 | --- | --- | --- |
 | 기본 배경 | `#f7f7f5` (`--aq-page-bg`), 본문 면 `#ffffff` (`--aq-surface`) | `#f8f9ff` ~ `#1f2340` (`marketingPalette.ts` 브랜드 스케일) |
 | 랜드마크 | RootLayout `<main>` 공유 (`64rem` 단일 컨테이너) | 독립 `<main>` (`StandaloneShell`로 중첩 방지) |
 | 구획 문법 | `1px solid var(--aq-border)` 헤어라인 + 여백, 카드 그림자 미사용 | 플로팅 목업·카드 `bentoShadow` / `shadowFloating` 허용 |
 | 버튼·칩 형태 | 사각 컨트롤(`0.25rem`~`0.625rem`), 필(pill)·태그 칩 박스·상태 dot 배제 | CTA 필(`9999px`)·버전 칩 허용 |
 | 본문 가독 폭 | `46.5rem` (`744px`) | 섹션 그리드 `1080px` / `75rem` |
-| 본문 타이포 | `1rem` / `line-height: 1.74` / `word-break: keep-all` | 디스플레이 헤딩 강조 계층 |
+| 본문 타이포 | Tailwind 표준 스케일(`0.75/0.875/1/1.125/1.25/1.5/1.875/2.25/3/3.75rem`) · 굵기(`800/700/600/500/400`) · `line-height: 1.74` · `word-break: keep-all` | Tailwind 표준 스케일 · `600`(`semibold`) 디스플레이 헤딩 계층 |
 
-- **공개 에디토리얼 표면 (`/`, `/posts/[id]`, `/series`, `/about`)**: 단일 OSS 정본(`timlrx/tailwind-nextjs-starter-blog`)의 타이포그래피·`1px` 헤어라인·텍스트 링크 문법만 따른다. 파스텔 상태 배경 박스, box-in-box 장식 카드, 상태 dot, 모노 uppercase 키커(`SERIES 01`, `ENGINEERING NOTE` 등), 태그 칩 박스를 쓰지 않는다.
-- 피드 본문 태그 목록(`.tagLink`)·태그 레일 버튼·칩 레일은 영문 대소문자 보존(`text-transform` 미적용)을 원칙으로 한다.
+- **공개 에디토리얼 표면 (`/`, `/posts/[id]`, `/tags`, `/tags/[tag]`, `/series`, `/about`)**: 단일 OSS 정본(`timlrx/tailwind-nextjs-starter-blog`)의 타이포그래피·`1px` 헤어라인·텍스트 링크 문법만 따른다. 파스텔 상태 배경 박스, box-in-box 장식 카드, 상태 dot, 모노 uppercase 키커(`SERIES 01`, `ENGINEERING NOTE`, 태그 아카이브 상단 키커 등), 태그 칩 박스를 쓰지 않는다.
+- **타이포그래피 단일 정본 (`src/design-system/tokens.ts`, `src/libs/markdown/contentTypography.ts`)**: 공개 에디토리얼 페이지 `h1`은 `800`(`1.875rem`→`2.25rem`/`3rem`/`3.75rem`), 섹션·카드 `h2`는 `700`(`1.25rem`~`1.5rem`), 하위 `h3`은 `600`~`700`(`1.125rem`~`1.25rem`)으로 단조 감소 위계를 유지한다. 마크다운 본문 `.aq-markdown`은 `h1 1.875rem/700` → `h2 1.5rem/700` → `h3 1.25rem/600` → `h4 1.125rem/600` → `h5 1rem/600` → `h6 0.875rem/600` 계층을 완비하며 비표준 소수점 `rem`을 쓰지 않는다.
+- 피드 본문 태그 목록(`.tagLink`)·태그 레일 버튼·칩 레일·태그 아카이브는 영문 대소문자 보존(`text-transform` 미적용)을 원칙으로 한다.
 
 ## 3. 반응형 브레이크포인트 및 레일 계약
 

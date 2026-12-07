@@ -145,7 +145,7 @@ export const StyledWrapper = styled.div`
       margin: 0;
       max-width: 65ch;
       color: var(--aq-text-secondary, var(--aq-muted));
-      font-size: 1.0625rem;
+      font-size: 1rem;
       line-height: 1.75;
       white-space: pre-line;
       overflow-wrap: anywhere;
@@ -160,10 +160,10 @@ export const StyledWrapper = styled.div`
 
     > h2 {
       margin: 0 0 1.25rem;
-      font-size: 1.375rem;
-      line-height: 1.3;
+      font-size: 1.5rem;
+      line-height: 2rem;
       font-weight: 700;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
       color: var(--aq-text);
     }
   }
@@ -230,7 +230,7 @@ export const StyledWrapper = styled.div`
     p {
       margin: 0 0 0.875rem;
       color: var(--aq-muted);
-      font-size: 0.9375rem;
+      font-size: 0.875rem;
       line-height: 1.625;
       overflow-wrap: anywhere;
       word-break: keep-all;
@@ -241,8 +241,8 @@ export const StyledWrapper = styled.div`
       align-items: center;
       min-height: 36px;
       color: var(--aq-accent-link, var(--aq-accent));
-      font-size: 0.9375rem;
-      line-height: 1.5rem;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
       font-weight: 500;
       text-decoration: none;
 

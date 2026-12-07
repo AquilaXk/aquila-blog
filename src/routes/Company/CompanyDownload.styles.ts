@@ -25,7 +25,7 @@ export const DownloadAnnouncementInner = styled.div`
   align-items: center;
   justify-content: center;
   gap: 0.5rem 0.75rem;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: ${light.inkSecondary};
 
   .annBadge {
@@ -36,7 +36,7 @@ export const DownloadAnnouncementInner = styled.div`
     border-radius: 9999px;
     background: ${light.inkPrimary};
     color: ${light.surface};
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 600;
   }
 
@@ -88,7 +88,7 @@ export const DownloadHeaderRow = styled.div`
   h1 {
     margin: 0;
     color: ${light.inkPrimary};
-    font-size: clamp(2.25rem, 4.4vw, 3.25rem);
+    font-size: clamp(2.25rem, 4.4vw, 3rem);
     line-height: 1.12;
     font-weight: 600;
     letter-spacing: -0.035em;
@@ -116,7 +116,7 @@ export const SecondaryActionPill = styled.a`
   border: 1px solid ${light.border};
   background: ${light.surfaceScaffold};
   color: ${light.inkPrimary};
-  font-size: 0.90625rem;
+  font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -139,7 +139,7 @@ export const PrimaryActionPill = styled.a`
   border-radius: 9999px;
   background: ${light.inkPrimary};
   color: ${light.surface};
-  font-size: 0.90625rem;
+  font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -198,7 +198,7 @@ export const OsTabButton = styled.button<{ $active: boolean }>`
   background: ${({ $active }) => ($active ? light.inkPrimary : light.surface)};
   color: ${({ $active }) => ($active ? light.surface : light.inkPrimary)};
   font-family: inherit;
-  font-size: 0.90625rem;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
@@ -242,7 +242,7 @@ export const SectionHeaderRow = styled.div`
   h2 {
     margin: 0;
     color: ${light.inkPrimary};
-    font-size: clamp(1.5rem, 2.8vw, 2rem);
+    font-size: clamp(1.5rem, 2.8vw, 1.875rem);
     line-height: 1.2;
     font-weight: 600;
     letter-spacing: -0.025em;
@@ -258,7 +258,7 @@ export const VersionChip = styled.a`
   background: ${light.surfaceBrand};
   color: ${light.onSignature};
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 600;
   text-decoration: none;
   transition: background-color 140ms ease;
@@ -279,7 +279,7 @@ export const SectionDescription = styled.p`
   margin: 0.875rem 0 0;
   max-width: 44rem;
   color: ${light.inkSecondary};
-  font-size: 0.96875rem;
+  font-size: 1rem;
   line-height: 1.66;
   word-break: keep-all;
 `
@@ -298,14 +298,14 @@ export const RequirementBlock = styled.div`
   .reqLabel {
     margin: 0 0 0.25rem;
     color: ${light.inkMuted};
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 600;
   }
 
   .reqBody {
     margin: 0;
     color: ${light.inkPrimary};
-    font-size: 0.90625rem;
+    font-size: 0.875rem;
     line-height: 1.55;
     word-break: keep-all;
   }
@@ -313,7 +313,7 @@ export const RequirementBlock = styled.div`
   .reqNote {
     margin: 0.5rem 0 0;
     color: ${light.inkSecondary};
-    font-size: 0.84375rem;
+    font-size: 0.875rem;
     line-height: 1.55;
     word-break: keep-all;
   }
@@ -341,7 +341,7 @@ export const SnippetHeader = styled.div`
   border-bottom: 1px solid ${light.gridBorder};
   background: ${light.surface};
   color: ${light.inkPrimary};
-  font-size: 0.84375rem;
+  font-size: 0.875rem;
   font-weight: 600;
 `
 
@@ -356,7 +356,7 @@ export const SnippetBox = styled.div`
     min-width: 0;
     overflow-wrap: anywhere;
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 0.84375rem;
+    font-size: 0.875rem;
     line-height: 1.5;
     color: ${light.inkPrimary};
   }
@@ -375,7 +375,7 @@ export const CopyButton = styled.button`
   background: transparent;
   color: ${light.inkSecondary};
   font-family: inherit;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 600;
   flex-shrink: 0;
   cursor: pointer;
@@ -473,7 +473,7 @@ export const StudioModuleCardWrap = styled.article`
   p {
     margin: 0;
     color: ${light.inkSecondary};
-    font-size: 0.90625rem;
+    font-size: 0.875rem;
     line-height: 1.62;
     word-break: keep-all;
   }

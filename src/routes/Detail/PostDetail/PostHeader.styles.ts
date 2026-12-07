@@ -89,7 +89,7 @@ export const StyledWrapper = styled.header`
     max-width: 42rem;
     margin: 0.95rem auto 0;
     color: var(--aq-text-secondary, var(--aq-muted));
-    font-size: 1.0625rem;
+    font-size: 1.125rem;
     line-height: 1.65;
     overflow-wrap: break-word;
     word-break: keep-all;
@@ -174,7 +174,7 @@ export const StyledWrapper = styled.header`
     flex-wrap: wrap;
     gap: 0.5rem 1rem;
     color: var(--aq-muted);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
     line-height: 1.4;
     font-weight: 500;
@@ -210,7 +210,7 @@ export const StyledWrapper = styled.header`
     border: 1px solid var(--aq-border);
     background: var(--aq-surface);
     color: var(--aq-text-secondary);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 600;
     cursor: pointer;
     transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;

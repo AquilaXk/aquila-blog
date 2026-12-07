@@ -45,23 +45,23 @@ export const ShowcaseCopy = styled.div`
     border: 1px solid ${light.borderBrand};
     background: ${light.surfaceBrand};
     color: ${light.onSignature};
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 600;
   }
 
   h3 {
     margin: 0.125rem 0 0;
     color: ${light.inkPrimary};
-    font-size: clamp(1.75rem, 3vw, 2.25rem);
-    line-height: 1.18;
+    font-size: clamp(1.5rem, 2.5vw, 1.875rem);
+    line-height: 1.2;
     font-weight: 600;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.025em;
   }
 
   .paneSummary {
     margin: 0;
     color: ${light.inkPrimary};
-    font-size: 1.0625rem;
+    font-size: 1.125rem;
     line-height: 1.45;
     font-weight: 600;
     word-break: keep-all;
@@ -70,7 +70,7 @@ export const ShowcaseCopy = styled.div`
   .paneDescription {
     margin: 0;
     color: ${light.inkSecondary};
-    font-size: 0.96875rem;
+    font-size: 1rem;
     line-height: 1.68;
     word-break: keep-all;
   }
@@ -90,7 +90,7 @@ export const ShowcaseSpecList = styled.ul`
     border: 1px solid ${light.border};
     background: ${light.surfaceScaffold};
     color: ${light.inkSecondary};
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 500;
   }
 `
@@ -199,7 +199,7 @@ export const DarkClosingCard = styled.div`
   h2 {
     margin: 0;
     color: ${dark.textPrimary};
-    font-size: clamp(1.875rem, 3.4vw, 2.5rem);
+    font-size: clamp(1.875rem, 3.4vw, 2.25rem);
     line-height: 1.18;
     font-weight: 600;
     letter-spacing: -0.03em;
@@ -209,7 +209,7 @@ export const DarkClosingCard = styled.div`
   .closingLead {
     margin: 0.875rem 0 0;
     color: ${dark.textSecondary};
-    font-size: 1.03125rem;
+    font-size: 1rem;
     line-height: 1.65;
     word-break: keep-all;
   }
@@ -225,7 +225,7 @@ export const InversePrimaryPill = styled.a`
   border-radius: 9999px;
   background: ${light.surface};
   color: ${light.inkPrimary};
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
   transition: background-color 150ms ease;
@@ -246,7 +246,7 @@ export const InverseSecondaryPill = styled.a`
   border: 1px solid ${light.darkCardBorder};
   background: transparent;
   color: ${dark.textPrimary};
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
   transition: background-color 150ms ease, border-color 150ms ease;
@@ -285,7 +285,7 @@ export const DarkProofCard = styled.div`
 
   .proofTitle {
     color: ${dark.textPrimary};
-    font-size: 0.9375rem;
+    font-size: 1rem;
     font-weight: 600;
   }
 
@@ -336,7 +336,7 @@ export const DarkProofCard = styled.div`
     dd {
       margin: 0.25rem 0 0;
       color: ${dark.textPrimary};
-      font-size: 0.9375rem;
+      font-size: 1rem;
       font-weight: 600;
     }
   }
@@ -361,7 +361,7 @@ export const FooterWordmarkBanner = styled.div`
     margin: 0;
     width: 100%;
     text-align: center;
-    font-size: clamp(2.5rem, 9.6vw, 7.75rem);
+    font-size: clamp(2.25rem, 9.6vw, 6rem);
     font-weight: 800;
     line-height: 0.94;
     letter-spacing: -0.045em;

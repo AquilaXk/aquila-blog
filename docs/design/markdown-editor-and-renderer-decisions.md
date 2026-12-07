@@ -44,11 +44,9 @@
 
 **최종 결정과 트레이드오프.** 최소 결정론적 검증 원칙에 따라 순수 파서·모델 변경은 로컬에서 변경된 계약을 직접 증명하는 빠르고 결정론적인 검사(`yarn check:refactor-boundaries`, `yarn check:design-colors`, `yarn type-check`, `yarn lint`, `yarn test:unit`)만 직렬로 실행하고 전체 프로덕션 빌드·번들 예산·E2E 회귀 게이트는 렌더링·자산 변경 시 또는 원격 GitHub Actions CI(`Web CI`, `Web Security`, `CodeQL`)가 커밋당 1회 검증하도록 역할을 분리했다. 또한 코드 리뷰 판정에서는 실제 버그·보안·유지보수 결함만 필수 수정 대상으로 다루고 사소한 취향 차이나 비현실적 가설로 불필요한 재작업 루프가 생기지 않도록 기준을 유지한다.
 
-## 5. 공개 상세 역링크(`backlinks`) UI 미노출 정책
+## 5. 공개 상세 빌드 타임 역링크(`backlinks`) 조건부 노출 및 본문 타이포 위계
 
-**고스타 오픈소스 저장소 조사 결과.**
-- `TryGhost/Ghost`, `adityatelange/hugo-PaperMod`, `shuding/nextra`, `timlrx/tailwind-nextjs-starter-blog`, `cotes2020/jekyll-theme-chirpy`, `fuma-nama/fumadocs`, `satnaing/astro-paper` 등 주요 블로그·문서 발행 저장소는 글 상세 하단을 태그·이전/다음 글·관련 글 중심으로 구성하며 별도 역링크 패널을 두지 않는다(역링크 그래프는 디지털 가든·지식 그래프 도구에 한정).
-
-**최종 결정.**
-- 공개 상세(`/posts/[id]`) UI는 기존 저자·태그·이전/다음 글·관련 글 구성을 유지하고 역링크 UI 섹션을 추가하지 않는다.
+**구현 및 설계 기준.**
+- 공개 상세(`/posts/[id]`)는 빌드 타임 내부 위키링크 해석(`buildBacklinksForPost`)으로 수집한 역링크가 1건 이상인 글에서만 `PostDetailBacklinksSection`을 노출한다. 참조하는 글이 없는 포스트에서는 섹션을 렌더링하지 않아 기존 저자·태그·시리즈·관련 글·이전/다음 글 흐름을 그대로 유지한다.
+- 역링크(`PostDetailBacklinksSection`), 시리즈(`PostDetailSeriesCard`), 관련 글(`PostDetailRelatedSection`), 댓글(`PostDetailCommentsSection`)은 모두 본문 하단 동급 `<h2>`(`1.25rem` / `700`)와 `1px` 헤어라인 목록 문법을 공유한다. 본문 `.aq-markdown`은 `timlrx/tailwind-nextjs-starter-blog` `.prose` 정본에 맞춰 `h1`~`h6`(`h1 700 / h2 700 / h3~h6 600`) 단조 감소 계층을 유지한다.
 - Notion CMS + Next.js SSG 전환으로 제거된 구 라이브 에디터(`@lezer/markdown` 오염 복구·인라인 래퍼 마크 슬라이싱)와 구 홈서버 비공개 글 API 경계 기록은 `chore/archive-homeserver-platform` 브랜치에서 확인할 수 있다.

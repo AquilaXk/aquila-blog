@@ -24,6 +24,19 @@ export const radius = {
   pill: 999,
 } as const
 
+export const fontSize = {
+  xs: "0.75rem",
+  sm: "0.875rem",
+  base: "1rem",
+  lg: "1.125rem",
+  xl: "1.25rem",
+  "2xl": "1.5rem",
+  "3xl": "1.875rem",
+  "4xl": "2.25rem",
+  "5xl": "3rem",
+  "6xl": "3.75rem",
+} as const
+
 export const fontWeight = {
   regular: 400,
   medium: 500,
@@ -33,12 +46,19 @@ export const fontWeight = {
 } as const
 
 export const typeScale = {
-  h1: { size: "2.5rem", line: 1.15, weight: fontWeight.extraBold },
-  h2: { size: "1.75rem", line: 1.25, weight: fontWeight.bold },
-  h3: { size: "1.25rem", line: 1.35, weight: fontWeight.bold },
-  body: { size: "1rem", line: 1.7, weight: fontWeight.regular },
-  small: { size: "0.875rem", line: 1.5, weight: fontWeight.medium },
-  caption: { size: "0.75rem", line: 1.4, weight: fontWeight.semibold },
+  pageTitle: {
+    size: fontSize["3xl"],
+    sizeSm: fontSize["4xl"],
+    line: "2.25rem",
+    lineSm: "2.5rem",
+    weight: fontWeight.extraBold,
+  },
+  cardTitle: { size: fontSize["2xl"], line: "2rem", weight: fontWeight.bold },
+  sectionTitle: { size: fontSize.xl, line: "1.75rem", weight: fontWeight.bold },
+  subTitle: { size: fontSize.lg, line: "1.75rem", weight: fontWeight.semibold },
+  body: { size: fontSize.base, line: 1.74, weight: fontWeight.regular },
+  small: { size: fontSize.sm, line: "1.25rem", weight: fontWeight.medium },
+  caption: { size: fontSize.xs, line: "1rem", weight: fontWeight.semibold },
 } as const
 
 export const control = {
@@ -49,8 +69,8 @@ export const control = {
 
 export const editorialLabel = {
   fontFamily: "var(--aq-font-mono)",
-  fontSize: "11px",
-  fontWeight: 700,
+  fontSize: fontSize.xs,
+  fontWeight: fontWeight.semibold,
   letterSpacing: "0.08em",
   textTransform: "uppercase",
 } as const
@@ -134,6 +154,7 @@ export const tableChromeTokens = {
 export const designTokens = {
   space,
   radius,
+  fontSize,
   fontWeight,
   typeScale,
   control,

@@ -108,7 +108,7 @@ export const markdownRendererRootMermaidStyles = (theme: Theme) => css`
 
   .aq-mermaid-error-title {
     color: var(--aq-text);
-    font-size: 0.9rem;
+    font-size: 0.875rem;
     font-weight: 700;
     margin-bottom: 0.36rem;
   }
@@ -117,14 +117,14 @@ export const markdownRendererRootMermaidStyles = (theme: Theme) => css`
   .aq-mermaid-error-description {
     margin: 0 0 0.38rem;
     color: var(--aq-text-secondary);
-    font-size: 0.84rem;
+    font-size: 0.875rem;
     line-height: 1.52;
   }
 
   .aq-mermaid-error-guidance {
     margin: 0 0 0.52rem;
     color: var(--aq-text-secondary);
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     line-height: 1.5;
   }
 
@@ -133,7 +133,7 @@ export const markdownRendererRootMermaidStyles = (theme: Theme) => css`
     border: 1px solid var(--aq-border);
     background: var(--aq-surface-elevated);
     padding: 0.08rem 0.34rem;
-    font-size: 0.74rem;
+    font-size: 0.75rem;
     color: var(--aq-text);
   }
 
@@ -147,8 +147,8 @@ export const markdownRendererRootMermaidStyles = (theme: Theme) => css`
     align-items: center;
     min-height: 44px;
     color: var(--aq-text-secondary);
-    font-size: 0.78rem;
-    font-weight: 700;
+    font-size: 0.75rem;
+    font-weight: 600;
     cursor: pointer;
     list-style: none;
   }
@@ -167,7 +167,7 @@ export const markdownRendererRootMermaidStyles = (theme: Theme) => css`
     display: block;
     white-space: pre-wrap;
     color: var(--aq-text);
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     line-height: 1.5;
     border: 0;
     border-top: 1px solid var(--aq-border);

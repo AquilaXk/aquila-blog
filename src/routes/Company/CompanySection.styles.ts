@@ -26,7 +26,7 @@ export const SplitHeader = styled.div`
     max-width: 26rem;
     margin: 0;
     color: ${light.inkSecondary};
-    font-size: 0.96875rem;
+    font-size: 1rem;
     line-height: 1.65;
     word-break: keep-all;
   }
@@ -57,14 +57,14 @@ export const StatCell = styled.div`
 
   .statEyebrow {
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.4;
     color: ${light.inkMuted};
   }
 
   .statValue {
-    font-size: clamp(1.875rem, 3.2vw, 2.625rem);
+    font-size: clamp(1.875rem, 3.2vw, 2.25rem);
     line-height: 1.08;
     font-weight: 600;
     letter-spacing: -0.03em;
@@ -174,7 +174,7 @@ export const BentoIconBox = styled.span`
 
 export const BentoTag = styled.span`
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: ${light.inkMuted};
@@ -187,7 +187,7 @@ export const BentoBody = styled.div`
   h3 {
     margin: 0;
     color: ${light.inkPrimary};
-    font-size: 1.15625rem;
+    font-size: 1.125rem;
     line-height: 1.35;
     font-weight: 600;
     letter-spacing: -0.015em;
@@ -197,7 +197,7 @@ export const BentoBody = styled.div`
   p {
     margin: 0;
     color: ${light.inkSecondary};
-    font-size: 0.90625rem;
+    font-size: 0.875rem;
     line-height: 1.62;
     word-break: keep-all;
   }
@@ -317,7 +317,7 @@ export const ComparisonCard = styled.div<{ $highlighted?: boolean }>`
 
   h3 {
     margin: 0;
-    font-size: 1.0625rem;
+    font-size: 1.125rem;
     font-weight: 600;
     color: ${light.inkPrimary};
   }
@@ -343,7 +343,7 @@ export const ComparisonCard = styled.div<{ $highlighted?: boolean }>`
     display: flex;
     align-items: flex-start;
     gap: 0.625rem;
-    font-size: 0.90625rem;
+    font-size: 0.875rem;
     line-height: 1.55;
     color: ${light.inkSecondary};
   }

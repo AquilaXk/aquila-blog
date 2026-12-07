@@ -119,16 +119,16 @@ const AdjacentCardLink = styled(Link)`
     gap: 0.32rem;
     color: var(--aq-muted);
     font-family: var(--aq-font-mono);
-    font-size: 0.72rem;
-    font-weight: 700;
+    font-size: 0.75rem;
+    font-weight: 600;
     letter-spacing: 0.04em;
   }
 
   strong {
     color: currentColor;
-    font-size: 0.95rem;
-    font-weight: 700;
-    line-height: 1.4;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

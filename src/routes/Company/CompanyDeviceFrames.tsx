@@ -67,7 +67,7 @@ const SafariWindowFrame = styled.figure`
     background: ${light.surface};
     color: ${light.inkMuted};
     font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

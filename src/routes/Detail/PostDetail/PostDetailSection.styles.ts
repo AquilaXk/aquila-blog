@@ -4,7 +4,7 @@
  */
 import { css } from "@emotion/react"
 import styled from "@emotion/styled"
-import { breakpoint, control } from "src/design-system/tokens"
+import { breakpoint, control, fontSize, fontWeight, typeScale } from "src/design-system/tokens"
 
 export const mobileTocStyles = css`
   .mobileToc,
@@ -33,9 +33,9 @@ export const mobileTocStyles = css`
       min-height: ${control.lg}px;
       padding: 0 0.9rem;
       color: var(--aq-text);
-      font-size: 0.875rem;
-      font-weight: 700;
-      line-height: 1.2;
+      font-size: ${fontSize.sm};
+      font-weight: ${fontWeight.semibold};
+      line-height: 1.25rem;
       cursor: pointer;
       list-style: none;
 
@@ -57,8 +57,8 @@ export const mobileTocStyles = css`
     .mobileTocSummaryLabel {
       flex-shrink: 0;
       color: var(--aq-muted);
-      font-size: 0.72rem;
-      font-weight: 700;
+      font-size: ${fontSize.xs};
+      font-weight: ${fontWeight.semibold};
       letter-spacing: 0.04em;
       text-transform: uppercase;
     }
@@ -70,8 +70,8 @@ export const mobileTocStyles = css`
       text-overflow: ellipsis;
       white-space: nowrap;
       color: var(--aq-text);
-      font-size: 0.84rem;
-      font-weight: 600;
+      font-size: ${fontSize.sm};
+      font-weight: ${fontWeight.semibold};
     }
 
     .mobileToc[open] .mobileTocChevron {
@@ -202,27 +202,27 @@ export const MobileSummaryBar = styled.div`
         min-height: 44px;
         display: inline-flex;
         align-items: center;
-        font-size: 0.8125rem;
-        font-weight: 600;
+        font-size: ${fontSize.sm};
+        font-weight: ${fontWeight.semibold};
       }
     }
   }
 `
 
 export const RelatedSection = styled.section`
-  margin-top: 64px;
-  padding-top: 40px;
+  margin-top: 2.5rem;
+  padding-top: 1.75rem;
   border-top: 1px solid var(--aq-border);
   content-visibility: auto;
   contain-intrinsic-size: 1px 420px;
 
-  h3 {
-    margin: 0 0 22px;
+  h2 {
+    margin: 0 0 1rem;
     color: var(--aq-text);
-    font-size: 22px;
-    line-height: 1.25;
-    font-weight: 800;
-    letter-spacing: -0.03em;
+    font-size: ${typeScale.sectionTitle.size};
+    line-height: ${typeScale.sectionTitle.line};
+    font-weight: ${typeScale.sectionTitle.weight};
+    letter-spacing: -0.025em;
   }
 
   ul {
@@ -269,10 +269,10 @@ export const RelatedSection = styled.section`
 
   strong {
     color: currentColor;
-    font-size: 16px;
-    line-height: 1.4;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-size: ${fontSize.base};
+    line-height: 1.5;
+    font-weight: ${fontWeight.semibold};
+    letter-spacing: -0.015em;
     word-break: keep-all;
     overflow-wrap: anywhere;
   }
@@ -280,9 +280,9 @@ export const RelatedSection = styled.section`
   .relatedMeta {
     color: var(--aq-muted);
     font-family: var(--aq-font-mono);
-    font-size: 12px;
-    line-height: 1.4;
-    font-weight: 600;
+    font-size: ${fontSize.xs};
+    line-height: 1rem;
+    font-weight: ${fontWeight.medium};
   }
 
   .relatedArrow {

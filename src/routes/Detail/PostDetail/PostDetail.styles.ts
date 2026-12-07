@@ -222,7 +222,7 @@ export const StyledWrapper = styled.div`
     border: 1px solid var(--aq-border);
     background: var(--aq-surface);
     color: var(--aq-text-secondary);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 600;
     cursor: pointer;
     transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
@@ -363,7 +363,7 @@ export const StyledWrapper = styled.div`
       border-radius: 0.375rem;
       background: var(--aq-surface-subtle);
       color: var(--aq-text-secondary);
-      font-size: 0.7rem;
+      font-size: 0.75rem;
       font-weight: 600;
       line-height: 1;
       min-height: 28px;
@@ -418,7 +418,7 @@ export const StyledWrapper = styled.div`
 
     li[data-level="3"] button {
       padding-left: 0.5rem;
-      font-size: 0.78rem;
+      font-size: 0.75rem;
     }
 
     li[data-level="4"] button {
@@ -439,7 +439,7 @@ export const StyledWrapper = styled.div`
       padding: 0.5rem 0;
       background: transparent;
       color: var(--aq-text-secondary);
-      font-size: 0.8125rem;
+      font-size: 0.875rem;
       line-height: 1.4;
       cursor: pointer;
       white-space: normal;

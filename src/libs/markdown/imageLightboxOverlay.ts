@@ -70,7 +70,7 @@ const appendCaptionIfPresent = (panel: HTMLElement, captionText: string) => {
   captionEl.style.borderRadius = "6px"
   captionEl.style.background = overlayScrim.adminStrong
   captionEl.style.color = "var(--aq-on-accent)"
-  captionEl.style.fontSize = "0.84rem"
+  captionEl.style.fontSize = "0.875rem"
   captionEl.style.lineHeight = "1.5"
   captionEl.style.textAlign = "center"
   captionEl.style.maxWidth = "min(92vw, 720px)"

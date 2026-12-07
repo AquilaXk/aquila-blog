@@ -5,6 +5,7 @@
 import PostCard from "src/routes/Feed/PostList/PostCard"
 import React, { memo } from "react"
 import styled from "@emotion/styled"
+import { typeScale } from "src/design-system/tokens"
 import { TPost } from "src/types"
 import { useLanguage } from "src/libs/language"
 
@@ -47,9 +48,10 @@ const StyledWrapper = styled.div`
     margin-bottom: 0.5rem;
     gap: 0.25rem;
     align-items: center;
-    font-size: 1.25rem;
-    line-height: 1.75rem;
-    font-weight: 700;
+    font-size: ${typeScale.cardTitle.size};
+    line-height: ${typeScale.cardTitle.line};
+    font-weight: ${typeScale.cardTitle.weight};
+    letter-spacing: -0.025em;
   }
   .list {
     margin: 0.5rem 0;

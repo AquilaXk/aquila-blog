@@ -145,7 +145,11 @@ const PostCard: React.FC<Props> = ({
               onFocus={schedulePrefetch}
               onBlur={clearPrefetchTimer}
             >
-              <h2>{renderHighlightedText(data.title, searchQuery)}</h2>
+              {layout === "pinned" ? (
+                <h3>{renderHighlightedText(data.title, searchQuery)}</h3>
+              ) : (
+                <h2>{renderHighlightedText(data.title, searchQuery)}</h2>
+              )}
             </Link>
             {tags.length > 0 ? (
               <div className="tagRow">
@@ -205,8 +209,8 @@ const StyledWrapper = styled.div`
 
   .publishedDate {
     margin: 0;
-    font-size: 0.9375rem;
-    line-height: 1.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
     font-weight: 500;
     color: var(--aq-muted);
     font-variant-numeric: tabular-nums;
@@ -241,7 +245,8 @@ const StyledWrapper = styled.div`
       inset: 0;
     }
 
-    &:hover h2 {
+    &:hover h2,
+    &:hover h3 {
       color: var(--aq-accent-link, var(--aq-accent));
     }
 
@@ -259,6 +264,19 @@ const StyledWrapper = styled.div`
     line-height: 2rem;
     font-weight: 700;
     letter-spacing: -0.025em;
+    overflow-wrap: break-word;
+    word-break: keep-all;
+    text-wrap: balance;
+    transition: color 120ms ease;
+  }
+
+  h3 {
+    margin: 0;
+    color: var(--aq-text);
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     overflow-wrap: break-word;
     word-break: keep-all;
     text-wrap: balance;
@@ -324,6 +342,7 @@ const StyledWrapper = styled.div`
 
   @media (prefers-reduced-motion: reduce) {
     h2,
+    h3,
     .tagLink {
       transition: none;
     }

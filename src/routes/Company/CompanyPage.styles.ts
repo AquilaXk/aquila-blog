@@ -63,7 +63,7 @@ export const BrandLink = styled.a`
   gap: 0.5rem;
   min-height: ${control.lg}px;
   color: ${light.inkPrimary};
-  font-size: 1.03125rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   text-decoration: none;
@@ -125,7 +125,7 @@ export const NavLink = styled.a`
   @media (max-width: ${breakpoint.md - 1}px) {
     min-height: ${control.lg}px;
     padding: 0.375rem 0.625rem;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
   }
 
   @media (pointer: coarse) {
@@ -145,7 +145,7 @@ export const HeaderAction = styled.a`
   border-radius: 9999px;
   background: ${light.inkPrimary};
   color: ${light.surface};
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -243,7 +243,7 @@ export const NoticePill = styled.a`
   background: ${light.surface};
   box-shadow: ${light.cardShadowSm};
   color: ${light.inkPrimary};
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.35;
   font-weight: 500;
   text-decoration: none;
@@ -257,7 +257,7 @@ export const NoticePill = styled.a`
     border-radius: 9999px;
     background: ${light.inkPrimary};
     color: ${light.surface};
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 600;
     flex-shrink: 0;
   }
@@ -293,7 +293,7 @@ export const NoticePill = styled.a`
 export const HeroTitle = styled.h1`
   margin: 1.625rem 0 0;
   color: ${light.inkPrimary};
-  font-size: clamp(2.375rem, 5.4vw, 3.625rem);
+  font-size: clamp(2.25rem, 5.4vw, 3.75rem);
   line-height: 1.13;
   font-weight: 600;
   letter-spacing: -0.035em;
@@ -308,7 +308,7 @@ export const HeroLead = styled.p`
   margin: 1.375rem auto 0;
   max-width: 36rem;
   color: ${light.inkSecondary};
-  font-size: 1.09375rem;
+  font-size: 1.125rem;
   line-height: 1.66;
   word-break: keep-all;
 `
@@ -331,7 +331,7 @@ export const PrimaryCta = styled.a`
   border-radius: 9999px;
   background: ${light.inkPrimary};
   color: ${light.surface};
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
   transition: box-shadow 160ms ease, background-color 160ms ease;
@@ -353,7 +353,7 @@ export const SecondaryCta = styled.a`
   border: 1px solid ${light.border};
   background: ${light.surfaceScaffold};
   color: ${light.inkPrimary};
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
   transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
@@ -375,7 +375,7 @@ export const SectionEyebrow = styled.p`
 export const SectionHeading = styled.h2`
   margin: 0;
   color: ${light.inkPrimary};
-  font-size: clamp(1.875rem, 3.6vw, 2.5rem);
+  font-size: clamp(1.875rem, 3.6vw, 2.25rem);
   line-height: 1.18;
   font-weight: 600;
   letter-spacing: -0.03em;
@@ -385,7 +385,7 @@ export const SectionHeading = styled.h2`
 export const SectionLead = styled.p`
   margin: 0.875rem 0 0;
   color: ${light.inkSecondary};
-  font-size: 1.03125rem;
+  font-size: 1rem;
   line-height: 1.65;
   word-break: keep-all;
 `
@@ -420,7 +420,7 @@ export const FooterBrand = styled.div`
     align-items: center;
     gap: 0.5rem;
     color: ${light.inkPrimary};
-    font-size: 1.03125rem;
+    font-size: 1rem;
     font-weight: 700;
   }
 
@@ -477,7 +477,7 @@ export const FooterBottomBar = styled.div`
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.5rem;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: ${light.inkMuted};
 
   @media (max-width: ${breakpoint.md - 1}px) {

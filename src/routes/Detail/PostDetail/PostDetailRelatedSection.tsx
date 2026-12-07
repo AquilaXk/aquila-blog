@@ -90,7 +90,7 @@ const RelatedPostsSectionComponent = ({
 
   return (
     <RelatedSection aria-label={t("postRelatedAria")}>
-      <h3>{t("postRelatedHeading")}</h3>
+      <h2>{t("postRelatedHeading")}</h2>
       <ul>
         {showSkeleton
           ? renderSkeletonItems("related")

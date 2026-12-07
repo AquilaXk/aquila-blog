@@ -302,26 +302,27 @@ const LinkPreviewPopover = styled.aside`
 
   .popoverKicker {
     display: block;
-    font-size: 0.68rem;
-    font-weight: 700;
+    font-size: 0.75rem;
+    font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: ${({ theme }) => theme.colors.gray10};
-    margin-bottom: 0.28rem;
+    margin-bottom: 0.25rem;
   }
 
   .popoverTitle {
     display: block;
-    font-size: 0.9rem;
-    line-height: 1.38;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5;
     color: ${({ theme }) => theme.colors.gray12};
-    margin-bottom: 0.32rem;
+    margin-bottom: 0.25rem;
   }
 
   .popoverSummary {
-    margin: 0 0 0.48rem;
-    font-size: 0.8rem;
-    line-height: 1.48;
+    margin: 0 0 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
     color: ${({ theme }) => theme.colors.gray11};
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -333,7 +334,9 @@ const LinkPreviewPopover = styled.aside`
     display: flex;
     align-items: center;
     gap: 0.65rem;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
     color: ${({ theme }) => theme.colors.gray10};
   }
 `

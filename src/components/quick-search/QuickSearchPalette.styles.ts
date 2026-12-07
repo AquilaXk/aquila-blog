@@ -241,7 +241,7 @@ export const QuickSearchDialog = styled("dialog", {
   .qsItemSummary {
     margin: 0;
     color: var(--aq-muted);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     line-height: 1.45;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -262,7 +262,7 @@ export const QuickSearchDialog = styled("dialog", {
     border-radius: 0.25rem;
     background: var(--aq-surface-subtle);
     color: var(--aq-muted);
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 500;
   }
 
@@ -308,7 +308,7 @@ export const QuickSearchDialog = styled("dialog", {
       background: var(--aq-surface);
       box-shadow: 0 0 0 1px var(--aq-border);
       font-family: var(--aq-font-mono);
-      font-size: 0.68rem;
+      font-size: 0.75rem;
       font-weight: 600;
       color: var(--aq-muted);
     }

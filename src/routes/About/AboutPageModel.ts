@@ -14,6 +14,7 @@ export type AboutTimelineItem = {
 }
 
 export type AboutProjectItem = {
+  id: string
   name: string
   summary: string
   role: string
@@ -33,5 +34,7 @@ export const parseTimelineItem = (item: string): AboutTimelineItem => {
   }
 }
 
+export const isHttpHref = (href: string) => href.startsWith("https://") || href.startsWith("http://")
+
 export const isExternalHref = (href: string) =>
-  href.startsWith("https://") || href.startsWith("http://") || href.startsWith("mailto:") || href.startsWith("tel:")
+  isHttpHref(href) || href.startsWith("mailto:") || href.startsWith("tel:")

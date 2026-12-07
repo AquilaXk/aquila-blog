@@ -141,6 +141,11 @@ export const extractMermaidBlocksFromMarkdown = (markdown) => {
     if (inMermaid) buf.push(line)
   }
 
+  if (inFence && inMermaid) {
+    const normalized = normalizeMermaidDiagramSource(buf.join("\n"))
+    if (normalized) blocks.push(normalized)
+  }
+
   return blocks
 }
 

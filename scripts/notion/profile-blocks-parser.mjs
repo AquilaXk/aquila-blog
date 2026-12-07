@@ -476,11 +476,11 @@ export const parseNotionProfilePage = ({
           pushSub()
           subSection = { title: getBlockPlainText(blk), dividerBefore: subPendingDivider, blocks: [] }
           subPendingDivider = false
-        } else if (subSection) {
+        } else {
           if (blk?.type !== "paragraph" || getBlockPlainText(blk).length > 0) {
             subPendingDivider = false
           }
-          subSection.blocks.push(blk)
+          if (subSection) subSection.blocks.push(blk)
         }
       }
       pushSub()

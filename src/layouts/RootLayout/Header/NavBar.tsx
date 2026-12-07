@@ -83,7 +83,10 @@ const NavBar = () => {
   const isNavLinkActive = (id: string) =>
     (id === "notes" && router.pathname === "/" && activeHash !== "topics") ||
     (id === "series" && router.pathname === "/series") ||
-    (id === "topics" && router.pathname === "/" && activeHash === "topics") ||
+    (id === "topics" &&
+      ((router.pathname === "/" && activeHash === "topics") ||
+        router.pathname === "/tags" ||
+        router.pathname === "/tags/[tag]")) ||
     (id === "projects" &&
       (router.pathname === "/projects" ||
         router.pathname === "/company" ||

@@ -135,9 +135,9 @@ const escapeCdata = (value) =>
 
 const toSafeFeedUrl = (rawUrl, normalizedSite, allowFragment = true) => {
   const trimmed = String(rawUrl || "").trim()
-  if (!trimmed) return ""
+  if (!trimmed || /[\x00-\x1f\x7f\\]/.test(trimmed)) return ""
   if (allowFragment && trimmed.startsWith("#")) return trimmed
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("..")) {
     return `${normalizedSite}${trimmed}`
   }
   if (/^https?:\/\//i.test(trimmed)) return trimmed
@@ -157,11 +157,24 @@ export const markdownToFeedHtml = (markdown, siteUrl) => {
   const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n")
   const html = []
   let inCode = false
+  let codeFenceChar = "`"
   let codeFenceLen = 3
   let codeLang = ""
   let codeLines = []
   let paragraphLines = []
   let listItems = []
+
+  const flushCode = () => {
+    if (!inCode) return
+    html.push(
+      `<pre><code${codeLang ? ` class="language-${escapeXml(codeLang)}"` : ""}>${escapeXml(codeLines.join("\n"))}</code></pre>`
+    )
+    inCode = false
+    codeFenceChar = "`"
+    codeFenceLen = 3
+    codeLang = ""
+    codeLines = []
+  }
 
   const formatInline = (raw) => {
     let text = escapeXml(raw)
@@ -173,6 +186,18 @@ export const markdownToFeedHtml = (markdown, siteUrl) => {
       return `\uE040CODE${idx}\uE041`
     })
     text = text.replace(/\{\{color:[^|}]+\|([^}]+)\}\}/g, "$1")
+    text = text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, rawTarget, rawLabel) => {
+      const label = (rawLabel || rawTarget).trim()
+      const target = rawTarget.trim()
+      if (!target || target.includes("/") || target.includes("..") || /^https?:\/\//i.test(target)) {
+        return label
+      }
+      const [slugPart, anchorPart] = target.split("#")
+      const cleanSlug = (slugPart || "").trim().normalize("NFC")
+      if (!cleanSlug) return label
+      const href = `${normalizedSite}/posts/${encodeURIComponent(cleanSlug)}${anchorPart ? `#${encodeURIComponent(anchorPart.trim())}` : ""}`
+      return `<a href="${href}">${label}</a>`
+    })
     text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     text = text.replace(/\*([^*]+)\*/g, "<em>$1</em>")
     text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, rawUrl) => {
@@ -205,28 +230,24 @@ export const markdownToFeedHtml = (markdown, siteUrl) => {
   for (const line of lines) {
     const trimmed = line.trim()
     if (inCode) {
-      const closeMatch = trimmed.match(/^(`{3,})\s*$/)
-      if (closeMatch && closeMatch[1].length >= codeFenceLen) {
-        html.push(
-          `<pre><code${codeLang ? ` class="language-${escapeXml(codeLang)}"` : ""}>${escapeXml(codeLines.join("\n"))}</code></pre>`
-        )
-        inCode = false
-        codeFenceLen = 3
-        codeLang = ""
-        codeLines = []
+      const closeMatch = trimmed.match(/^(`{3,}|~{3,})\s*$/)
+      if (closeMatch && closeMatch[1][0] === codeFenceChar && closeMatch[1].length >= codeFenceLen) {
+        flushCode()
       } else {
         codeLines.push(line)
       }
       continue
     }
 
-    const fenceMatch = trimmed.match(/^(`{3,})\s*([a-zA-Z0-9_-]*)/)
-    if (fenceMatch) {
+    const fenceMatch = trimmed.match(/^(`{3,}|~{3,})([^\n]*)$/)
+    if (fenceMatch && !(fenceMatch[1][0] === "`" && fenceMatch[2].includes("`"))) {
       flushParagraph()
       flushList()
       inCode = true
+      codeFenceChar = fenceMatch[1][0]
       codeFenceLen = fenceMatch[1].length
-      codeLang = fenceMatch[2] || ""
+      const langMatch = fenceMatch[2].trim().match(/^([a-zA-Z0-9_-]+)/)
+      codeLang = langMatch ? langMatch[1] : ""
       codeLines = []
       continue
     }
@@ -243,7 +264,7 @@ export const markdownToFeedHtml = (markdown, siteUrl) => {
       continue
     }
 
-    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/)
+    const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/)
     if (headingMatch) {
       flushParagraph()
       flushList()
@@ -270,6 +291,7 @@ export const markdownToFeedHtml = (markdown, siteUrl) => {
     paragraphLines.push(trimmed)
   }
 
+  flushCode()
   flushParagraph()
   flushList()
   return html.join("\n")
@@ -429,9 +451,15 @@ export const readStaticContentSnapshot = ({
 const resolveEnclosureForPost = (post, publicDir, normalizedSiteUrl) => {
   const thumbBase = post.thumbnail ? post.thumbnail.split("#", 1)[0].trim() : ""
   let candidateRel = ""
-  if (thumbBase.startsWith("/")) {
+  if (
+    thumbBase.startsWith("/") &&
+    !thumbBase.startsWith("//") &&
+    !thumbBase.includes("..") &&
+    !thumbBase.includes("\\") &&
+    !/[\x00-\x1f\x7f]/.test(thumbBase)
+  ) {
     candidateRel = thumbBase
-  } else if (!thumbBase && post.slug) {
+  } else if (!thumbBase && post.slug && !post.slug.includes("/") && !post.slug.includes("..")) {
     candidateRel = `/og/${encodeURIComponent(post.slug)}.png`
   }
 
@@ -439,8 +467,16 @@ const resolveEnclosureForPost = (post, publicDir, normalizedSiteUrl) => {
     const localRelPath = candidateRel.startsWith("/og/")
       ? path.join("og", `${post.slug}.png`)
       : candidateRel.replace(/^\/+/, "")
-    const absFile = path.join(publicDir, localRelPath)
-    const length = fs.existsSync(absFile) && fs.statSync(absFile).isFile() ? fs.statSync(absFile).size : 0
+    const resolvedRoot = path.resolve(publicDir)
+    const absFile = path.resolve(resolvedRoot, localRelPath)
+    if (!absFile.startsWith(`${resolvedRoot}${path.sep}`)) return null
+    let length = 0
+    try {
+      const stat = fs.lstatSync(absFile)
+      if (stat.isFile()) length = stat.size
+    } catch {
+      length = 0
+    }
     const mime = extToImageMime(path.extname(localRelPath))
     return {
       url: `${normalizedSiteUrl}${candidateRel}`,
@@ -449,11 +485,16 @@ const resolveEnclosureForPost = (post, publicDir, normalizedSiteUrl) => {
     }
   }
 
-  if (thumbBase.startsWith("http://") || thumbBase.startsWith("https://")) {
-    return {
-      url: thumbBase,
-      length: 0,
-      type: extToImageMime(path.extname(new URL(thumbBase).pathname)),
+  if (/^https?:\/\//i.test(thumbBase)) {
+    try {
+      const parsed = new URL(thumbBase)
+      return {
+        url: parsed.toString(),
+        length: 0,
+        type: extToImageMime(path.extname(parsed.pathname)),
+      }
+    } catch {
+      return null
     }
   }
   return null
@@ -723,14 +764,13 @@ export const buildStaticArtifacts = ({
       authors: [{ name: authorName, url: `${normalizedSiteUrl}/about` }],
       items: listedPosts.slice(0, 50).map((post) => {
         const canonicalUrl = `${normalizedSiteUrl}${toCanonicalPath(post.id, post.slug)}`
-        const imageBase = post.thumbnail ? post.thumbnail.split("#", 1)[0] : ""
-        const image = imageBase
-          ? imageBase.startsWith("http")
-            ? imageBase
-            : `${normalizedSiteUrl}${imageBase}`
-          : post.slug
+        const imageBase = post.thumbnail ? post.thumbnail.split("#", 1)[0].trim() : ""
+        const safeThumbImage = imageBase ? toSafeFeedUrl(imageBase, normalizedSiteUrl, false) : ""
+        const image =
+          safeThumbImage ||
+          (!imageBase && post.slug && !post.slug.includes("/") && !post.slug.includes("..")
             ? `${normalizedSiteUrl}/og/${encodeURIComponent(post.slug)}.png`
-            : undefined
+            : undefined)
         const contentHtml = feedHtmlByPostId.get(post.id) || ""
         return {
           id: canonicalUrl,

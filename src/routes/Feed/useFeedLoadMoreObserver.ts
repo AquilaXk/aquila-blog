@@ -58,7 +58,10 @@ export const useFeedLoadMoreObserver = ({
     handleLoadMoreRef.current = handleLoadMore
   }, [handleLoadMore])
 
+  const isTriggerMounted = hasNextPage || isFetchingNextPage || isFetchNextPageError
+
   useEffect(() => {
+    if (!isTriggerMounted || typeof IntersectionObserver === "undefined") return
     const target = loadMoreTriggerRef.current
     if (!target) return
 
@@ -79,7 +82,7 @@ export const useFeedLoadMoreObserver = ({
 
     observer.observe(target)
     return () => observer.disconnect()
-  }, [])
+  }, [isTriggerMounted])
 
   return {
     loadMoreTriggerRef,

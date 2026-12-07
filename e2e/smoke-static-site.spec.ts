@@ -302,11 +302,19 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     await page.keyboard.press("Escape")
     await expect(overlay).toHaveCount(0)
 
-    // 3. Static tag archive routes (/tags and /tags/JWT) render cleanly with tag RSS link
+    // 3. Static tag archive routes (/tags and /tags/JWT) render cleanly with active Tags tab and tag RSS link
     await page.goto("/tags")
     await expect(page.locator('[data-ui="tags-archive-page"]')).toBeVisible()
+    await expect(page.locator('.desktopLinks a[data-nav-id="topics"]')).toHaveAttribute(
+      "aria-current",
+      "page"
+    )
     await page.locator('a[href="/tags/JWT"]').first().click()
     await expect(page).toHaveURL(/\/tags\/JWT$/)
+    await expect(page.locator('.desktopLinks a[data-nav-id="topics"]')).toHaveAttribute(
+      "aria-current",
+      "page"
+    )
     await expect(page.locator('[data-ui="tag-detail-page"] h1')).toHaveText("#JWT")
     await expect(page.locator('a[href="/tags/JWT/rss.xml"]')).toBeVisible()
 

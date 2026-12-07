@@ -16,9 +16,9 @@ Notion 전용 `프로필` 페이지(`42fdedd9-d0ff-81f6-9e8a-cf154eecb3b1`) 자�
 ### Fixes & Hardening
 
 - **CI·배포 워크플로 보강**: `.github/workflows/ci.yml`에 `scripts/notion/sync-profile.test.mjs` 실행 단계를 추가했으며 `deploy-pages.yml` 산출물 확인에 `about.html`, `series.html`, `feed.json`, `llms.txt`를 포함했다.
-- **프로필 파서·정적 빌드 정합성 보강**: `profile-blocks-parser.mjs`에서 `소개 직무` 미지정 시 `직무` 변경이 `aboutRole`에 반영되도록 고치고(기존 별도 커스텀 `aboutRole`은 보존), `소개 섹션` 내부 `subPendingDivider`가 본문 블록 뒤에서 초기화되도록 수정했다. `build-static-artifacts.mjs`는 `sitemap.xml`의 `/about` `lastmod`에 최신 `profile.modifiedAt`을 반영하며 `prerender-mermaid.mjs`는 비-Mermaid 코드 펜스 안의 중첩 `mermaid` 예시를 무시한다.
-- **리팩터 경계 여유 확보 및 로더 최적화**: `FeedExplorer.tsx`(597줄)에서 무한 스크롤 옵저버를 `useFeedLoadMoreObserver.ts`로 분리하고 미사용 `adminProfile` prop을 정리해 600줄 상한 여유를 확보했다. `contentLoader.server.ts`의 `resolveStaticPostDetailBundle` 중복 디스크 스캔을 제거했다.
-- **문서 정합성 갱신**: `README.md`와 `Makefile`을 현재 정적 렌더링(Shiki·KaTeX·Mermaid SVG)·`minisearch` 분할 초성 검색·`/tags`·`check:export-integrity`·Notion 프로필 동기화 구조에 맞게 갱신했다.
+- **프로필 파서·정적 빌드 정합성 보강**: `profile-blocks-parser.mjs`에서 `소개 직무` 미지정 시 `직무` 변경이 `aboutRole`에 반영되도록 고치고(기존 별도 커스텀 `aboutRole`은 보존) `소개 섹션` 내부 `subPendingDivider`가 첫 `heading_3` 이전 및 본문 블록 뒤에서 초기화되도록 수정했다. `build-static-artifacts.mjs`는 `sitemap.xml`의 `/about` `lastmod`에 최신 `profile.modifiedAt`을 반영하고 RSS `<enclosure>`·`feed.json` `image`의 경로 순회·비안전 URL을 Fail-Closed로 차단하며 피드 HTML의 위키링크·틸드 코드 펜스·`h5`~`h6` 변환을 보강했다. `prerender-mermaid.mjs`는 비-Mermaid 코드 펜스 안의 중첩 `mermaid` 예시를 무시하고 파일 끝 미닫힘 `mermaid` 펜스도 CommonMark 기준으로 추출한다.
+- **피드·소개·내비게이션 버그 수정 및 로더 최적화**: `FeedExplorer.tsx`(597줄)에서 무한 스크롤 옵저버를 `useFeedLoadMoreObserver.ts`로 분리하면서 조건부 마운트·재마운트 시 `IntersectionObserver`가 재부착되지 않던 결함을 고치고 미사용 `adminProfile` prop을 정리해 600줄 상한 여유를 확보했다. `/about`의 `mailto:`/`tel:` 연락처 링크에 불필요한 `target="_blank"`가 붙던 문제와 프로젝트 카드 `key` 불안정성을 수정하고 `/tags`·`/tags/[tag]` 진입 시 상단 `태그` 탭 활성 상태를 반영했다. `contentLoader.server.ts`의 `resolveStaticPostDetailBundle` 중복 디스크 스캔을 제거했다.
+- **문서 정합성 갱신**: `README.md`, `Makefile`, `THIRD_PARTY_NOTICES.md`를 현재 정적 렌더링(Shiki·KaTeX·Mermaid SVG)·`minisearch` 분할 초성 검색·`/tags`·`check:export-integrity`·Notion 프로필 동기화 구조에 맞게 갱신했다.
 
 ## [0.2.0] - 2026-12-07
 

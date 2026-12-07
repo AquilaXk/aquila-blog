@@ -1070,22 +1070,66 @@ test.describe("ThumbHash, image URL policy, and static artifact generator", () =
     }
   })
 
-  test("uses newer profile.modifiedAt for /about lastmod in sitemap.xml and ignores nested mermaid fences", async () => {
-    const { buildStaticArtifacts } = await importMjs<{
+  test("uses newer profile.modifiedAt for /about lastmod, hardens feed enclosures/images, and handles nested/unclosed mermaid fences", async () => {
+    const { buildStaticArtifacts, markdownToFeedHtml } = await importMjs<{
       buildStaticArtifacts: (opts: {
+        postsDir?: string
         profilePath?: string
         publicDir: string
         siteUrl: string
       }) => { postCount: number }
+      markdownToFeedHtml: (md: string, siteUrl: string) => string
     }>("scripts/notion/build-static-artifacts.mjs")
     const { extractMermaidBlocksFromMarkdown } = await importMjs<{
       extractMermaidBlocksFromMarkdown: (md: string) => string[]
     }>("scripts/notion/prerender-mermaid.mjs")
 
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "static-artifacts-about-lastmod-"))
+    const tempPostsDir = path.join(tempDir, "posts")
     const tempProfilePath = path.join(tempDir, "profile.json")
     const tempPublicDir = path.join(tempDir, "public")
     try {
+      fs.mkdirSync(tempPostsDir, { recursive: true })
+      fs.writeFileSync(
+        path.join(tempPostsDir, "traversal-thumb.md"),
+        [
+          "---",
+          "id: '901'",
+          "slug: traversal-thumb",
+          "title: Traversal Thumb",
+          "status: Published",
+          "listed: true",
+          "publishedAt: '2026-10-01T00:00:00.000Z'",
+          "thumbnail: '/../package.json'",
+          "---",
+          "",
+          "Hello [[stateless란-무엇인가|Stateless Guide]]",
+          "",
+          "##### Deep Heading",
+          "",
+          "~~~ts",
+          "const ok = true",
+          "~~~",
+        ].join("\n"),
+        "utf8"
+      )
+      fs.writeFileSync(
+        path.join(tempPostsDir, "js-thumb.md"),
+        [
+          "---",
+          "id: '902'",
+          "slug: js-thumb",
+          "title: JS Thumb",
+          "status: Published",
+          "listed: true",
+          "publishedAt: '2026-10-02T00:00:00.000Z'",
+          "thumbnail: 'javascript:alert(1)'",
+          "---",
+          "",
+          "Body text",
+        ].join("\n"),
+        "utf8"
+      )
       fs.writeFileSync(
         tempProfilePath,
         JSON.stringify({
@@ -1098,6 +1142,7 @@ test.describe("ThumbHash, image URL policy, and static artifact generator", () =
         "utf8"
       )
       buildStaticArtifacts({
+        postsDir: tempPostsDir,
         profilePath: tempProfilePath,
         publicDir: tempPublicDir,
         siteUrl: "https://www.aquilaxk.site",
@@ -1106,11 +1151,30 @@ test.describe("ThumbHash, image URL policy, and static artifact generator", () =
       expect(sitemap).toContain(
         "<url><loc>https://www.aquilaxk.site/about</loc><lastmod>2027-01-15T09:30:00.000Z</lastmod>"
       )
+      const rss = fs.readFileSync(path.join(tempPublicDir, "rss.xml"), "utf8")
+      expect(rss).not.toContain("package.json")
+      expect(rss).not.toContain("javascript:")
+      expect(rss).not.toContain("<enclosure ")
+      expect(rss).toContain("<h5>Deep Heading</h5>")
+      expect(rss).toContain('<pre><code class="language-ts">const ok = true</code></pre>')
+      expect(rss).toContain(
+        '<a href="https://www.aquilaxk.site/posts/stateless%EB%9E%80-%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80">Stateless Guide</a>'
+      )
+
+      const feedJson = JSON.parse(fs.readFileSync(path.join(tempPublicDir, "feed.json"), "utf8")) as {
+        items: Array<{ image?: string }>
+      }
+      for (const item of feedJson.items) {
+        expect(item.image).toBeUndefined()
+      }
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true })
     }
 
-    const mdWithNestedFence = [
+    const unclosedFeedHtml = markdownToFeedHtml("```js\nconsole.log(1)", "https://www.aquilaxk.site")
+    expect(unclosedFeedHtml).toContain('<pre><code class="language-js">console.log(1)</code></pre>')
+
+    const mdWithNestedAndEofFence = [
       "````markdown",
       "```mermaid",
       "graph TD; Fake-->Ignored;",
@@ -1120,7 +1184,13 @@ test.describe("ThumbHash, image URL policy, and static artifact generator", () =
       "```mermaid",
       "graph TD; Real-->Rendered;",
       "```",
+      "",
+      "```mermaid",
+      "graph LR; Eof-->Flushed;",
     ].join("\n")
-    expect(extractMermaidBlocksFromMarkdown(mdWithNestedFence)).toEqual(["graph TD; Real-->Rendered;"])
+    expect(extractMermaidBlocksFromMarkdown(mdWithNestedAndEofFence)).toEqual([
+      "graph TD; Real-->Rendered;",
+      "graph LR; Eof-->Flushed;",
+    ])
   })
 })

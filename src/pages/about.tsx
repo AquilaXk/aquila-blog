@@ -13,6 +13,7 @@ import { NextPageWithLayout } from "../types"
 import { AboutPageView } from "src/routes/About/AboutPageView"
 import {
   isExternalHref,
+  isHttpHref,
   isTimelineSection,
   normalizeSectionTitle,
   parseTimelineItem,
@@ -92,18 +93,17 @@ const AboutPage: NextPageWithLayout<AboutPageProps> = ({ initialAdminProfile }) 
   const serviceLinks = (adminProfile.serviceLinks || [])
     .map((item) => {
       const safeHref = resolveRenderableProfileLinkHref("service", item.href)
-      return safeHref && (safeHref.startsWith("https://") || safeHref.startsWith("http://"))
-        ? { ...item, safeHref }
-        : null
+      return safeHref && isHttpHref(safeHref) ? { ...item, safeHref } : null
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item))
   const timelineSection = aboutDetailSections.find((section) => isTimelineSection(section.title))
   const supplementalSections = aboutDetailSections.filter((section) => section !== timelineSection)
   const hasProfileLinks = contactLinks.length > 0 || serviceLinks.length > 0
   const projectSectionTitle = adminProfile.aboutProjectSectionTitle?.trim() || "Projects"
-  const projectItems: AboutProjectItem[] = (adminProfile.aboutProjects || []).map((project) => {
+  const projectItems: AboutProjectItem[] = (adminProfile.aboutProjects || []).map((project, index) => {
     const safeHref = resolveRenderableProfileLinkHref("service", project.href) || ""
     return {
+      id: project.id?.trim() || `project-${index + 1}`,
       name: project.name,
       summary: project.summary,
       role: project.role,
@@ -114,7 +114,7 @@ const AboutPage: NextPageWithLayout<AboutPageProps> = ({ initialAdminProfile }) 
   const timelineItems = (timelineSection?.items || []).map(parseTimelineItem)
   const aboutSameAs = [...contactLinks, ...serviceLinks]
     .map((item) => item.safeHref)
-    .filter((href) => href.startsWith("https://") || href.startsWith("http://"))
+    .filter((href) => isHttpHref(href))
   const meta = {
     title: `About - ${blogTitle}`,
     description: displayBio,
@@ -205,19 +205,23 @@ const AboutPage: NextPageWithLayout<AboutPageProps> = ({ initialAdminProfile }) 
             <div className="authorCompany">{blogTitle}</div>
             {hasProfileLinks ? (
               <div className="authorSocialRow" aria-label={t("aboutLinksHeading")}>
-                {allSocialLinks.map((item) => (
-                  <a
-                    key={`${item.label}-${item.safeHref}`}
-                    href={item.safeHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={item.label}
-                    title={`${item.label} (${item.safeHref.replace(/^https?:\/\//, "")})`}
-                    className="authorSocialLink"
-                  >
-                    {renderSocialGlyph(item.label, item.safeHref)}
-                  </a>
-                ))}
+                {allSocialLinks.map((item) => {
+                  const openInNewTab = isHttpHref(item.safeHref)
+                  const displayHref = item.safeHref.replace(/^(?:https?:\/\/|mailto:|tel:)/i, "")
+                  return (
+                    <a
+                      key={`${item.label}-${item.safeHref}`}
+                      href={item.safeHref}
+                      target={openInNewTab ? "_blank" : undefined}
+                      rel={openInNewTab ? "noopener noreferrer" : undefined}
+                      aria-label={item.label}
+                      title={`${item.label} (${displayHref})`}
+                      className="authorSocialLink"
+                    >
+                      {renderSocialGlyph(item.label, item.safeHref)}
+                    </a>
+                  )
+                })}
               </div>
             ) : null}
           </div>
@@ -233,15 +237,15 @@ const AboutPage: NextPageWithLayout<AboutPageProps> = ({ initialAdminProfile }) 
                 <h2>{projectSectionTitle}</h2>
                 <div className="projectCardGrid" data-ui="about-project-list">
                   {projectItems.map((item) => (
-                    <article className="projectCard" key={item.name}>
+                    <article className="projectCard" key={item.id}>
                       <div className="projectCardBody">
                         {item.role ? <span className="projectCardRole">{item.role}</span> : null}
                         <h3>
                           {item.safeHref ? (
                             <a
                               href={item.safeHref}
-                              target={isExternalHref(item.safeHref) ? "_blank" : undefined}
-                              rel={isExternalHref(item.safeHref) ? "noopener noreferrer" : undefined}
+                              target={isHttpHref(item.safeHref) ? "_blank" : undefined}
+                              rel={isHttpHref(item.safeHref) ? "noopener noreferrer" : undefined}
                             >
                               {item.name}
                             </a>
@@ -254,8 +258,8 @@ const AboutPage: NextPageWithLayout<AboutPageProps> = ({ initialAdminProfile }) 
                       {item.safeHref ? (
                         <a
                           href={item.safeHref}
-                          target={isExternalHref(item.safeHref) ? "_blank" : undefined}
-                          rel={isExternalHref(item.safeHref) ? "noopener noreferrer" : undefined}
+                          target={isHttpHref(item.safeHref) ? "_blank" : undefined}
+                          rel={isHttpHref(item.safeHref) ? "noopener noreferrer" : undefined}
                           className="projectCardMore"
                         >
                           {item.linkLabel || (isEn ? "Learn more" : "자세히 보기")} →

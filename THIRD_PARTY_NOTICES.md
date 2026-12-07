@@ -147,8 +147,8 @@ This repository includes patterns and algorithms adapted from or inspired by the
 ## Notion SDK for JavaScript (`@notionhq/client`)
 
 - Repository: https://github.com/makenotion/notion-sdk-js
-- Usage: Official Notion API client (`Client`, `dataSources.query`, `dataSources.retrieve`, `databases.retrieve`, `blocks.children.list`, `blocks.children.append`, `pages.create`, `fileUploads`, `iteratePaginatedAPI`) for syncing published blog posts and seeding snapshot content
-- Applied in: `scripts/notion/sync-posts.mjs`, `scripts/notion/seed-from-snapshot.mjs`
+- Usage: Official Notion API client (`Client`, `extractNotionId`, `dataSources.query`, `dataSources.retrieve`, `databases.retrieve`, `pages.retrieve`, `blocks.children.list`, `blocks.children.append`, `pages.create`, `fileUploads`, `iteratePaginatedAPI`) for syncing published blog posts, syncing the dedicated profile page, and seeding snapshot content
+- Applied in: `scripts/notion/sync-posts.mjs`, `scripts/notion/sync-profile.mjs`, `scripts/notion/seed-from-snapshot.mjs`
 - License: MIT License (Copyright (c) 2021 Notion Labs, Inc.)
 
 ## ThumbHash

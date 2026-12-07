@@ -44,12 +44,13 @@ jobs:
             notion-sync-${{ runner.os }}-
       - name: Install Korean font for static OG PNG generation
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-      - name: Sync published posts from Notion
+      - name: Sync published posts and profile from Notion
         run: node scripts/notion/sync-posts.mjs
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_DATABASE_ID: ${{ vars.NOTION_DATABASE_ID }}
           NOTION_DATA_SOURCE_ID: ${{ vars.NOTION_DATA_SOURCE_ID }}
+          NOTION_PROFILE_PAGE_ID: ${{ vars.NOTION_PROFILE_PAGE_ID }}
       - name: Build static site
         run: yarn build
         env:

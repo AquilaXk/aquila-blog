@@ -45,6 +45,7 @@ import {
 } from "./network-safety.mjs"
 import { notionBlocksToMarkdown, richTextToPlainText } from "./notion-blocks-to-markdown.mjs"
 import { estimateReadingStats } from "./reading-stats.mjs"
+import { PROFILE_IMAGE_MAX_WIDTH, syncNotionProfile } from "./sync-profile.mjs"
 import {
   computeStaticImageMetadata,
   computeStaticImageMetadataFromBuffer,
@@ -67,6 +68,7 @@ const DEFAULT_SYNC_CACHE_PATH = path.join(REPO_ROOT, ".cache", "notion-sync", "c
 
 export const DEFAULT_NOTION_DATABASE_ID = CONFIG.notion.databaseId
 export const DEFAULT_NOTION_DATA_SOURCE_ID = CONFIG.notion.dataSourceId
+export const DEFAULT_NOTION_PROFILE_PAGE_ID = CONFIG.notion.profilePageId || ""
 
 // 근거·제약 고정 값: 비신뢰/비정상 Notion 응답 및 미디어 다운로드 상한이다.
 const MAX_NOTION_PAGES = 500
@@ -330,6 +332,33 @@ export const resolveNotionDataSourceId = async (
   return normalizedDatabaseId
 }
 
+export const resolveNotionProfilePageId = ({
+  profilePageId = undefined,
+  databaseId = DEFAULT_NOTION_DATABASE_ID,
+  dataSourceId = "",
+} = {}) => {
+  if (profilePageId !== undefined) {
+    return normalizeNotionId(profilePageId)
+  }
+  const envProfilePageId = normalizeNotionId(process.env.NOTION_PROFILE_PAGE_ID || "")
+  if (envProfilePageId) return envProfilePageId
+
+  const normalizedDefaultProfilePageId = normalizeNotionId(DEFAULT_NOTION_PROFILE_PAGE_ID)
+  if (!normalizedDefaultProfilePageId) return ""
+
+  const normalizedDatabaseId = normalizeNotionId(databaseId)
+  const normalizedDataSourceId = normalizeNotionId(dataSourceId)
+  const normalizedDefaultDatabaseId = normalizeNotionId(DEFAULT_NOTION_DATABASE_ID)
+  const normalizedDefaultDataSourceId = normalizeNotionId(DEFAULT_NOTION_DATA_SOURCE_ID)
+  const isCanonicalDatabase =
+    !normalizedDatabaseId || normalizedDatabaseId === normalizedDefaultDatabaseId
+  const isCanonicalDataSource =
+    !normalizedDataSourceId ||
+    (Boolean(normalizedDefaultDataSourceId) && normalizedDataSourceId === normalizedDefaultDataSourceId)
+
+  return isCanonicalDatabase && isCanonicalDataSource ? normalizedDefaultProfilePageId : ""
+}
+
 const isNotionValidationError = (error) => {
   if (APIResponseError.isAPIResponseError(error) && error.code === APIErrorCode.ValidationError) {
     return true
@@ -506,6 +535,7 @@ export const downloadImageToStaticDir = async (
     maxRetries = DEFAULT_RETRY_MAX_ATTEMPTS,
     retryBaseDelayMs = DEFAULT_RETRY_BASE_DELAY_MS,
     optimize = true,
+    maxWidth = MAX_OPTIMIZED_IMAGE_WIDTH,
   } = {}
 ) => {
   const [baseUrl, hashPart] = String(rawUrl || "").split("#")
@@ -550,7 +580,7 @@ export const downloadImageToStaticDir = async (
   let finalMeta = initialMeta
 
   if (optimize) {
-    const optimized = await optimizeDownloadedImageBuffer(rawBuffer, { contentType, urlExt })
+    const optimized = await optimizeDownloadedImageBuffer(rawBuffer, { contentType, urlExt, maxWidth })
     finalBuffer = optimized.buffer
     ext = optimized.ext
     finalMeta = (await computeStaticImageMetadataFromBuffer(finalBuffer)) || initialMeta
@@ -800,6 +830,7 @@ export const syncNotionPosts = async ({
   token = process.env.NOTION_TOKEN?.trim() || "",
   databaseId = process.env.NOTION_DATABASE_ID?.trim() || DEFAULT_NOTION_DATABASE_ID,
   dataSourceId = process.env.NOTION_DATA_SOURCE_ID?.trim() || "",
+  profilePageId = undefined,
   postsDir = CONTENT_POSTS_DIR,
   profilePath = CONTENT_PROFILE_PATH,
   publicImagesDir = PUBLIC_IMAGES_DIR,
@@ -821,6 +852,43 @@ export const syncNotionPosts = async ({
   }
 
   const notion = notionClient || createNotionClient(token, { fetchImpl })
+  // Separate page-level concurrency from Notion API request pacing so nested fetchBlockTree
+  // calls never deadlock while staying within Notion's 3 req/s rate limit.
+  const pageLimiter = createConcurrencyLimiter({ concurrency, minIntervalMs: 0 })
+  const apiLimiter = createConcurrencyLimiter({ concurrency, minIntervalMs })
+  const downloadOpts = { publicImagesDir, fetchImpl, dnsLookup, retryBaseDelayMs }
+  const mediaOpts = { publicMediaDir, fetchImpl, dnsLookup, retryBaseDelayMs }
+
+  const resolvedProfilePageId = resolveNotionProfilePageId({
+    profilePageId,
+    databaseId,
+    dataSourceId,
+  })
+  let profileSynced = false
+  if (resolvedProfilePageId) {
+    const profileResult = await syncNotionProfile({
+      token,
+      profilePageId: resolvedProfilePageId,
+      profilePath,
+      publicImagesDir,
+      cachePath,
+      fetchImpl,
+      dnsLookup,
+      notionClient: notion,
+      apiLimiter,
+      now,
+      retryBaseDelayMs,
+      downloadImage: (rawUrl) =>
+        downloadImageToStaticDir(rawUrl, {
+          ...downloadOpts,
+          maxWidth: PROFILE_IMAGE_MAX_WIDTH,
+        }),
+      fetchBlocks: (pid) =>
+        fetchBlockTree(notion, pid, { count: 0 }, 0, new Set([normalizeNotionId(pid)]), apiLimiter),
+    })
+    profileSynced = Boolean(profileResult?.synced)
+  }
+
   const resolvedDataSourceId = await resolveNotionDataSourceId(notion, {
     databaseId,
     dataSourceId,
@@ -832,7 +900,7 @@ export const syncNotionPosts = async ({
   const rawPages = await queryPublishedPages(notion, resolvedDataSourceId)
   if (rawPages.length === 0) {
     console.warn("[notion-sync] Notion returned 0 Published posts; preserving existing content/posts/ snapshot")
-    return { synced: 0, skipped: true }
+    return { synced: 0, skipped: true, ...(profileSynced ? { profileSynced: true } : {}) }
   }
 
   // Filter out scheduled posts whose PublishedAt is still in the future.
@@ -850,7 +918,7 @@ export const syncNotionPosts = async ({
 
   if (pages.length === 0) {
     console.warn("[notion-sync] All Published posts are scheduled for the future; preserving snapshot")
-    return { synced: 0, skipped: true }
+    return { synced: 0, skipped: true, ...(profileSynced ? { profileSynced: true } : {}) }
   }
 
   // Build page-ID -> slug/title lookup table for internal `link_to_page` & page `mention` blocks.
@@ -874,12 +942,6 @@ export const syncNotionPosts = async ({
   const syncCache = loadSyncCache(cachePath)
   const cachePostsDir = resolveCachePostsDir(cachePath)
   const nextCacheEntries = {}
-  // Separate page-level concurrency from Notion API request pacing so nested fetchBlockTree
-  // calls never deadlock while staying within Notion's 3 req/s rate limit.
-  const pageLimiter = createConcurrencyLimiter({ concurrency, minIntervalMs: 0 })
-  const apiLimiter = createConcurrencyLimiter({ concurrency, minIntervalMs })
-  const downloadOpts = { publicImagesDir, fetchImpl, dnsLookup, retryBaseDelayMs }
-  const mediaOpts = { publicMediaDir, fetchImpl, dnsLookup, retryBaseDelayMs }
   const bookmarkUnfurlCache = new Map()
 
   const resolveBookmarkComment = async (url) => {
@@ -1068,6 +1130,23 @@ export const syncNotionPosts = async ({
     }
   }
 
+  // Protect profile avatar in `content/profile.json` from orphan image pruning even when no post references it.
+  if (defaultAuthor.profileImageUrl) {
+    for (const img of collectReferencedAssetFilenames(defaultAuthor.profileImageUrl).images) {
+      referencedImages.add(img)
+    }
+  }
+  if (profilePath && fs.existsSync(profilePath)) {
+    try {
+      const profileRaw = fs.readFileSync(profilePath, "utf8")
+      for (const img of collectReferencedAssetFilenames(profileRaw).images) {
+        referencedImages.add(img)
+      }
+    } catch {
+      // Best-effort protection if profile.json is unreadable.
+    }
+  }
+
   if (pruneOrphanImages) {
     pruneOrphanAssetsInDir(publicImagesDir, referencedImages)
     pruneOrphanAssetsInDir(publicMediaDir, referencedMedia)
@@ -1083,6 +1162,7 @@ export const syncNotionPosts = async ({
     skipped: false,
     ...(cacheHits > 0 ? { cacheHits } : {}),
     ...(scheduledSkipped > 0 ? { scheduledSkipped } : {}),
+    ...(profileSynced ? { profileSynced: true } : {}),
   }
 }
 

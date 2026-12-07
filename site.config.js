@@ -4,8 +4,11 @@ const INJECTED_SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/+$
 const SITE_URL = INJECTED_SITE_URL || PRODUCTION_SITE_URL
 const CANONICAL_NOTION_DATABASE_ID = "42ededd9-d0ff-8124-b408-c3dc5700cbd4"
 const CANONICAL_NOTION_DATA_SOURCE_ID = "42ededd9-d0ff-8190-aa02-000bf4eaab45"
+// Notion `기술 블로그` 아래 전용 `프로필` 페이지 ID. 비어 있으면 기존 content/profile.json을 보존한다.
+const CANONICAL_NOTION_PROFILE_PAGE_ID = ""
 const ENV_NOTION_DATABASE_ID = (process.env.NOTION_DATABASE_ID || "").trim()
 const ENV_NOTION_DATA_SOURCE_ID = (process.env.NOTION_DATA_SOURCE_ID || "").trim()
+const ENV_NOTION_PROFILE_PAGE_ID = (process.env.NOTION_PROFILE_PAGE_ID || "").trim()
 const NOTION_DATABASE_ID = ENV_NOTION_DATABASE_ID || CANONICAL_NOTION_DATABASE_ID
 const isCanonicalNotionDatabase =
   !ENV_NOTION_DATABASE_ID ||
@@ -13,6 +16,15 @@ const isCanonicalNotionDatabase =
     CANONICAL_NOTION_DATABASE_ID.toLowerCase().replace(/-/g, "")
 const NOTION_DATA_SOURCE_ID =
   ENV_NOTION_DATA_SOURCE_ID || (isCanonicalNotionDatabase ? CANONICAL_NOTION_DATA_SOURCE_ID : "")
+const isCanonicalNotionDataSource =
+  !ENV_NOTION_DATA_SOURCE_ID ||
+  ENV_NOTION_DATA_SOURCE_ID.toLowerCase().replace(/-/g, "") ===
+    CANONICAL_NOTION_DATA_SOURCE_ID.toLowerCase().replace(/-/g, "")
+const NOTION_PROFILE_PAGE_ID =
+  ENV_NOTION_PROFILE_PAGE_ID ||
+  (isCanonicalNotionDatabase && isCanonicalNotionDataSource
+    ? CANONICAL_NOTION_PROFILE_PAGE_ID
+    : "")
 
 // GitHub Pages 단일 정본 도메인(www.aquilaxk.site) 아래 내부 경로로 프로젝트·제품 표면을 서빙한다.
 const COMPANY_ROUTE = "/projects"
@@ -72,6 +84,7 @@ const CONFIG = {
   notion: {
     databaseId: NOTION_DATABASE_ID,
     dataSourceId: NOTION_DATA_SOURCE_ID,
+    profilePageId: NOTION_PROFILE_PAGE_ID,
   },
 
   // GitHub Discussions 기반 무서버 댓글 위젯(giscus, MIT). 4개 식별자가 모두 설정된 경우에만 지연 로딩한다.

@@ -611,10 +611,12 @@ test.describe("Notion sync SSRF, Fail-Closed budget, and end-to-end sync", () =>
       syncNotionPosts,
       DEFAULT_NOTION_DATABASE_ID,
       DEFAULT_NOTION_DATA_SOURCE_ID,
+      DEFAULT_NOTION_PROFILE_PAGE_ID,
     } = await importMjs<{
       syncNotionPosts: (opts: Record<string, any>) => Promise<{ synced: number; skipped: boolean }>
       DEFAULT_NOTION_DATABASE_ID: string
       DEFAULT_NOTION_DATA_SOURCE_ID: string
+      DEFAULT_NOTION_PROFILE_PAGE_ID: string
     }>("scripts/notion/sync-posts.mjs")
 
     // Verify central site.config.js notion defaults are wired through.
@@ -622,8 +624,10 @@ test.describe("Notion sync SSRF, Fail-Closed budget, and end-to-end sync", () =>
     const { CONFIG } = require("../../site.config.js")
     expect(DEFAULT_NOTION_DATABASE_ID).toBe(CONFIG.notion.databaseId)
     expect(DEFAULT_NOTION_DATA_SOURCE_ID).toBe(CONFIG.notion.dataSourceId)
+    expect(DEFAULT_NOTION_PROFILE_PAGE_ID).toBe(CONFIG.notion.profilePageId)
     expect(CONFIG.notion.databaseId).toBe("42ededd9-d0ff-8124-b408-c3dc5700cbd4")
     expect(CONFIG.notion.dataSourceId).toBe("42ededd9-d0ff-8190-aa02-000bf4eaab45")
+    expect(typeof CONFIG.notion.profilePageId).toBe("string")
 
     // Valid grayscale 4x4 PNG generated via sharp (also verifies sRGB conversion for b-w images)
     const sharpMod = await import("sharp")
@@ -787,7 +791,7 @@ test.describe("Notion sync SSRF, Fail-Closed budget, and end-to-end sync", () =>
 
   test("syncNotionPosts handles NOTION_DATABASE_ID env override discovery, Name title fallback, non-page rows, and skips child_page/child_database recursion", async () => {
     const { spawnSync } = await import("node:child_process")
-    // Verify site.config.js clears canonical dataSourceId when NOTION_DATABASE_ID is overridden via env
+    // Verify site.config.js clears canonical dataSourceId/profilePageId when NOTION_DATABASE_ID is overridden via env
     const envProbe = spawnSync(
       process.execPath,
       [
@@ -796,7 +800,12 @@ test.describe("Notion sync SSRF, Fail-Closed budget, and end-to-end sync", () =>
       ],
       {
         cwd: process.cwd(),
-        env: { ...process.env, NOTION_DATABASE_ID: "custom-env-db-1", NOTION_DATA_SOURCE_ID: "" },
+        env: {
+          ...process.env,
+          NOTION_DATABASE_ID: "custom-env-db-1",
+          NOTION_DATA_SOURCE_ID: "",
+          NOTION_PROFILE_PAGE_ID: "",
+        },
         encoding: "utf8",
       }
     )
@@ -804,6 +813,31 @@ test.describe("Notion sync SSRF, Fail-Closed budget, and end-to-end sync", () =>
     expect(JSON.parse(envProbe.stdout)).toEqual({
       databaseId: "custom-env-db-1",
       dataSourceId: "",
+      profilePageId: "",
+    })
+
+    const profileEnvProbe = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        'const { CONFIG } = require("./site.config.js"); process.stdout.write(JSON.stringify(CONFIG.notion))',
+      ],
+      {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          NOTION_DATABASE_ID: "custom-env-db-1",
+          NOTION_DATA_SOURCE_ID: "",
+          NOTION_PROFILE_PAGE_ID: "custom-profile-page-1",
+        },
+        encoding: "utf8",
+      }
+    )
+    expect(profileEnvProbe.status).toBe(0)
+    expect(JSON.parse(profileEnvProbe.stdout)).toEqual({
+      databaseId: "custom-env-db-1",
+      dataSourceId: "",
+      profilePageId: "custom-profile-page-1",
     })
 
     const { syncNotionPosts, normalizeNotionId } = await importMjs<{

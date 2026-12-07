@@ -39,9 +39,11 @@ jobs:
             .cache/notion-sync
             public/post-images
             public/post-media
-          key: notion-sync-${{ runner.os }}-${{ github.sha }}
+          key: notion-sync-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
             notion-sync-${{ runner.os }}-
+      - name: Install Korean font for static OG PNG generation
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - name: Sync published posts from Notion
         run: node scripts/notion/sync-posts.mjs
         env:

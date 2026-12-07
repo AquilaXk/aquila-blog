@@ -1,14 +1,24 @@
 /**
- * Inline HAST transforms (wikilinks, sibling-spanning {{color:...|...}}, ==highlight==,
- * and inline soft breaks / <br> tags) for build-time static post pre-rendering.
+ * Inline HAST transforms (sibling-spanning {{color:...|...}}, ==highlight==,
+ * [[wikilinks]], inline soft breaks / <br> tags, and protected escape restoration)
+ * for build-time static post pre-rendering.
  */
 import { resolveInlineColorValue } from "./inlineColor"
+import { findMarkdownHighlightSpans } from "./inlineHighlightModel"
+import {
+  DEFAULT_PROTECTED_INLINE_SENTINELS,
+  hasProtectedInlineSentinel,
+  restoreProtectedInlineText,
+  type ProtectedInlineSentinels,
+} from "./inlineMathGuardModel"
 import {
   findDoubleBraceColorSpans,
   findRawBrTagSpans,
   findWikilinkSpans,
 } from "./inlineTokenScanners"
 import { resolveInternalWikilinkHref } from "./internalWikilinkResolver"
+import { slugifyMarkdownHeading } from "./markdownDocumentInsights"
+import { normalizeSafeRelativeMarkdownPath } from "./safeMarkdownUrl"
 
 export type StaticHastNode = {
   type: string
@@ -25,6 +35,7 @@ export const INLINE_SOFT_BREAK_PARENT_TAGS = new Set([
   "strong",
   "em",
   "del",
+  "mark",
   "a",
   "td",
   "th",
@@ -34,6 +45,41 @@ export const INLINE_SOFT_BREAK_PARENT_TAGS = new Set([
   "h3",
   "h4",
 ])
+
+const isCodeElement = (node: StaticHastNode): boolean =>
+  node.type === "element" && (node.tagName === "code" || node.tagName === "pre")
+
+const serializeNodesWithSlots = (
+  children: readonly StaticHastNode[]
+): { combined: string; elementSlots: StaticHastNode[] } => {
+  const elementSlots: StaticHastNode[] = []
+  let combined = ""
+  for (const child of children) {
+    if (child.type === "text" && typeof child.value === "string") {
+      combined += child.value
+    } else {
+      const idx = elementSlots.length
+      elementSlots.push(child)
+      combined += `\uE030${idx}\uE031`
+    }
+  }
+  return { combined, elementSlots }
+}
+
+const rehydrateFragment = (fragment: string, elementSlots: readonly StaticHastNode[]): StaticHastNode[] => {
+  const out: StaticHastNode[] = []
+  const re = /\uE030(\d+)\uE031/g
+  let cursor = 0
+  let m: RegExpExecArray | null
+  while ((m = re.exec(fragment)) !== null) {
+    if (m.index > cursor) out.push({ type: "text", value: fragment.slice(cursor, m.index) })
+    const slot = elementSlots[Number(m[1])]
+    if (slot) out.push(slot)
+    cursor = m.index + m[0].length
+  }
+  if (cursor < fragment.length) out.push({ type: "text", value: fragment.slice(cursor) })
+  return out
+}
 
 export const splitTextWithSoftBreaksAndBrTags = (text: string): StaticHastNode[] => {
   if (!text.includes("\n") && !text.includes("<")) {
@@ -73,45 +119,19 @@ export const resolveSiblingDoubleBraceColors = (children: StaticHastNode[]): Sta
   }
   if (!hasOpenBrace) return children
 
-  const elementSlots: StaticHastNode[] = []
-  let combined = ""
-  for (const child of children) {
-    if (child.type === "text" && typeof child.value === "string") {
-      combined += child.value
-    } else {
-      const idx = elementSlots.length
-      elementSlots.push(child)
-      combined += `\uE030${idx}\uE031`
-    }
-  }
-
+  const { combined, elementSlots } = serializeNodesWithSlots(children)
   const spans = findDoubleBraceColorSpans(combined, {
     trimTrailingContentWhitespace: false,
     allowEmptyContent: false,
   })
   if (spans.length === 0) return children
 
-  const rehydrate = (fragment: string): StaticHastNode[] => {
-    const out: StaticHastNode[] = []
-    const re = /\uE030(\d+)\uE031/g
-    let cursor = 0
-    let m: RegExpExecArray | null
-    while ((m = re.exec(fragment)) !== null) {
-      if (m.index > cursor) out.push({ type: "text", value: fragment.slice(cursor, m.index) })
-      const slot = elementSlots[Number(m[1])]
-      if (slot) out.push(slot)
-      cursor = m.index + m[0].length
-    }
-    if (cursor < fragment.length) out.push({ type: "text", value: fragment.slice(cursor) })
-    return out
-  }
-
   const output: StaticHastNode[] = []
   let cursor = 0
   for (const span of spans) {
     const resolvedColor = resolveInlineColorValue(span.colorToken)
     if (!resolvedColor) continue
-    if (span.from > cursor) output.push(...rehydrate(combined.slice(cursor, span.from)))
+    if (span.from > cursor) output.push(...rehydrateFragment(combined.slice(cursor, span.from), elementSlots))
     output.push({
       type: "element",
       tagName: "span",
@@ -120,114 +140,256 @@ export const resolveSiblingDoubleBraceColors = (children: StaticHastNode[]): Sta
         style: `color:${resolvedColor}`,
         "data-aq-color": resolvedColor,
       },
-      children: resolveSiblingDoubleBraceColors(rehydrate(span.content)),
+      children: resolveSiblingDoubleBraceColors(rehydrateFragment(span.content, elementSlots)),
     })
     cursor = span.to
   }
   if (cursor === 0) return children
-  if (cursor < combined.length) output.push(...rehydrate(combined.slice(cursor)))
+  if (cursor < combined.length) output.push(...rehydrateFragment(combined.slice(cursor), elementSlots))
   return output
 }
 
-export const transformStaticInlineTextPatterns = (
-  text: string,
-  internalLinkTargets: Readonly<Record<string, string>> | undefined,
-  allowSoftBreaks: boolean
+const resolveHighlightsInDirectNodes = (children: StaticHastNode[]): StaticHastNode[] => {
+  let hasMark = false
+  for (const child of children) {
+    if (child.type === "text" && typeof child.value === "string" && child.value.includes("==")) {
+      hasMark = true
+      break
+    }
+  }
+  if (!hasMark) return children
+
+  const { combined, elementSlots } = serializeNodesWithSlots(children)
+  const spans = findMarkdownHighlightSpans(combined)
+  if (spans.length === 0) return children
+
+  const output: StaticHastNode[] = []
+  let cursor = 0
+  for (const span of spans) {
+    if (span.from > cursor) {
+      output.push(...rehydrateFragment(combined.slice(cursor, span.from), elementSlots))
+    }
+    output.push({
+      type: "element",
+      tagName: "mark",
+      properties: { className: ["aq-inline-highlight"] },
+      children: resolveHighlightsInDirectNodes(
+        rehydrateFragment(combined.slice(span.contentFrom, span.contentTo), elementSlots)
+      ),
+    })
+    cursor = span.to
+  }
+  if (cursor === 0) return children
+  if (cursor < combined.length) {
+    output.push(...rehydrateFragment(combined.slice(cursor), elementSlots))
+  }
+  return output
+}
+
+const resolveSiblingHighlights = (
+  children: StaticHastNode[],
+  recurseIntoExistingElements = false
 ): StaticHastNode[] => {
-  const hasWiki = text.includes("[[")
-  const hasColor = text.includes("{{color:")
-  const hasMark = text.includes("==")
-  if (!hasWiki && !hasColor && !hasMark) {
-    return allowSoftBreaks ? splitTextWithSoftBreaksAndBrTags(text) : [{ type: "text", value: text }]
+  const transformedSelf = resolveHighlightsInDirectNodes(children)
+  if (!recurseIntoExistingElements) {
+    return transformedSelf.map((child) => {
+      if (
+        child.type === "element" &&
+        child.tagName === "span" &&
+        Array.isArray(child.properties?.className) &&
+        (child.properties.className as string[]).includes("aq-inline-color") &&
+        Array.isArray(child.children)
+      ) {
+        return { ...child, children: resolveSiblingHighlights(child.children, false) }
+      }
+      return child
+    })
   }
+  return transformedSelf.map((child) => {
+    if (child.type === "element" && !isCodeElement(child) && Array.isArray(child.children)) {
+      return { ...child, children: resolveSiblingHighlights(child.children, true) }
+    }
+    return child
+  })
+}
 
-  let working = text
-  const tokens: Array<{ placeholder: string; node: StaticHastNode }> = []
-  const stash = (node: StaticHastNode): string => {
-    const placeholder = `\uE010AQTOK${tokens.length}\uE011`
-    tokens.push({ placeholder, node })
-    return placeholder
+const resolveWikilinkFallback = (
+  rawTarget: string,
+  rawAlias: string | undefined,
+  sentinels: ProtectedInlineSentinels
+): { href: string; label: string } | null => {
+  const target = restoreProtectedInlineText(rawTarget, sentinels).trim()
+  if (!target) return null
+  const alias = restoreProtectedInlineText(rawAlias ?? "", sentinels).trim()
+  const fallbackLabel = target.startsWith("#") ? target.slice(1) : target
+  const label = (alias || fallbackLabel).trim()
+  if (!label) return null
+
+  if (target.startsWith("#")) {
+    return { href: `#${slugifyMarkdownHeading(target.slice(1))}`, label }
   }
+  const safePath = target.startsWith("/") ? normalizeSafeRelativeMarkdownPath(target) : ""
+  if (safePath) return { href: safePath, label }
+  return { href: `/?q=${encodeURIComponent(target)}`, label }
+}
 
-  if (hasWiki) {
-    const spans = findWikilinkSpans(working)
-    if (spans.length > 0) {
-      let out = ""
+const resolveWikilinksInNodes = (
+  children: StaticHastNode[],
+  internalLinkTargets: Readonly<Record<string, string>> | undefined,
+  sentinels: ProtectedInlineSentinels
+): StaticHastNode[] => {
+  const output: StaticHastNode[] = []
+  for (const child of children) {
+    if (child.type === "text" && typeof child.value === "string" && child.value.includes("[[")) {
+      const spans = findWikilinkSpans(child.value)
+      if (spans.length === 0) {
+        output.push(child)
+        continue
+      }
       let cursor = 0
       for (const span of spans) {
-        if (span.from > cursor) out += working.slice(cursor, span.from)
-        const label = (span.rawAlias || span.rawTarget.replace(/^#/, "")).trim() || span.rawTarget
-        const fallbackHref = span.rawTarget.startsWith("#")
-          ? `#${encodeURIComponent(span.rawTarget.slice(1).trim())}`
-          : `/posts/${encodeURIComponent(span.rawTarget.trim())}`
-        const resolved = resolveInternalWikilinkHref(span.rawTarget, fallbackHref, internalLinkTargets)
-        out += stash({
+        const fallback = resolveWikilinkFallback(span.rawTarget, span.rawAlias, sentinels)
+        if (!fallback) continue
+        if (span.from > cursor) {
+          output.push({ type: "text", value: child.value.slice(cursor, span.from) })
+        }
+        const resolved = resolveInternalWikilinkHref(
+          span.rawTarget,
+          fallback.href,
+          internalLinkTargets
+        )
+        output.push({
           type: "element",
           tagName: "a",
           properties: {
             href: resolved.href,
             className: ["aq-wikilink"],
-            "data-internal-link": resolved.href.startsWith("/posts/") ? "true" : undefined,
+            ...(resolved.href.startsWith("/posts/") ? { "data-internal-link": "true" } : {}),
             "data-wikilink-resolved": resolved.isResolvedPost ? "true" : "false",
           },
-          children: [{ type: "text", value: label }],
+          children: [{ type: "text", value: fallback.label }],
         })
         cursor = span.to
       }
-      if (cursor < working.length) out += working.slice(cursor)
-      working = out
-    }
-  }
-
-  if (working.includes("{{color:")) {
-    working = working.replace(
-      /\{\{color:([a-zA-Z0-9#(),.\s-]+)\|([^}]+)\}\}/g,
-      (full, rawColor: string, innerText: string) => {
-        const resolvedColor = resolveInlineColorValue(rawColor)
-        if (!resolvedColor) return full
-        return stash({
-          type: "element",
-          tagName: "span",
-          properties: {
-            className: ["aq-inline-color"],
-            style: `color:${resolvedColor}`,
-            "data-aq-color": resolvedColor,
-          },
-          children: [{ type: "text", value: innerText }],
-        })
+      if (cursor === 0) {
+        output.push(child)
+      } else if (cursor < child.value.length) {
+        output.push({ type: "text", value: child.value.slice(cursor) })
       }
-    )
-  }
-
-  if (working.includes("==")) {
-    working = working.replace(/==([^=\n]+)==/g, (_, innerText: string) =>
-      stash({
-        type: "element",
-        tagName: "mark",
-        properties: { className: ["aq-inline-highlight"] },
-        children: [{ type: "text", value: innerText }],
-      })
-    )
-  }
-
-  if (tokens.length === 0) {
-    return allowSoftBreaks ? splitTextWithSoftBreaksAndBrTags(text) : [{ type: "text", value: text }]
-  }
-
-  const result: StaticHastNode[] = []
-  let rest = working
-  for (const token of tokens) {
-    const idx = rest.indexOf(token.placeholder)
-    if (idx < 0) continue
-    if (idx > 0) {
-      const before = rest.slice(0, idx)
-      result.push(...(allowSoftBreaks ? splitTextWithSoftBreaksAndBrTags(before) : [{ type: "text", value: before }]))
+      continue
     }
-    result.push(token.node)
-    rest = rest.slice(idx + token.placeholder.length)
+
+    if (
+      child.type === "element" &&
+      !isCodeElement(child) &&
+      child.tagName !== "a" &&
+      Array.isArray(child.children)
+    ) {
+      output.push({
+        ...child,
+        children: resolveWikilinksInNodes(child.children, internalLinkTargets, sentinels),
+      })
+      continue
+    }
+
+    output.push(child)
   }
-  if (rest) {
-    result.push(...(allowSoftBreaks ? splitTextWithSoftBreaksAndBrTags(rest) : [{ type: "text", value: rest }]))
+  return output
+}
+
+const applySoftBreaksToDirectNodes = (
+  children: StaticHastNode[],
+  allowSoftBreaks: boolean
+): StaticHastNode[] => {
+  const output: StaticHastNode[] = []
+  for (const child of children) {
+    if (child.type === "text" && typeof child.value === "string") {
+      const textVal = child.value
+      if (allowSoftBreaks && textVal.trim().length > 0) {
+        output.push(...splitTextWithSoftBreaksAndBrTags(textVal))
+      } else {
+        output.push(child)
+      }
+      continue
+    }
+
+    if (
+      child.type === "element" &&
+      (child.tagName === "span" || child.tagName === "mark") &&
+      Array.isArray(child.properties?.className) &&
+      ((child.properties.className as string[]).includes("aq-inline-color") ||
+        (child.properties.className as string[]).includes("aq-inline-highlight")) &&
+      Array.isArray(child.children)
+    ) {
+      output.push({
+        ...child,
+        children: applySoftBreaksToDirectNodes(child.children, allowSoftBreaks),
+      })
+      continue
+    }
+
+    output.push(child)
   }
-  return result
+  return output
+}
+
+/**
+ * Restores protected escape sentinels (`\=`, `\<`, `\[`, `\]`, etc.) across the
+ * finalized HAST tree after all inline syntax transforms have completed.
+ */
+export const restoreProtectedSentinelsInTree = (
+  node: StaticHastNode,
+  sentinels: ProtectedInlineSentinels = DEFAULT_PROTECTED_INLINE_SENTINELS
+): void => {
+  if (!Array.isArray(node.children)) return
+  for (const child of node.children) {
+    if (
+      child.type === "text" &&
+      typeof child.value === "string" &&
+      hasProtectedInlineSentinel(child.value, sentinels)
+    ) {
+      child.value = restoreProtectedInlineText(child.value, sentinels)
+    } else if (child.type === "element" && !isCodeElement(child)) {
+      restoreProtectedSentinelsInTree(child, sentinels)
+    }
+  }
+}
+
+/**
+ * Applies order-independent, nesting-safe inline transforms across sibling HAST nodes:
+ * 1. `{{color:...|...}}` (sibling-spanning & nested)
+ * 2. `==highlight==` (sibling-spanning & nested)
+ * 3. `[[wikilink]]` (resolved internal post, heading slug, or `/?q=...` fallback)
+ * 4. Soft breaks / `<br>` tags.
+ * Protected escape sentinels are restored in a final tree pass via `restoreProtectedSentinelsInTree`.
+ */
+export const transformStaticInlineChildren = (
+  children: StaticHastNode[],
+  internalLinkTargets: Readonly<Record<string, string>> | undefined,
+  allowSoftBreaks: boolean,
+  sentinels: ProtectedInlineSentinels = DEFAULT_PROTECTED_INLINE_SENTINELS
+): StaticHastNode[] => {
+  const afterColors = resolveSiblingDoubleBraceColors(children)
+  const afterHighlights = resolveSiblingHighlights(afterColors, false)
+  const afterWikilinks = resolveWikilinksInNodes(afterHighlights, internalLinkTargets, sentinels)
+  return applySoftBreaksToDirectNodes(afterWikilinks, allowSoftBreaks)
+}
+
+export const transformStaticInlineTextPatterns = (
+  text: string,
+  internalLinkTargets: Readonly<Record<string, string>> | undefined,
+  allowSoftBreaks: boolean,
+  sentinels: ProtectedInlineSentinels = DEFAULT_PROTECTED_INLINE_SENTINELS
+): StaticHastNode[] => {
+  const root: StaticHastNode = {
+    type: "root",
+    children: transformStaticInlineChildren(
+      [{ type: "text", value: text }],
+      internalLinkTargets,
+      allowSoftBreaks,
+      sentinels
+    ),
+  }
+  restoreProtectedSentinelsInTree(root, sentinels)
+  return root.children ?? []
 }

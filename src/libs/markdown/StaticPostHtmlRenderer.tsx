@@ -122,10 +122,16 @@ const StaticPostHtmlRendererComponent: FC<StaticPostHtmlRendererProps> = ({
       clearHidePopoverTimer()
       const rect = anchor.getBoundingClientRect()
       const viewportW = typeof window !== "undefined" ? window.innerWidth : 1280
+      const viewportH = typeof window !== "undefined" ? window.innerHeight : 800
+      const estimatedPopoverHeight = 168
       const clampedLeft = Math.min(Math.max(16, rect.left), Math.max(16, viewportW - 336))
+      const fitsBelow = rect.bottom + 8 + estimatedPopoverHeight <= viewportH - 12
+      const top = fitsBelow
+        ? rect.bottom + 8
+        : Math.max(12, rect.top - estimatedPopoverHeight - 8)
       setActivePopover({
         preview,
-        top: rect.bottom + 8,
+        top,
         left: clampedLeft,
       })
     },
@@ -179,11 +185,16 @@ const StaticPostHtmlRendererComponent: FC<StaticPostHtmlRendererProps> = ({
         setActivePopover(null)
       }
     }
+    const onScroll = () => {
+      clearHidePopoverTimer()
+      setActivePopover(null)
+    }
     root.addEventListener("mouseover", onPointerOver)
     root.addEventListener("mouseout", onPointerOut)
     root.addEventListener("focusin", onFocusIn)
     root.addEventListener("focusout", onFocusOut)
     document.addEventListener("keydown", onKeyDown)
+    window.addEventListener("scroll", onScroll, { passive: true })
     return () => {
       clearHidePopoverTimer()
       root.removeEventListener("mouseover", onPointerOver)
@@ -191,6 +202,7 @@ const StaticPostHtmlRendererComponent: FC<StaticPostHtmlRendererProps> = ({
       root.removeEventListener("focusin", onFocusIn)
       root.removeEventListener("focusout", onFocusOut)
       document.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("scroll", onScroll)
     }
   }, [clearHidePopoverTimer, internalLinkPreviews, renderKey, scheduleHidePopover, showPopoverForAnchor])
 

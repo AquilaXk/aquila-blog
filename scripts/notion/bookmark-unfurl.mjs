@@ -225,10 +225,14 @@ export const unfurlBookmarkMetadata = async (
   if (contentEncoding && contentEncoding !== "identity") {
     const looksGzip = rawBuffer.length >= 2 && rawBuffer[0] === 0x1f && rawBuffer[1] === 0x8b
     const looksZlib = rawBuffer.length >= 2 && rawBuffer[0] === 0x78
+    const headPreview = rawBuffer.subarray(0, 128).toString("utf8")
+    const looksAlreadyPlainHtml = /^\s*(?:<!doctype\b|<html\b|<head\b|<meta\b|<title\b|<body\b|<!--)/i.test(
+      headPreview
+    )
     const shouldDecompress =
       (contentEncoding.includes("gzip") && looksGzip) ||
       (contentEncoding === "deflate" && looksZlib) ||
-      (contentEncoding === "br" && !rawBuffer.slice(0, 64).toString("utf8").includes("<"))
+      (contentEncoding === "br" && !looksAlreadyPlainHtml)
     if (shouldDecompress) {
       htmlBuffer = decompressBookmarkPayload(rawBuffer, contentEncoding, maxDecompressedBytes)
     } else if (rawBuffer.byteLength > maxDecompressedBytes) {

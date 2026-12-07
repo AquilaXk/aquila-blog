@@ -47,6 +47,17 @@ export const PostDetailCommentsSection: React.FC<PostDetailCommentsSectionProps>
   const [shouldLoad, setShouldLoad] = useState(false)
   const configured = isGiscusConfigured(giscusConfig)
   const giscusLang = language === "en" ? "en" : "ko"
+  const initialLangRef = useRef(giscusLang)
+  initialLangRef.current = giscusLang
+
+  const repo = configured ? giscusConfig.repo : ""
+  const repoId = configured ? giscusConfig.repoId : ""
+  const category = configured ? giscusConfig.category : ""
+  const categoryId = configured ? giscusConfig.categoryId : ""
+  const mapping = configured ? giscusConfig.mapping || "pathname" : "pathname"
+  const reactionsEnabled = configured ? giscusConfig.reactionsEnabled || "1" : "1"
+  const emitMetadata = configured ? giscusConfig.emitMetadata || "0" : "0"
+  const inputPosition = configured ? giscusConfig.inputPosition || "bottom" : "bottom"
 
   useEffect(() => {
     if (!configured || shouldLoad) return
@@ -79,24 +90,36 @@ export const PostDetailCommentsSection: React.FC<PostDetailCommentsSectionProps>
     script.src = "https://giscus.app/client.js"
     script.async = true
     script.crossOrigin = "anonymous"
-    script.setAttribute("data-repo", giscusConfig.repo)
-    script.setAttribute("data-repo-id", giscusConfig.repoId)
-    script.setAttribute("data-category", giscusConfig.category)
-    script.setAttribute("data-category-id", giscusConfig.categoryId)
-    script.setAttribute("data-mapping", giscusConfig.mapping || "pathname")
+    script.setAttribute("data-repo", repo)
+    script.setAttribute("data-repo-id", repoId)
+    script.setAttribute("data-category", category)
+    script.setAttribute("data-category-id", categoryId)
+    script.setAttribute("data-mapping", mapping)
     script.setAttribute("data-strict", "0")
-    script.setAttribute("data-reactions-enabled", giscusConfig.reactionsEnabled || "1")
-    script.setAttribute("data-emit-metadata", giscusConfig.emitMetadata || "0")
-    script.setAttribute("data-input-position", giscusConfig.inputPosition || "bottom")
+    script.setAttribute("data-reactions-enabled", reactionsEnabled)
+    script.setAttribute("data-emit-metadata", emitMetadata)
+    script.setAttribute("data-input-position", inputPosition)
     script.setAttribute("data-theme", "light")
-    script.setAttribute("data-lang", giscusLang)
+    script.setAttribute("data-lang", initialLangRef.current)
     script.setAttribute("data-loading", "lazy")
     host.appendChild(script)
 
     return () => {
       host.innerHTML = ""
     }
-  }, [configured, giscusConfig, giscusLang, postSlug, shouldLoad])
+  }, [
+    category,
+    categoryId,
+    configured,
+    emitMetadata,
+    inputPosition,
+    mapping,
+    postSlug,
+    reactionsEnabled,
+    repo,
+    repoId,
+    shouldLoad,
+  ])
 
   useEffect(() => {
     if (!configured || !shouldLoad) return

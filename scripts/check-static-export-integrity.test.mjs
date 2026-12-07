@@ -56,3 +56,24 @@ test("detects broken internal links, missing anchors, broken image paths, and or
     fs.rmSync(tmp, { recursive: true, force: true })
   }
 })
+
+test("detects reversed og:image meta attributes, post-media orphans, and ignores data-href", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "export-integrity-attrs-"))
+  try {
+    fs.mkdirSync(path.join(tmp, "post-media"), { recursive: true })
+    fs.writeFileSync(path.join(tmp, "post-media", "stale.pdf"), "pdf")
+    fs.writeFileSync(
+      path.join(tmp, "index.html"),
+      `<!doctype html><html><head><meta content="https://www.aquilaxk.site/og/missing-rev.png" property="og:image" /></head><body><a href="/" data-href="/not-a-real-route">Home</a></body></html>`
+    )
+
+    const result = evaluateStaticExportIntegrity({ outDir: tmp })
+    assert.equal(result.ok, false)
+    assert.deepEqual(result.brokenLinks, [])
+    assert.equal(result.brokenAssets.length, 1)
+    assert.match(result.brokenAssets[0], /missing-rev\.png/)
+    assert.deepEqual(result.orphanAssets, ["/post-media/stale.pdf"])
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})

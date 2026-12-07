@@ -625,4 +625,235 @@ test.describe("Section 2, 3, 4: Build-time Shiki/KaTeX/Mermaid HTML, Hangul sear
       })
     ).toBe(true)
   })
+
+  test("regression: static renderer handles out-of-order/nested inline syntax, escaped sentinels, duplicate footnotes, and table <br />", async () => {
+    const html = await renderStaticPostMarkdownToHtml({
+      content: [
+        "==강조 먼저== 그리고 [[stateless|Stateless]] 링크",
+        "",
+        "{{color:red|참고: [[stateless|Stateless]] 와 ==중첩 강조==}}",
+        "",
+        "미해결 [[Unknown Topic]] 및 [[#Heading Section]] 앵커, [섹션 이동](#intro) 및 [문의](mailto:aquila@aquilaxk.site)",
+        "",
+        "이스케이프 \\==하이라이트아님== 과 \\<br> 문자",
+        "",
+        "첫 번째 참조[^1] 그리고 두 번째 참조[^1]",
+        "",
+        "| 컬럼 | 내용 |",
+        "| --- | --- |",
+        "| A | 첫줄<br />둘째줄 |",
+        "",
+        "[^1]: 공통 각주 본문",
+      ].join("\n"),
+      internalLinkTargets: {
+        stateless: "/posts/stateless란-무엇인가",
+      },
+    })
+
+    // Zero private-use sentinel leakage
+    expect(html).not.toMatch(/[\uE000-\uE04F]/)
+    // Out-of-order & nested inline patterns
+    expect(html).toContain('<mark class="aq-inline-highlight">강조 먼저</mark>')
+    expect(html).toContain('<a href="/posts/stateless란-무엇인가"')
+    expect(html).toContain('<mark class="aq-inline-highlight">중첩 강조</mark>')
+    // Unresolved wikilink falls back to /?q=..., heading anchor uses slugifyMarkdownHeading, #hash & mailto: allowed
+    expect(html).toContain('href="/?q=Unknown%20Topic"')
+    expect(html).toContain('href="#heading-section"')
+    expect(html).toContain('<a href="#intro">섹션 이동</a>')
+    expect(html).toContain('<a href="mailto:aquila@aquilaxk.site">문의</a>')
+    // Escaped delimiters stay literal (rehype-stringify encodes '<' as &#x3C; or &lt;)
+    expect(html).toContain("==하이라이트아님==")
+    expect(html).toMatch(/(?:&#x3C;|&lt;)br(?:&#x3E;|&gt;|>)/)
+    // Repeated footnote refs render clickable <sup><a> with distinct reference IDs matching backref
+    expect(html).toContain('<sup class="aq-footnote-ref" id="aq-footnote-ref-1-1"><a href="#aq-footnote-1"')
+    expect(html).toContain('<sup class="aq-footnote-ref" id="aq-footnote-ref-1-2"><a href="#aq-footnote-1"')
+    expect(html).not.toContain('class="aq-invalid-link"')
+    // Safe <br /> inside table cells preserved as <br>
+    expect(html).toMatch(/첫줄<br>\s*둘째줄/)
+  })
+
+  test("regression: OG title wrapping avoids duplicate-word reset and feed HTML blocks javascript: URLs and preserves inline code *", async () => {
+    const { buildOgCardSvg } = await importMjs<{
+      buildOgCardSvg: (opts: { title: string }) => string
+    }>("scripts/notion/generate-og-images.mjs")
+    const { markdownToFeedHtml } = await importMjs<{
+      markdownToFeedHtml: (md: string, siteUrl: string) => string
+    }>("scripts/notion/build-static-artifacts.mjs")
+
+    const svg = buildOgCardSvg({
+      title: "Spring Boot와 Spring Security 실전 가이드와 Spring 최적화 전략",
+    })
+    const titleLines = svg.match(/<text[^>]*font-weight="800"[^>]*>.*?<\/text>/g) ?? []
+    expect(titleLines).toHaveLength(3)
+    expect(titleLines[2]).toContain("Spring 최적화 전략")
+    expect(titleLines[2]).not.toContain("Spring Boot와")
+
+    const feedHtml = markdownToFeedHtml(
+      [
+        "[위험](javascript:alert(1)) 및 [안전](https://example.com)",
+        "",
+        "코드 `a * b * c` 와 `**kwargs` 보존",
+        "",
+        "````markdown",
+        "```ts",
+        "const x = 1",
+        "```",
+        "````",
+      ].join("\n"),
+      "https://www.aquilaxk.site"
+    )
+    expect(feedHtml).not.toContain("javascript:")
+    expect(feedHtml).toContain('<a href="https://example.com">안전</a>')
+    expect(feedHtml).toContain("<code>a * b * c</code>")
+    expect(feedHtml).toContain("<code>**kwargs</code>")
+    expect(feedHtml).toContain("const x = 1")
+  })
+
+  test("regression: incremental sync cache fails closed on stale git markdown and restores verified cache copies", async () => {
+    const { syncNotionPosts } = await importMjs<{
+      syncNotionPosts: (opts: Record<string, any>) => Promise<any>
+    }>("scripts/notion/sync-posts.mjs")
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "notion-cache-poison-"))
+    try {
+      const postsDir = path.join(tmp, "posts")
+      const imagesDir = path.join(tmp, "post-images")
+      const mediaDir = path.join(tmp, "post-media")
+      const cachePath = path.join(tmp, ".cache", "notion-sync", "cache.json")
+      const profilePath = path.join(tmp, "profile.json")
+      fs.mkdirSync(postsDir, { recursive: true })
+      fs.writeFileSync(profilePath, JSON.stringify({ nickname: "aquila", profileImageUrl: "/avatar.png" }))
+
+      const pageId = "44444444-4444-4444-4444-444444444444"
+      let blockListCalls = 0
+      const mockNotion = {
+        dataSources: {
+          query: async () => ({
+            results: [
+              {
+                object: "page",
+                id: pageId,
+                created_time: "2026-04-01T00:00:00.000Z",
+                last_edited_time: "2026-04-02T12:00:00.000Z",
+                properties: {
+                  Title: { type: "title", title: [{ plain_text: "Cache Integrity Post" }] },
+                  Slug: { type: "rich_text", rich_text: [{ plain_text: "cache-integrity" }] },
+                  PublishedAt: { type: "date", date: { start: "2026-04-01T00:00:00.000Z" } },
+                },
+              },
+            ],
+            has_more: false,
+            next_cursor: null,
+          }),
+        },
+        blocks: {
+          children: {
+            list: async () => {
+              blockListCalls += 1
+              return {
+                results: [
+                  {
+                    id: "blk-1",
+                    type: "paragraph",
+                    has_children: false,
+                    paragraph: { rich_text: [{ plain_text: "Fresh Notion body v2" }] },
+                  },
+                ],
+                has_more: false,
+                next_cursor: null,
+              }
+            },
+          },
+        },
+      }
+
+      // Run 1: populate cache + posts
+      const r1 = await syncNotionPosts({
+        notionClient: mockNotion as never,
+        dataSourceId: "ds-1",
+        postsDir,
+        profilePath,
+        publicImagesDir: imagesDir,
+        publicMediaDir: mediaDir,
+        cachePath,
+        minIntervalMs: 0,
+        unfurlBookmarks: false,
+      })
+      expect(r1.synced).toBe(1)
+      expect(blockListCalls).toBe(1)
+
+      // Simulate Run 2 after fresh git checkout (stale content/posts/ file) while .cache/notion-sync was restored
+      fs.writeFileSync(
+        path.join(postsDir, "cache-integrity.md"),
+        "---\nid: cache-integrity\nnotionPageId: 44444444-4444-4444-4444-444444444444\nmodifiedAt: '2026-04-01T00:00:00.000Z'\n---\n\nStale git body v1\n",
+        "utf8"
+      )
+      const r2 = await syncNotionPosts({
+        notionClient: mockNotion as never,
+        dataSourceId: "ds-1",
+        postsDir,
+        profilePath,
+        publicImagesDir: imagesDir,
+        publicMediaDir: mediaDir,
+        cachePath,
+        minIntervalMs: 0,
+        unfurlBookmarks: false,
+      })
+      expect(r2.cacheHits).toBe(1)
+      expect(blockListCalls).toBe(1)
+      // Must overwrite stale git checkout with fresh cached body v2
+      expect(fs.readFileSync(path.join(postsDir, "cache-integrity.md"), "utf8")).toContain(
+        "Fresh Notion body v2"
+      )
+
+      // Simulate corrupted/missing cachePosts copy + stale git file -> must fail closed and re-fetch
+      fs.rmSync(path.join(path.dirname(cachePath), "posts"), { recursive: true, force: true })
+      fs.writeFileSync(
+        path.join(postsDir, "cache-integrity.md"),
+        "---\nid: cache-integrity\nnotionPageId: 44444444-4444-4444-4444-444444444444\nmodifiedAt: '2026-04-01T00:00:00.000Z'\n---\n\nStale git body v1\n",
+        "utf8"
+      )
+      const r3 = await syncNotionPosts({
+        notionClient: mockNotion as never,
+        dataSourceId: "ds-1",
+        postsDir,
+        profilePath,
+        publicImagesDir: imagesDir,
+        publicMediaDir: mediaDir,
+        cachePath,
+        minIntervalMs: 0,
+        unfurlBookmarks: false,
+      })
+      expect(r3.cacheHits).toBeUndefined()
+      expect(blockListCalls).toBe(2)
+      expect(fs.readFileSync(path.join(postsDir, "cache-integrity.md"), "utf8")).toContain(
+        "Fresh Notion body v2"
+      )
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true })
+    }
+  })
+
+  test("regression: bookmark unfurl decompresses Brotli even when compressed bytes contain '<' (0x3c)", async () => {
+    const { unfurlBookmarkMetadata } = await importMjs<{
+      unfurlBookmarkMetadata: (url: string, opts: Record<string, any>) => Promise<any>
+    }>("scripts/notion/bookmark-unfurl.mjs")
+    const html =
+      "<!doctype html><html><head><meta property='og:title' content='Brotli Safe Card' /><meta name='description' content='Works with 0x3c byte' /></head><body>" +
+      "A".repeat(400) +
+      "</body></html>"
+    const compressed = zlib.brotliCompressSync(Buffer.from(html, "utf8"))
+    const res = await unfurlBookmarkMetadata("https://example.com/br-card", {
+      dnsLookup: async () => [{ address: "93.184.216.34", family: 4 }],
+      fetchImpl: async () =>
+        new Response(compressed, {
+          status: 200,
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "content-encoding": "br",
+          },
+        }),
+    })
+    expect(res?.title).toBe("Brotli Safe Card")
+    expect(res?.description).toBe("Works with 0x3c byte")
+  })
 })

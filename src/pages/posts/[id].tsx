@@ -11,6 +11,7 @@ import type {
   BacklinkItem,
   InternalLinkPreviewItem,
 } from "src/libs/markdown/internalWikilinkResolver"
+import { createMarkdownDocumentInsights } from "src/libs/markdown/markdownDocumentInsights"
 import { renderStaticPostMarkdownToHtml } from "src/libs/markdown/staticMarkdownRenderer.server"
 import { createQueryClient } from "src/libs/react-query"
 import {
@@ -21,6 +22,10 @@ import {
 import type { PublicSeriesPostItem } from "src/libs/staticContent/types"
 import PostDetail from "src/routes/Detail/PostDetail"
 import { buildPostDetailMetadata } from "src/routes/Detail/PostDetail/postDetailMetadataModel"
+import {
+  buildInitialTocFromMarkdown,
+  type TocItem,
+} from "src/routes/Detail/PostDetail/PostDetailTocModel"
 import type { StaticAdjacentPosts } from "src/routes/Detail/PostDetail/usePostDetailRelatedPosts"
 import { resolvePostDetailRenderState } from "src/routes/Detail/postDetailRenderState"
 import type {
@@ -40,6 +45,7 @@ const PostDetailLoadingFallback = dynamic(() =>
 
 type CanonicalPostPageProps = {
   initialPost: PostDetailType
+  initialToc?: TocItem[]
   initialAdminProfile: AdminProfile
   initialAdminProfileSource: StaticAdminProfileSeedSource
   initialInternalLinkTargets?: Record<string, string>
@@ -72,15 +78,28 @@ export const getStaticProps: GetStaticProps<CanonicalPostPageProps> = async ({ p
   const queryClient = createQueryClient()
   setAdminProfileCache(queryClient, initialAdminProfile)
 
+  const insights = createMarkdownDocumentInsights(bundle.post.content)
+  const initialToc = buildInitialTocFromMarkdown(bundle.post.content, insights.headings)
+
   const prerenderedHtml = await renderStaticPostMarkdownToHtml({
     content: bundle.post.content,
     internalLinkTargets: bundle.internalLinkTargets,
     imageMetadata: bundle.renderedImageMetadata,
   })
 
+  const resolvedReadingMinutes =
+    typeof bundle.post.readingMinutes === "number" &&
+    Number.isFinite(bundle.post.readingMinutes) &&
+    bundle.post.readingMinutes > 0
+      ? bundle.post.readingMinutes
+      : insights.readingMinutes
+
+  // Avoid duplicating raw Markdown alongside pre-rendered HTML inside __NEXT_DATA__.
   const post: PostDetailType = prerenderedHtml
     ? {
         ...bundle.post,
+        content: "",
+        readingMinutes: resolvedReadingMinutes,
         trustedContentHtml: {
           kind: "trusted-content-html",
           html: prerenderedHtml,
@@ -91,6 +110,7 @@ export const getStaticProps: GetStaticProps<CanonicalPostPageProps> = async ({ p
   return {
     props: {
       initialPost: post,
+      ...(initialToc.length > 0 ? { initialToc } : {}),
       initialAdminProfile,
       initialAdminProfileSource: "published",
       ...(Object.keys(bundle.internalLinkTargets).length > 0
@@ -114,6 +134,7 @@ export const getStaticProps: GetStaticProps<CanonicalPostPageProps> = async ({ p
 
 const CanonicalPostPage: NextPageWithLayout<CanonicalPostPageProps> = ({
   initialPost,
+  initialToc,
   initialInternalLinkTargets,
   initialBacklinks,
   initialInternalLinkPreviews,
@@ -155,6 +176,7 @@ const CanonicalPostPage: NextPageWithLayout<CanonicalPostPageProps> = ({
       <DetailShell data-type={post.type?.[0] ?? "Post"}>
         <PostDetail
           initialPost={post}
+          initialToc={initialToc}
           initialInternalLinkTargets={initialInternalLinkTargets}
           initialBacklinks={initialBacklinks}
           initialInternalLinkPreviews={initialInternalLinkPreviews}

@@ -49,7 +49,8 @@ const wrapTitleLines = (title, maxWeight = 28, maxLines = 3) => {
     return w
   }
 
-  for (const word of words) {
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i]
     const wordW = strWeight(word)
     if (!current) {
       current = word
@@ -62,8 +63,7 @@ const wrapTitleLines = (title, maxWeight = 28, maxLines = 3) => {
     } else {
       lines.push(current)
       if (lines.length >= maxLines - 1) {
-        const remainingIdx = words.indexOf(word)
-        const rest = words.slice(remainingIdx).join(" ")
+        const rest = words.slice(i).join(" ")
         lines.push(rest.length > 34 ? `${rest.slice(0, 33).trim()}…` : rest)
         return lines
       }
@@ -106,7 +106,7 @@ export const buildOgCardSvg = ({
       const safeTag = escapeSvgText(tag.length > 14 ? `${tag.slice(0, 13)}…` : tag)
       return [
         `<rect x="${x}" y="520" width="164" height="36" rx="18" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>`,
-        `<text x="${x + 82}" y="544" text-anchor="middle" font-family="Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-size="16" font-weight="600" fill="#334155">#${safeTag}</text>`,
+        `<text x="${x + 82}" y="544" text-anchor="middle" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="16" font-weight="600" fill="#334155">#${safeTag}</text>`,
       ].join("")
     })
     .join("")
@@ -114,7 +114,7 @@ export const buildOgCardSvg = ({
   const titleSvg = titleLines
     .map(
       (line, idx) =>
-        `<text x="84" y="${titleStartY + idx * titleLineHeight}" font-family="Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-size="${titleFontSize}" font-weight="800" fill="#0f172a" letter-spacing="-0.02em">${escapeSvgText(line)}</text>`
+        `<text x="84" y="${titleStartY + idx * titleLineHeight}" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="${titleFontSize}" font-weight="800" fill="#0f172a" letter-spacing="-0.02em">${escapeSvgText(line)}</text>`
     )
     .join("\n  ")
 
@@ -132,11 +132,11 @@ export const buildOgCardSvg = ({
   <rect width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="url(#bgGrad)"/>
   <rect x="0" y="0" width="${OG_WIDTH}" height="10" fill="url(#accentBar)"/>
   <rect x="44" y="42" width="${OG_WIDTH - 88}" height="${OG_HEIGHT - 84}" rx="20" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
-  <text x="84" y="114" font-family="Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-size="24" font-weight="700" fill="#2563eb">${escapeSvgText(kicker)}</text>
+  <text x="84" y="114" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="24" font-weight="700" fill="#2563eb">${escapeSvgText(kicker)}</text>
   ${titleSvg}
-  ${subtitleShort ? `<text x="84" y="${Math.min(486, subtitleY)}" font-family="Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-size="22" font-weight="400" fill="#475569">${escapeSvgText(subtitleShort)}</text>` : ""}
+  ${subtitleShort ? `<text x="84" y="${Math.min(486, subtitleY)}" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="22" font-weight="400" fill="#475569">${escapeSvgText(subtitleShort)}</text>` : ""}
   ${tagPillsSvg}
-  <text x="1116" y="544" text-anchor="end" font-family="Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-size="20" font-weight="600" fill="#64748b">${escapeSvgText(siteHost)}</text>
+  <text x="1116" y="544" text-anchor="end" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="20" font-weight="600" fill="#64748b">${escapeSvgText(siteHost)}</text>
 </svg>`
 }
 
@@ -192,11 +192,20 @@ export const generateStaticOgImages = async ({
   })
   totalBytes += await renderCardToPng(defaultSvg, path.join(ogDir, "site-default.png"))
 
+  const hasResolvableThumbnail = (rawThumbnail) => {
+    const base = typeof rawThumbnail === "string" ? rawThumbnail.split("#", 1)[0].trim() : ""
+    if (!base) return false
+    if (/^https?:\/\//i.test(base)) return true
+    if (base.startsWith("/") && !base.startsWith("//") && !base.includes("..") && !base.includes("\\")) {
+      return true
+    }
+    return false
+  }
+
   for (const post of posts) {
     const slug = String(post.slug || post.id || "").trim().normalize("NFC")
-    if (!slug) continue
-    const hasExplicitThumbnail = typeof post.thumbnail === "string" && post.thumbnail.trim().length > 0
-    if (hasExplicitThumbnail && !includePostsWithThumbnail) continue
+    if (!slug || slug.includes("/") || slug.includes("..") || slug.includes("\\")) continue
+    if (hasResolvableThumbnail(post.thumbnail) && !includePostsWithThumbnail) continue
     const filename = `${slug}.png`
     expectedFiles.add(filename)
     const postSvg = buildOgCardSvg({

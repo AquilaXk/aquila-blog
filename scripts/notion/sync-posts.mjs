@@ -704,11 +704,17 @@ export const pruneOrphanAssetsInDir = (dirPath, referencedNames) => {
   return removed
 }
 
+const sha256Text = (text) => crypto.createHash("sha256").update(String(text || ""), "utf8").digest("hex")
+
+const resolveCachePostsDir = (cachePath) =>
+  cachePath ? path.join(path.dirname(cachePath), "posts") : ""
+
 const readExistingCachedPostIfUnchanged = ({
   pageId,
   lastEditedTime,
   expectedFilename,
   postsDir,
+  cachePostsDir,
   publicImagesDir,
   publicMediaDir,
   cacheEntry,
@@ -718,33 +724,52 @@ const readExistingCachedPostIfUnchanged = ({
   }
   const candidateFilename = expectedFilename || cacheEntry.filename
   if (!candidateFilename) return null
-  const filePath = path.join(postsDir, candidateFilename)
-  if (!fs.existsSync(filePath)) return null
 
-  const fileContent = fs.readFileSync(filePath, "utf8")
-  const match = fileContent.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
-  if (!match) return null
-  let fm = {}
-  try {
-    fm = parseYaml(match[1]) || {}
-    if (fm.notionPageId && normalizeNotionId(fm.notionPageId) !== normalizeNotionId(pageId)) {
-      return null
+  const candidatePaths = [
+    ...(cachePostsDir ? [{ filePath: path.join(cachePostsDir, candidateFilename), fromCacheDir: true }] : []),
+    { filePath: path.join(postsDir, candidateFilename), fromCacheDir: false },
+  ]
+
+  let chosen = null
+  for (const candidate of candidatePaths) {
+    if (!fs.existsSync(candidate.filePath)) continue
+    const fileContent = fs.readFileSync(candidate.filePath, "utf8")
+    if (cacheEntry.contentHash && sha256Text(fileContent) !== cacheEntry.contentHash) {
+      continue
     }
-  } catch {
-    return null
+    const match = fileContent.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
+    if (!match) continue
+    let fm = {}
+    try {
+      fm = parseYaml(match[1]) || {}
+      if (fm.notionPageId && normalizeNotionId(fm.notionPageId) !== normalizeNotionId(pageId)) {
+        continue
+      }
+      // Fail-Closed: frontmatter modifiedAt must match Notion's last_edited_time
+      // so a stale git checkout can never be falsely served as an incremental cache hit.
+      if (String(fm.modifiedAt || "").trim() !== lastEditedTime) {
+        continue
+      }
+    } catch {
+      continue
+    }
+    chosen = { fileContent, fromCacheDir: candidate.fromCacheDir, fm, bodyText: match[2] || "" }
+    break
   }
+
+  if (!chosen) return null
 
   // Verify post-owned images/media (thumbnail, imageMetadata keys, and body) exist on disk,
   // excluding authorProfileImgUrl which comes from content/profile.json.
-  const bodyRefs = collectReferencedAssetFilenames(match[2] || "")
+  const bodyRefs = collectReferencedAssetFilenames(chosen.bodyText)
   const postOwnedImages = new Set(bodyRefs.images)
-  if (typeof fm.thumbnail === "string") {
-    for (const img of collectReferencedAssetFilenames(fm.thumbnail).images) {
+  if (typeof chosen.fm.thumbnail === "string") {
+    for (const img of collectReferencedAssetFilenames(chosen.fm.thumbnail).images) {
       postOwnedImages.add(img)
     }
   }
-  if (fm.imageMetadata && typeof fm.imageMetadata === "object") {
-    for (const key of Object.keys(fm.imageMetadata)) {
+  if (chosen.fm.imageMetadata && typeof chosen.fm.imageMetadata === "object") {
+    for (const key of Object.keys(chosen.fm.imageMetadata)) {
       for (const img of collectReferencedAssetFilenames(key).images) {
         postOwnedImages.add(img)
       }
@@ -757,7 +782,18 @@ const readExistingCachedPostIfUnchanged = ({
   for (const mediaFile of bodyRefs.media) {
     if (!fs.existsSync(path.join(publicMediaDir, mediaFile))) return null
   }
-  return { filename: candidateFilename, fileContent, refs: collectReferencedAssetFilenames(fileContent) }
+  const destPath = path.join(postsDir, candidateFilename)
+  const needsPostsDirWrite =
+    chosen.fromCacheDir ||
+    !fs.existsSync(destPath) ||
+    sha256Text(fs.readFileSync(destPath, "utf8")) !== sha256Text(chosen.fileContent)
+  return {
+    filename: candidateFilename,
+    fileContent: chosen.fileContent,
+    contentHash: sha256Text(chosen.fileContent),
+    needsPostsDirWrite,
+    refs: collectReferencedAssetFilenames(chosen.fileContent),
+  }
 }
 
 export const syncNotionPosts = async ({
@@ -836,8 +872,12 @@ export const syncNotionPosts = async ({
 
   const defaultAuthor = loadDefaultAuthor(profilePath)
   const syncCache = loadSyncCache(cachePath)
+  const cachePostsDir = resolveCachePostsDir(cachePath)
   const nextCacheEntries = {}
-  const limiter = createConcurrencyLimiter({ concurrency, minIntervalMs })
+  // Separate page-level concurrency from Notion API request pacing so nested fetchBlockTree
+  // calls never deadlock while staying within Notion's 3 req/s rate limit.
+  const pageLimiter = createConcurrencyLimiter({ concurrency, minIntervalMs: 0 })
+  const apiLimiter = createConcurrencyLimiter({ concurrency, minIntervalMs })
   const downloadOpts = { publicImagesDir, fetchImpl, dnsLookup, retryBaseDelayMs }
   const mediaOpts = { publicMediaDir, fetchImpl, dnsLookup, retryBaseDelayMs }
   const bookmarkUnfurlCache = new Map()
@@ -864,7 +904,7 @@ export const syncNotionPosts = async ({
 
   const processedResults = await Promise.all(
     pages.map((page) =>
-      limiter.run(async () => {
+      pageLimiter.run(async () => {
         const props = page.properties || {}
         const title = getTitleProp(props)
         const legacyIdNum = getNumberProp(props, "LegacyId")
@@ -877,12 +917,13 @@ export const syncNotionPosts = async ({
         const normPageId = normalizeNotionId(page.id)
         const lastEditedTime = String(page.last_edited_time || "").trim()
 
-        // Incremental cache reuse when page.last_edited_time matches and all local files are intact.
+        // Incremental cache reuse when page.last_edited_time, contentHash, and local assets all match.
         const cached = readExistingCachedPostIfUnchanged({
           pageId: normPageId,
           lastEditedTime,
           expectedFilename: filename,
           postsDir,
+          cachePostsDir,
           publicImagesDir,
           publicMediaDir,
           cacheEntry: syncCache.entries[normPageId],
@@ -892,8 +933,13 @@ export const syncNotionPosts = async ({
           nextCacheEntries[normPageId] = {
             lastEditedTime,
             filename: cached.filename,
+            contentHash: cached.contentHash,
           }
-          return { filename: cached.filename, fileContent: cached.fileContent, reused: true }
+          return {
+            filename: cached.filename,
+            fileContent: cached.fileContent,
+            reused: !cached.needsPostsDirWrite,
+          }
         }
 
         const listed = getBooleanProp(props, "Listed", true)
@@ -931,7 +977,7 @@ export const syncNotionPosts = async ({
           { count: 0 },
           0,
           new Set([normPageId]),
-          null
+          apiLimiter
         )
         const body = await notionBlocksToMarkdown(blocks, {
           resolveImage: async (url) => {
@@ -983,6 +1029,7 @@ export const syncNotionPosts = async ({
         nextCacheEntries[normPageId] = {
           lastEditedTime,
           filename,
+          contentHash: sha256Text(fileContent),
         }
         return { filename, fileContent, reused: false }
       })
@@ -994,10 +1041,14 @@ export const syncNotionPosts = async ({
   const referencedMedia = new Set()
 
   fs.mkdirSync(postsDir, { recursive: true })
+  if (cachePostsDir) fs.mkdirSync(cachePostsDir, { recursive: true })
   for (const item of processedResults) {
     writtenFiles.add(item.filename)
     if (!item.reused) {
       fs.writeFileSync(path.join(postsDir, item.filename), item.fileContent, "utf8")
+    }
+    if (cachePostsDir) {
+      fs.writeFileSync(path.join(cachePostsDir, item.filename), item.fileContent, "utf8")
     }
     const refs = collectReferencedAssetFilenames(item.fileContent)
     for (const img of refs.images) referencedImages.add(img)
@@ -1007,6 +1058,13 @@ export const syncNotionPosts = async ({
   for (const existing of fs.readdirSync(postsDir)) {
     if (existing.endsWith(".md") && !writtenFiles.has(existing)) {
       fs.unlinkSync(path.join(postsDir, existing))
+    }
+  }
+  if (cachePostsDir && fs.existsSync(cachePostsDir)) {
+    for (const existing of fs.readdirSync(cachePostsDir)) {
+      if (existing.endsWith(".md") && !writtenFiles.has(existing)) {
+        fs.unlinkSync(path.join(cachePostsDir, existing))
+      }
     }
   }
 

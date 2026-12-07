@@ -46,6 +46,8 @@ jobs:
       - run: yarn type-check
       - run: yarn check:refactor-boundaries
       - run: yarn check:design-colors
+      - name: Install Korean font for static OG PNG generation
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - run: yarn build
       - run: yarn check:bundle-size
       - run: yarn check:runtime-image-payload

@@ -109,6 +109,17 @@ const escapeCdata = (value) =>
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
     .replaceAll("]]>", "]]]]><![CDATA[>")
 
+const toSafeFeedUrl = (rawUrl, normalizedSite, allowFragment = true) => {
+  const trimmed = String(rawUrl || "").trim()
+  if (!trimmed) return ""
+  if (allowFragment && trimmed.startsWith("#")) return trimmed
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return `${normalizedSite}${trimmed}`
+  }
+  if (/^https?:\/\//i.test(trimmed)) return trimmed
+  return ""
+}
+
 /**
  * Lightweight, deterministic Markdown -> safe RSS/JSON-Feed HTML converter.
  * Strips raw HTML and converts headings, code fences, lists, blockquotes, links, images, and paragraphs.
@@ -122,6 +133,7 @@ export const markdownToFeedHtml = (markdown, siteUrl) => {
   const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n")
   const html = []
   let inCode = false
+  let codeFenceLen = 3
   let codeLang = ""
   let codeLines = []
   let paragraphLines = []
@@ -129,19 +141,28 @@ export const markdownToFeedHtml = (markdown, siteUrl) => {
 
   const formatInline = (raw) => {
     let text = escapeXml(raw)
+    /** @type {string[]} */
+    const codeSlots = []
+    text = text.replace(/`([^`]+)`/g, (_, codeInner) => {
+      const idx = codeSlots.length
+      codeSlots.push(`<code>${codeInner}</code>`)
+      return `\uE040CODE${idx}\uE041`
+    })
     text = text.replace(/\{\{color:[^|}]+\|([^}]+)\}\}/g, "$1")
-    text = text.replace(/`([^`]+)`/g, "<code>$1</code>")
     text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     text = text.replace(/\*([^*]+)\*/g, "<em>$1</em>")
     text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, rawUrl) => {
       const cleanUrl = rawUrl.split("#", 1)[0]
-      const absUrl = cleanUrl.startsWith("/") ? `${normalizedSite}${cleanUrl}` : cleanUrl
-      return `<img src="${absUrl}" alt="${alt}" />`
+      const absUrl = toSafeFeedUrl(cleanUrl, normalizedSite, false)
+      return absUrl ? `<img src="${absUrl}" alt="${alt}" />` : alt
     })
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, rawUrl) => {
-      const absUrl = rawUrl.startsWith("/") ? `${normalizedSite}${rawUrl}` : rawUrl
-      return `<a href="${absUrl}">${label}</a>`
+      const absUrl = toSafeFeedUrl(rawUrl, normalizedSite, true)
+      return absUrl ? `<a href="${absUrl}">${label}</a>` : label
     })
+    if (codeSlots.length > 0) {
+      text = text.replace(/\uE040CODE(\d+)\uE041/g, (_, idx) => codeSlots[Number(idx)] ?? "")
+    }
     return text
   }
 
@@ -160,11 +181,13 @@ export const markdownToFeedHtml = (markdown, siteUrl) => {
   for (const line of lines) {
     const trimmed = line.trim()
     if (inCode) {
-      if (/^`{3,}\s*$/.test(trimmed)) {
+      const closeMatch = trimmed.match(/^(`{3,})\s*$/)
+      if (closeMatch && closeMatch[1].length >= codeFenceLen) {
         html.push(
           `<pre><code${codeLang ? ` class="language-${escapeXml(codeLang)}"` : ""}>${escapeXml(codeLines.join("\n"))}</code></pre>`
         )
         inCode = false
+        codeFenceLen = 3
         codeLang = ""
         codeLines = []
       } else {
@@ -173,12 +196,13 @@ export const markdownToFeedHtml = (markdown, siteUrl) => {
       continue
     }
 
-    const fenceMatch = trimmed.match(/^`{3,}\s*([a-zA-Z0-9_-]*)/)
+    const fenceMatch = trimmed.match(/^(`{3,})\s*([a-zA-Z0-9_-]*)/)
     if (fenceMatch) {
       flushParagraph()
       flushList()
       inCode = true
-      codeLang = fenceMatch[1] || ""
+      codeFenceLen = fenceMatch[1].length
+      codeLang = fenceMatch[2] || ""
       codeLines = []
       continue
     }
@@ -833,11 +857,10 @@ export const buildAllStaticArtifactsAsync = async ({
   siteUrl = DEFAULT_SITE_URL,
 } = {}) => {
   const { profile, posts } = readStaticContentSnapshot({ postsDir, profilePath })
-  const listedPosts = posts.filter((post) => post.listed)
 
   const mermaidResult = await prerenderMermaidDiagrams({ postsDir })
   const ogResult = await generateStaticOgImages({
-    posts: listedPosts,
+    posts,
     profile,
     publicDir,
     siteUrl,

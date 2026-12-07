@@ -97,6 +97,7 @@ const PostDetailSeriesLookupCard = dynamic<PostDetailSeriesLookupCardProps>(() =
 
 type PostDetailProps = {
   initialPost?: PostDetailType
+  initialToc?: TocItem[]
   initialInternalLinkTargets?: Record<string, string>
   initialBacklinks?: BacklinkItem[]
   initialInternalLinkPreviews?: Record<string, InternalLinkPreviewItem>
@@ -109,6 +110,7 @@ type PostDetailProps = {
 
 const PostDetail: React.FC<PostDetailProps> = ({
   initialPost,
+  initialToc: initialTocProp,
   initialInternalLinkTargets,
   initialBacklinks,
   initialInternalLinkPreviews,
@@ -130,12 +132,17 @@ const PostDetail: React.FC<PostDetailProps> = ({
   const rightTocButtonRefs = useRef(new Map<string, HTMLButtonElement>())
   const readProgressRef = useRef<HTMLSpanElement | null>(null)
   const documentInsights = useMemo(
-    () => createMarkdownDocumentInsights(data?.content ?? ""),
+    () => (data?.content ? createMarkdownDocumentInsights(data.content) : null),
     [data?.content]
   )
   const initialToc = useMemo(
-    () => buildInitialTocFromMarkdown(data?.content ?? "", documentInsights.headings),
-    [data?.content, documentInsights.headings]
+    () =>
+      initialTocProp && initialTocProp.length > 0
+        ? initialTocProp
+        : documentInsights
+          ? buildInitialTocFromMarkdown(data?.content ?? "", documentInsights.headings)
+          : [],
+    [data?.content, documentInsights, initialTocProp]
   )
   const [tocItems, setTocItems] = useState<TocItem[]>(initialToc)
   const [activeTocId, setActiveTocId] = useState<string>(() => initialToc[0]?.id ?? "")
@@ -308,7 +315,7 @@ const PostDetail: React.FC<PostDetailProps> = ({
   const resolvedReadingMinutes =
     typeof data.readingMinutes === "number" && Number.isFinite(data.readingMinutes) && data.readingMinutes > 0
       ? Math.max(1, Math.trunc(data.readingMinutes))
-      : documentInsights.readingMinutes
+      : documentInsights?.readingMinutes ?? 1
 
   return (
     <StyledWrapper data-sticky-rail-safe="true">

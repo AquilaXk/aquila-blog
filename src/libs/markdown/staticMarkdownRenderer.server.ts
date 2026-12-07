@@ -24,16 +24,17 @@ import {
   hasValidMarkdownMath,
   protectEscapedInlineSyntax,
   remarkRestoreProtectedInlineTokens,
+  restoreProtectedInlineText,
 } from "./inlineMathGuardModel"
 import { createMarkdownHeadingSlugAllocator } from "./markdownDocumentInsights"
 import { normalizePublicPostImageUrl } from "./postImageUrlPolicy"
 import { resolveMarkdownRenderModel } from "./rendering"
 import { extractCodeHighlightSpec } from "./renderingCodeModel"
-import { normalizeSafeMarkdownUrl } from "./safeMarkdownUrl"
+import { normalizeSafeMarkdownLinkHref } from "./safeMarkdownUrl"
 import {
   INLINE_SOFT_BREAK_PARENT_TAGS,
-  resolveSiblingDoubleBraceColors,
-  transformStaticInlineTextPatterns,
+  restoreProtectedSentinelsInTree,
+  transformStaticInlineChildren,
   type StaticHastNode,
 } from "./staticMarkdownInline.server"
 import {
@@ -60,13 +61,29 @@ const readClassList = (properties?: Record<string, unknown>): string[] => {
   return []
 }
 
+const SAFE_BR_HTML_RE = /^<br\s*\/?>$/i
+
+const remarkConvertSafeBrHtmlToBreak = () => (tree: StaticHastNode) => {
+  const visit = (node: StaticHastNode) => {
+    if (!Array.isArray(node.children)) return
+    for (let i = 0; i < node.children.length; i += 1) {
+      const child = node.children[i]!
+      if (child.type === "html" && typeof child.value === "string" && SAFE_BR_HTML_RE.test(child.value.trim())) {
+        node.children[i] = { type: "break" }
+      } else {
+        visit(child)
+      }
+    }
+  }
+  visit(tree)
+}
+
 const renderMarkdownChunkToHtml = async ({
   markdown,
   headingAllocator,
   internalLinkTargets,
   imageMetadata,
   footnoteMarker,
-  footnotes,
   sentinels,
 }: {
   markdown: string
@@ -74,13 +91,6 @@ const renderMarkdownChunkToHtml = async ({
   internalLinkTargets?: Readonly<Record<string, string>>
   imageMetadata?: Readonly<Record<string, PostRenderedImageMetadata>>
   footnoteMarker: string
-  footnotes: readonly Readonly<{
-    identifier: string
-    number: number
-    content: string
-    targetId: string
-    referenceIds: readonly string[]
-  }>[]
   sentinels: ReturnType<typeof createProtectedInlineSentinels>
 }): Promise<string> => {
   if (!markdown.trim()) return ""
@@ -92,7 +102,7 @@ const renderMarkdownChunkToHtml = async ({
   )
 
   const preBlockPlaceholders: Array<{ token: string; html: string }> = []
-  const footnoteByNumber = new Map(footnotes.map((fn) => [fn.number, fn]))
+  const footnoteMarkerPrefix = footnoteMarker ? `${footnoteMarker}:` : ""
 
   const rehypeEnhanceStaticPost = () => async (tree: StaticHastNode) => {
     const walk = async (node: StaticHastNode, inCodeOrPre: boolean): Promise<void> => {
@@ -103,44 +113,7 @@ const renderMarkdownChunkToHtml = async ({
       const nextChildren: StaticHastNode[] = []
       for (const child of node.children) {
         if (child.type === "text" && typeof child.value === "string" && !inCodeOrPre) {
-          const textVal = child.value
-          const childAllowSoftBreaks = allowSoftBreaks && textVal.trim().length > 0
-          if (footnoteMarker && textVal.includes(footnoteMarker)) {
-            const parts = textVal.split(
-              new RegExp(`(${footnoteMarker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\d+\\uE002)`, "g")
-            )
-            for (const part of parts) {
-              if (!part) continue
-              if (part.startsWith(footnoteMarker) && part.endsWith("\uE002")) {
-                const idxNum = Number.parseInt(part.slice(footnoteMarker.length, -1), 10)
-                const fn = footnoteByNumber.get(idxNum)
-                if (fn) {
-                  const refId = fn.referenceIds[0] || `fnref-${fn.number}`
-                  nextChildren.push({
-                    type: "element",
-                    tagName: "sup",
-                    properties: { className: ["aq-footnote-ref"], id: refId },
-                    children: [
-                      {
-                        type: "element",
-                        tagName: "a",
-                        properties: { href: `#${fn.targetId}`, "aria-label": `각주 ${fn.number}` },
-                        children: [{ type: "text", value: `[${fn.number}]` }],
-                      },
-                    ],
-                  })
-                  continue
-                }
-              }
-              nextChildren.push(
-                ...transformStaticInlineTextPatterns(part, internalLinkTargets, childAllowSoftBreaks)
-              )
-            }
-            continue
-          }
-          nextChildren.push(
-            ...transformStaticInlineTextPatterns(textVal, internalLinkTargets, childAllowSoftBreaks)
-          )
+          nextChildren.push(child)
           continue
         }
 
@@ -149,7 +122,7 @@ const renderMarkdownChunkToHtml = async ({
 
           if (tag === "h1" || tag === "h2" || tag === "h3" || tag === "h4") {
             await walk(child, false)
-            const headingText = extractHastText(child).trim()
+            const headingText = restoreProtectedInlineText(extractHastText(child), sentinels).trim()
             const existingId = typeof child.properties?.id === "string" ? child.properties.id : undefined
             const allocatedId = headingAllocator.allocate(headingText || "section", existingId)
             child.properties = {
@@ -216,7 +189,28 @@ const renderMarkdownChunkToHtml = async ({
           if (tag === "a") {
             await walk(child, false)
             const rawHref = typeof child.properties?.href === "string" ? child.properties.href : ""
-            const safeHref = normalizeSafeMarkdownUrl(rawHref)
+            const rawTitle = typeof child.properties?.title === "string" ? child.properties.title : ""
+            if (footnoteMarkerPrefix && rawTitle.startsWith(footnoteMarkerPrefix) && rawHref.startsWith("#")) {
+              const refId = rawTitle.slice(footnoteMarkerPrefix.length).trim()
+              const numLabel = extractHastText(child).trim()
+              if (refId) {
+                nextChildren.push({
+                  type: "element",
+                  tagName: "sup",
+                  properties: { className: ["aq-footnote-ref"], id: refId },
+                  children: [
+                    {
+                      type: "element",
+                      tagName: "a",
+                      properties: { href: rawHref, "aria-label": `각주 ${numLabel}` },
+                      children: [{ type: "text", value: `[${numLabel}]` }],
+                    },
+                  ],
+                })
+                continue
+              }
+            }
+            const safeHref = normalizeSafeMarkdownLinkHref(rawHref)
             if (!safeHref) {
               nextChildren.push({
                 type: "element",
@@ -297,10 +291,16 @@ const renderMarkdownChunkToHtml = async ({
 
       node.children = inCodeOrPre
         ? nextChildren
-        : resolveSiblingDoubleBraceColors(nextChildren)
+        : transformStaticInlineChildren(
+            nextChildren,
+            internalLinkTargets,
+            allowSoftBreaks,
+            sentinels
+          )
     }
 
     await walk(tree, false)
+    restoreProtectedSentinelsInTree(tree, sentinels)
   }
 
   const processor = unified().use(remarkParse).use(remarkGfm)
@@ -308,6 +308,7 @@ const renderMarkdownChunkToHtml = async ({
   if (protectedState.tokens.length > 0) {
     processor.use(remarkRestoreProtectedInlineTokens as never, protectedState as never)
   }
+  processor.use(remarkConvertSafeBrHtmlToBreak as never)
   processor.use(remarkRehype, { allowDangerousHtml: false })
   if (hasMath) processor.use(rehypeKatex)
   processor.use(rehypeEnhanceStaticPost as never)
@@ -344,7 +345,6 @@ export const renderStaticPostMarkdownToHtml = async ({
       internalLinkTargets,
       imageMetadata,
       footnoteMarker: model.footnoteMarker,
-      footnotes: model.footnotes,
       sentinels,
     })
 
@@ -371,7 +371,6 @@ export const renderStaticPostMarkdownToHtml = async ({
         internalLinkTargets,
         imageMetadata,
         footnoteMarker: "",
-        footnotes: [],
         sentinels,
       })
       const backRefId = fn.referenceIds[0] || `fnref-${fn.number}`

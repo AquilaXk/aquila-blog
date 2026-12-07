@@ -283,11 +283,11 @@ fun corsConfigurationSource(): CorsConfigurationSource {
 http.cors { cors -&gt;
     cors.configurationSource(corsConfigurationSource())
 }</code></pre>
-<p>여기서 주의할 점이 있습니다. *<em><code>allowCredentials = true</code>일 때 <code>allowedOrigins = listOf(&quot;</em>&quot;)</code>은 사용 불가**입니다. 인증 정보가 포함된 요청에 와일드카드 Origin을 허용하면 브라우저가 차단합니다. 반드시 명시적인 출처를 지정해야 합니다.</p>
+<p>여기서 주의할 점이 있습니다. <strong><code>allowCredentials = true</code>일 때 <code>allowedOrigins = listOf(&quot;*&quot;)</code>은 사용 불가</strong>입니다. 인증 정보가 포함된 요청에 와일드카드 Origin을 허용하면 브라우저가 차단합니다. 반드시 명시적인 출처를 지정해야 합니다.</p>
 <h1><strong>실수하기 쉬운 포인트 정리</strong></h1>
 <h2>&quot;CORS 설정했는데 왜 여전히 막혀요?&quot;</h2>
 <p>가장 흔한 원인 세 가지를 점검해 보세요.</p>
-<ul><li><strong>Spring Security에 <code>cors()</code> 설정을 했는가?</strong> — Security Filter Chain에 cors 설정이 빠져 있으면 요청이 필터 단에서 막힙니다.</li><li><strong><code>allowedOrigins</code>에 정확한 출처가 있는가?</strong> — 포트·프로토콜을 포함한 정확한 문자열이 일치해야 합니다.</li><li>*<em><code>allowCredentials = true</code>이고 Origin이 <code></em></code>인가?** — 와일드카드 대신 명시적인 Origin으로 변경해야 합니다.</li></ul>
+<ul><li><strong>Spring Security에 <code>cors()</code> 설정을 했는가?</strong> — Security Filter Chain에 cors 설정이 빠져 있으면 요청이 필터 단에서 막힙니다.</li><li><strong><code>allowedOrigins</code>에 정확한 출처가 있는가?</strong> — 포트·프로토콜을 포함한 정확한 문자열이 일치해야 합니다.</li><li><strong><code>allowCredentials = true</code>이고 Origin이 <code>*</code>인가?</strong> — 와일드카드 대신 명시적인 Origin으로 변경해야 합니다.</li></ul>
 <p>위 세 가지를 모두 확인했다면, Preflight <code>OPTIONS</code> 응답 헤더를 직접 확인해 보세요.</p>
 <h2><code>@CrossOrigin</code> vs <code>CorsConfigurationSource</code></h2>
 <p>CORS를 설정하는 두 가지 방법이 있습니다.</p>

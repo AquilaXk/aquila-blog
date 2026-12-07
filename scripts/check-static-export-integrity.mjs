@@ -119,6 +119,23 @@ const resolveOutTargetFile = (outDir, rawPathname) => {
   return null
 }
 
+const TAG_ATTR_RE = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
+
+/** @param {string} tagText */
+const parseTagAttributes = (tagText) => {
+  /** @type {Record<string, string>} */
+  const attrs = {}
+  TAG_ATTR_RE.lastIndex = 0
+  let match
+  while ((match = TAG_ATTR_RE.exec(tagText)) !== null) {
+    const key = match[1].toLowerCase()
+    if (!Object.hasOwn(attrs, key)) {
+      attrs[key] = decodeHtmlAttr(match[2] ?? match[3] ?? match[4] ?? "").trim()
+    }
+  }
+  return attrs
+}
+
 /**
  * Evaluates static export integrity for `outDir`.
  *
@@ -131,7 +148,7 @@ const resolveOutTargetFile = (outDir, rawPathname) => {
 export const evaluateStaticExportIntegrity = ({
   outDir,
   siteOrigin = "https://www.aquilaxk.site",
-  checkOrphanDirs = ["post-images", "og"],
+  checkOrphanDirs = ["post-images", "post-media", "og"],
 }) => {
   if (!fs.existsSync(outDir)) {
     throw new Error(`Static export directory not found: ${outDir}`)
@@ -169,9 +186,9 @@ export const evaluateStaticExportIntegrity = ({
     referencedAssetPaths.add(clean)
   }
 
-  // Pre-scan all text artifacts for `/post-images/` and `/og/` references (including JSON/XML/MD/HTML).
+  // Pre-scan all text artifacts for `/post-images/`, `/post-media/`, and `/og/` references (including JSON/XML/MD/HTML).
   const refScanExts = new Set([".html", ".xml", ".json", ".txt", ".md", ".js"])
-  const assetPathRe = /\/(?:post-images|og)\/[^\s"'<>\\)#?]+/g
+  const assetPathRe = /\/(?:post-images|post-media|og)\/[^\s"'<>\\)#?]+/g
   for (const file of allFiles) {
     if (!refScanExts.has(path.extname(file).toLowerCase())) continue
     const content = fs.readFileSync(file, "utf8")
@@ -187,11 +204,12 @@ export const evaluateStaticExportIntegrity = ({
     const rawHtml = fs.readFileSync(htmlFile, "utf8")
     const cleanedHtml = stripScriptAndStyleBodies(rawHtml)
 
-    // 1. Check <a href="...">
-    const anchorRe = /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
+    // 1. Check <a href="..."> (exact attribute match, ignoring data-href)
+    const anchorTagRe = /<a\b[^>]*>/gi
     let match
-    while ((match = anchorRe.exec(cleanedHtml)) !== null) {
-      const href = decodeHtmlAttr(match[1] ?? match[2] ?? "").trim()
+    while ((match = anchorTagRe.exec(cleanedHtml)) !== null) {
+      const attrs = parseTagAttributes(match[0])
+      const href = attrs.href || ""
       if (!href || href.startsWith("mailto:") || href.startsWith("tel:") || href.startsWith("javascript:")) {
         continue
       }
@@ -224,15 +242,15 @@ export const evaluateStaticExportIntegrity = ({
     }
 
     // 2. Check <img src="/...">, <script src="/...">, <link href="/...">
-    const assetTagRe = /<(img|script|link)\b[^>]*\b(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
+    const assetTagRe = /<(img|script|link)\b[^>]*>/gi
     while ((match = assetTagRe.exec(cleanedHtml)) !== null) {
       const tag = match[1].toLowerCase()
-      const rawRef = decodeHtmlAttr(match[2] ?? match[3] ?? "").trim()
+      const attrs = parseTagAttributes(match[0])
+      const rawRef = tag === "link" ? attrs.href || "" : attrs.src || ""
       if (!rawRef || rawRef.startsWith("data:") || /^https?:\/\//i.test(rawRef) || rawRef.startsWith("//")) {
         continue
       }
       if (!rawRef.startsWith("/")) continue
-      // Skip Next.js preload / canonical links without local file extensions when they point to routes
       const pathname = rawRef.split("#", 1)[0].split("?", 1)[0]
       if (!pathname) continue
       recordAssetReference(pathname)
@@ -242,11 +260,13 @@ export const evaluateStaticExportIntegrity = ({
       }
     }
 
-    // 3. Check site-origin og:image / twitter:image meta tags
-    const metaImgRe =
-      /<meta\b[^>]*\b(?:property|name)\s*=\s*(?:"(?:og:image|twitter:image)"|'(?:og:image|twitter:image)')[^>]*\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
-    while ((match = metaImgRe.exec(cleanedHtml)) !== null) {
-      const contentUrl = decodeHtmlAttr(match[1] ?? match[2] ?? "").trim()
+    // 3. Check site-origin og:image / twitter:image meta tags (independent of attribute order)
+    const metaTagRe = /<meta\b[^>]*>/gi
+    while ((match = metaTagRe.exec(cleanedHtml)) !== null) {
+      const attrs = parseTagAttributes(match[0])
+      const key = (attrs.property || attrs.name || "").toLowerCase()
+      if (key !== "og:image" && key !== "twitter:image") continue
+      const contentUrl = attrs.content || ""
       if (!contentUrl) continue
       let pathname = ""
       if (contentUrl.startsWith("/")) {
@@ -295,7 +315,8 @@ export const evaluateStaticExportIntegrity = ({
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const outDir = path.join(REPO_ROOT, "out")
-  const result = evaluateStaticExportIntegrity({ outDir })
+  const siteOrigin = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.aquilaxk.site").replace(/\/+$/, "")
+  const result = evaluateStaticExportIntegrity({ outDir, siteOrigin })
   if (!result.ok) {
     console.error("[export-integrity] failed")
     for (const item of result.brokenLinks) console.error(`  [broken-link] ${item}`)

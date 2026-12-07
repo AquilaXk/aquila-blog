@@ -2,6 +2,24 @@
 
 All notable changes to `AquilaLog (aquila-blog)` are documented in this file.
 
+## [0.3.0] - 2026-12-07
+
+### Highlights
+
+Notion 전용 `프로필` 페이지(`42fdedd9-d0ff-81f6-9e8a-cf154eecb3b1`) 자동 동기화 파이프라인을 추가해 게시글과 프로필·소개(`/about`)를 모두 Notion 단일 소스에서 배포하도록 확장했다. 전체 소스코드 점검·CI 게이트 보강·`README.md` 정합성 정비까지 포함한 마이너 릴리즈다.
+
+### Features
+
+- **Notion 전용 `프로필` 페이지 자동 동기화**: `scripts/notion/sync-profile.mjs`, `profile-blocks-parser.mjs`, `profile-link-policy.mjs`를 추가해 `site.config.js`(`CONFIG.notion.profilePageId`)와 `deploy-pages.yml`(`NOTION_PROFILE_PAGE_ID`)을 통해 기본 정보·프로필 이미지·소개 본문·이력·프로젝트·서비스/연락처 링크를 `content/profile.json`으로 동기화한다.
+- **프로필 아바타 최적화·안전 경계·증분 캐시**: 프로필 이미지를 최대 800px WebP로 리사이즈하고 EXIF를 제거하며 SSRF·경로 순회·심볼릭 링크·손상 파일에 Fail-Closed로 동작한다. `.cache/notion-sync/profile-cache.json` 증분 캐시와 게시글 프런트매터 `authorName`/`authorProfileImgUrl` 자동 동기화, 고아 이미지 정리 보호를 함께 적용했다.
+
+### Fixes & Hardening
+
+- **CI·배포 워크플로 보강**: `.github/workflows/ci.yml`에 `scripts/notion/sync-profile.test.mjs` 실행 단계를 추가했으며 `deploy-pages.yml` 산출물 확인에 `about.html`, `series.html`, `feed.json`, `llms.txt`를 포함했다.
+- **프로필 파서·정적 빌드 정합성 보강**: `profile-blocks-parser.mjs`에서 `소개 직무` 미지정 시 `직무` 변경이 `aboutRole`에 반영되도록 고치고(기존 별도 커스텀 `aboutRole`은 보존), `소개 섹션` 내부 `subPendingDivider`가 본문 블록 뒤에서 초기화되도록 수정했다. `build-static-artifacts.mjs`는 `sitemap.xml`의 `/about` `lastmod`에 최신 `profile.modifiedAt`을 반영하며 `prerender-mermaid.mjs`는 비-Mermaid 코드 펜스 안의 중첩 `mermaid` 예시를 무시한다.
+- **리팩터 경계 여유 확보 및 로더 최적화**: `FeedExplorer.tsx`(597줄)에서 무한 스크롤 옵저버를 `useFeedLoadMoreObserver.ts`로 분리하고 미사용 `adminProfile` prop을 정리해 600줄 상한 여유를 확보했다. `contentLoader.server.ts`의 `resolveStaticPostDetailBundle` 중복 디스크 스캔을 제거했다.
+- **문서 정합성 갱신**: `README.md`와 `Makefile`을 현재 정적 렌더링(Shiki·KaTeX·Mermaid SVG)·`minisearch` 분할 초성 검색·`/tags`·`check:export-integrity`·Notion 프로필 동기화 구조에 맞게 갱신했다.
+
 ## [0.2.0] - 2026-12-07
 
 ### Highlights
@@ -51,5 +69,6 @@ All notable changes to `AquilaLog (aquila-blog)` are documented in this file.
 - 홈서버 동적 백엔드(`/api/*`, 관리자 스튜디오 `/admin/*`, 실시간 에디터)를 제거하고 Notion 데이터베이스 + GitHub Pages 정적 호스팅 모델로 전환했다. 기존 플랫폼 코드는 `chore/archive-homeserver-platform` 브랜치에서 확인할 수 있다.
 - 별도 분리 저장소 `AquilaXk/aquila-blog-web`을 폐기하고 `AquilaXk/aquila-blog` 단일 저장소로 통합했다.
 
+[0.3.0]: https://github.com/AquilaXk/aquila-blog/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/AquilaXk/aquila-blog/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/AquilaXk/aquila-blog/releases/tag/v0.1.0

@@ -9,9 +9,9 @@ help:
 	@echo "  make test-unit     - Run Playwright unit tests"
 	@echo "  make test-smoke    - Run Playwright smoke E2E tests"
 	@echo "  make storybook     - Start Storybook dev server"
-	@echo "  make notion-sync   - Sync Published posts from Notion into content/posts/"
+	@echo "  make notion-sync   - Sync Published posts and profile from Notion into content/"
 	@echo "  make notion-seed   - Seed Notion database from local content/posts/ snapshot"
-	@echo "  make content-build - Generate sitemap, robots, RSS, JSON Feed, and search index"
+	@echo "  make content-build - Generate sitemap, robots, RSS, JSON Feed, llms, search chunks, OG PNG, and Mermaid cache"
 
 dev:
 	yarn dev

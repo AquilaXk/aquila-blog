@@ -1,5 +1,4 @@
 import { NextRouter } from "next/router"
-import { normalizeShallowRouteValue } from "src/libs/query/normalize"
 
 type CancelledErrorLike = {
   cancelled?: unknown
@@ -183,7 +182,7 @@ type ReplaceShallowRouteOptions = {
   query: ShallowRouteQuery
 }
 
-const normalizeShallowRouteQuery = (query: ShallowRouteQuery): string => {
+const serializeRawShallowRouteQuery = (query: ShallowRouteQuery): string => {
   const params = new URLSearchParams()
 
   Object.keys(query)
@@ -193,23 +192,13 @@ const normalizeShallowRouteQuery = (query: ShallowRouteQuery): string => {
       if (typeof value === "undefined") return
 
       if (Array.isArray(value)) {
-        const normalizedValues = Array.from(
-          new Set(
-            value
-              .map((item) => normalizeShallowRouteValue(key, item))
-              .filter((item) => item.length > 0)
-          )
-        ).sort((a, b) => a.localeCompare(b))
-
-        normalizedValues.forEach((item) => {
+        value.forEach((item) => {
           params.append(key, item)
         })
         return
       }
 
-      const normalizedValue = normalizeShallowRouteValue(key, value)
-      if (!normalizedValue) return
-      params.set(key, normalizedValue)
+      params.set(key, value)
     })
 
   return params.toString()
@@ -221,7 +210,8 @@ export const replaceShallowRoutePreservingScroll = async (
 ) => {
   if (
     pathname === router.pathname &&
-    normalizeShallowRouteQuery(router.query as ShallowRouteQuery) === normalizeShallowRouteQuery(query)
+    serializeRawShallowRouteQuery(router.query as ShallowRouteQuery) ===
+      serializeRawShallowRouteQuery(query)
   ) {
     return
   }

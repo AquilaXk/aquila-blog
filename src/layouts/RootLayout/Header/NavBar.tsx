@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { waitForFeedSearchInputFocus } from "src/routes/Feed/feedSearchFocus"
 import { useLanguage } from "src/libs/language"
+import { normalizeKeywordQuery } from "src/libs/query/normalize"
 import {
   MobileMenuBackdrop,
   MobileMenuLayer,
@@ -107,7 +108,7 @@ const NavBar = () => {
         return focusFeedSearchInFlightRef.current
       }
 
-      const trimmedQuery = (feedQuery || "").trim()
+      const trimmedQuery = normalizeKeywordQuery(feedQuery || "")
       const run = (async () => {
         if (trimmedQuery) {
           await router.push({ pathname: "/", query: { q: trimmedQuery } })

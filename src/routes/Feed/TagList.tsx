@@ -7,8 +7,9 @@ import { useRouter } from "next/router"
 import React, { memo, startTransition, useCallback, useMemo, useState } from "react"
 import { usePostsTotalCountQuery } from "src/hooks/usePostsTotalCountQuery"
 import { useTagsQuery } from "src/hooks/useTagsQuery"
-import { normalizeOptionalTagQuery } from "src/libs/query/normalize"
+import { normalizeKeywordQuery, normalizeOptionalTagQuery } from "src/libs/query/normalize"
 import { replaceShallowRoutePreservingScroll } from "src/libs/router"
+import { extractRawRouteQueryValue } from "./FeedRouteQuerySyncModel"
 import { useLanguage } from "src/libs/language"
 import {
   FEED_TAG_RAIL_DESKTOP_MIN_PX,
@@ -78,7 +79,7 @@ const TagList: React.FC = () => {
       sort: rawSort,
       ...restQuery
     } = router.query
-    const preservedQ = typeof rawQ === "string" && rawQ.trim().length > 0 ? rawQ.trim() : undefined
+    const preservedQ = normalizeKeywordQuery(extractRawRouteQueryValue(rawQ)) || undefined
     const preservedSort =
       rawSort === "oldest" || rawSort === "title" ? rawSort : undefined
     startTransition(() => {

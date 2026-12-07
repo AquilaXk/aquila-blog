@@ -29,9 +29,13 @@ import {
   executeStaticPostSearch,
   tokenizeStaticSearchQuery,
 } from "../../src/libs/staticContent/staticSearchEngine"
+import { replaceShallowRoutePreservingScroll } from "../../src/libs/router"
 import {
+  enqueuePendingReplacedRouteQ,
+  extractRawRouteQueryValue,
   INITIAL_FEED_ROUTE_QUERY_SYNC_STATE,
   resolveFeedRouteQuerySync,
+  type FeedRouteQuerySyncState,
 } from "../../src/routes/Feed/FeedRouteQuerySyncModel"
 import { isGiscusConfigured } from "../../src/routes/Detail/PostDetail/PostDetailCommentsSection"
 
@@ -927,10 +931,10 @@ test.describe("Section 2, 3, 4: Build-time Shiki/KaTeX/Mermaid HTML, Hangul sear
 
     // 5. Async router.replace("/") in flight after user clears input -> intermediate render does not revert input,
     //    and landing does not clobber a new query typed before replace completed
-    const pendingClearState = {
-      lastObservedRouteQ: "ㅅㅍ",
-      pendingReplacedRouteQ: "",
-    }
+    const pendingClearState = enqueuePendingReplacedRouteQ(
+      { lastObservedRouteQ: "ㅅㅍ", pendingReplacedRouteQs: [] },
+      ""
+    )
     const midClear = resolveFeedRouteQuerySync({
       isRouterReady: true,
       isComposing: false,
@@ -952,11 +956,88 @@ test.describe("Section 2, 3, 4: Build-time Shiki/KaTeX/Mermaid HTML, Hangul sear
     expect(clearLandedWhileRetyping.kind).toBe("noop")
     expect(clearLandedWhileRetyping.nextState).toEqual({
       lastObservedRouteQ: "",
-      pendingReplacedRouteQ: null,
+      pendingReplacedRouteQs: [],
     })
+
+    // 6. Overlapping in-flight replaces ("a" then "ab"): when "a" lands before "ab", newer input "ab" is NOT clobbered
+    let rapidState: FeedRouteQuerySyncState = {
+      lastObservedRouteQ: "",
+      pendingReplacedRouteQs: [],
+    }
+    rapidState = enqueuePendingReplacedRouteQ(rapidState, "a")
+    rapidState = enqueuePendingReplacedRouteQ(rapidState, "ab")
+    const firstReplaceLanded = resolveFeedRouteQuerySync({
+      isRouterReady: true,
+      isComposing: false,
+      routeQ: "a",
+      normalizedInputQ: "ab",
+      normalizedDebouncedQ: "ab",
+      state: rapidState,
+    })
+    expect(firstReplaceLanded.kind).toBe("noop")
+    expect(firstReplaceLanded.nextState).toEqual({
+      lastObservedRouteQ: "a",
+      pendingReplacedRouteQs: ["ab"],
+    })
+
+    // If first replace was cancelled and second ("ab") lands directly, queue drains cleanly
+    const secondLandedDirectly = resolveFeedRouteQuerySync({
+      isRouterReady: true,
+      isComposing: false,
+      routeQ: "ab",
+      normalizedInputQ: "ab",
+      normalizedDebouncedQ: "ab",
+      state: rapidState,
+    })
+    expect(secondLandedDirectly.nextState).toEqual({
+      lastObservedRouteQ: "ab",
+      pendingReplacedRouteQs: [],
+    })
+
+    // 7. Duplicate query param arrays preserve the first non-empty value
+    expect(extractRawRouteQueryValue(["", "ㅅㅍ", "extra"])).toBe("ㅅㅍ")
+    expect(extractRawRouteQueryValue(undefined)).toBe("")
   })
 
-  test("regression: markdownToPlainText strips HTML comments, aq-table/aq-bookmark markers, and HTML tags from search artifacts", async () => {
+  test("regression: replaceShallowRoutePreservingScroll canonicalizes legacy conjoining jamo and redundant empty params without looping", async () => {
+    const calls: Array<{ pathname?: string; query?: Record<string, unknown> }> = []
+    const makeRouter = (query: Record<string, string | string[] | undefined>) =>
+      ({
+        pathname: "/",
+        query,
+        replace: async (url: { pathname?: string; query?: Record<string, unknown> }) => {
+          calls.push(url)
+          return true
+        },
+      }) as any
+
+    // Legacy conjoining jamo URL (?q=%E1%84%89%E1%84%91) MUST replace to compat jamo (?q=%E3%85%85%E3%85%8D)
+    await replaceShallowRoutePreservingScroll(makeRouter({ q: "\u1109\u1111" }), {
+      pathname: "/",
+      query: { q: "\u3145\u314d" },
+    })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.query).toEqual({ q: "\u3145\u314d" })
+
+    // Redundant empty query (?q=) MUST replace to clean /
+    calls.length = 0
+    await replaceShallowRoutePreservingScroll(makeRouter({ q: "" }), {
+      pathname: "/",
+      query: {},
+    })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.query).toEqual({})
+
+    // Already canonical query skips replace cleanly
+    calls.length = 0
+    await replaceShallowRoutePreservingScroll(makeRouter({ q: "\u3145\u314d" }), {
+      pathname: "/",
+      query: { q: "\u3145\u314d", sort: undefined },
+    })
+    expect(calls).toHaveLength(0)
+  })
+
+  test("regression: markdownToPlainText strips HTML comments, table separators, and HTML tags while preserving code generics and URLs", async () => {
     const { markdownToPlainText } = await importMjs<{
       markdownToPlainText: (md: string) => string
     }>("scripts/notion/build-static-artifacts.mjs")
@@ -965,12 +1046,17 @@ test.describe("Section 2, 3, 4: Build-time Shiki/KaTeX/Mermaid HTML, Hangul sear
       "운영 체크리스트",
       '<!-- aq-table {"overflowMode":"normal","columnWidths":[119,192,210]} -->',
       "| 영역 | 항목 |",
-      "| --- | --- |",
+      "| --- | :---: |",
       "| 보안 | 첫줄<br />둘째줄 |",
+      "---",
       '<!-- aq-bookmark {"url":"https://example.com","title":"Docs"} -->',
       "<!-- multi-line",
       "internal comment -->",
-      "클라이언트는 <code>/ws-stomp</code> 로 연결합니다.",
+      "클라이언트는 <code>/ws-stomp</code> 와 [[Stateless란 무엇인가?|Stateless 글]] 로 연결합니다.",
+      "이때 `Origin: <https://front.example.com`과> <https://api.example.com> 헤더를 확인합니다.",
+      "```java",
+      "public interface MemberRepository extends JpaRepository<Member, Long> {}",
+      "```",
     ].join("\n")
 
     const plain = markdownToPlainText(sample)
@@ -981,22 +1067,42 @@ test.describe("Section 2, 3, 4: Build-time Shiki/KaTeX/Mermaid HTML, Hangul sear
     expect(plain).not.toContain("internal comment")
     expect(plain).not.toContain("<code")
     expect(plain).not.toContain("<br")
+    expect(plain).not.toContain("---")
+    expect(plain).not.toContain("[[")
     expect(plain).toContain("운영 체크리스트")
     expect(plain).toContain("/ws-stomp")
+    expect(plain).toContain("Stateless 글")
+    expect(plain).toContain("JpaRepository<Member, Long>")
+    expect(plain).toContain("front.example.com")
+    expect(plain).toContain("https://api.example.com")
 
-    // Verify real generated public/search-chunks/*.json have zero leaked HTML comments
+    // Verify real generated public/search-chunks/*.json have zero leaked HTML comments/separators
+    // and retain code generics + URLs from posts 460 & 463
     const chunksDir = path.resolve(process.cwd(), "public", "search-chunks")
     const chunkFiles = fs.readdirSync(chunksDir).filter((name) => name.startsWith("snippets-") && name.endsWith(".json"))
     expect(chunkFiles.length).toBeGreaterThan(0)
+    const combinedByPostId: Record<string, string> = {}
     for (const fileName of chunkFiles) {
       const content = fs.readFileSync(path.join(chunksDir, fileName), "utf8")
       expect(content).not.toContain("<!--")
       expect(content).not.toContain("aq-table")
       expect(content).not.toContain("aq-bookmark")
+      expect(content).not.toContain("---")
+      Object.assign(combinedByPostId, JSON.parse(content))
     }
+    expect(combinedByPostId["460"]).toContain("JpaRepository<Member, Long>")
+    expect(combinedByPostId["463"]).toContain("front.example.com")
   })
 
   test("regression: Hangul compatibility jamo stays U+3131..U+3163 across normalizeUnicode, URL encoding, and search tokenization", () => {
+    // Exhaustively verify all 51 modern Compatibility Jamo (U+3131..U+3163) stay verbatim through normalizeUnicode
+    // and round-trip cleanly from their NFKC conjoining jamo forms
+    for (let cp = 0x3131; cp <= 0x3163; cp += 1) {
+      const compat = String.fromCodePoint(cp)
+      expect(normalizeUnicode(compat)).toBe(compat)
+      expect(normalizeHangulJamoToCompat(compat.normalize("NFKC"))).toBe(compat)
+    }
+
     // Compatibility jamo (U+3145 U+314D) must NOT turn into conjoining jamo (U+1109 U+1111)
     expect(normalizeUnicode("ㅅㅍ")).toBe("\u3145\u314d")
     expect(normalizeKeywordQuery("  ㅅㅍ  ")).toBe("\u3145\u314d")

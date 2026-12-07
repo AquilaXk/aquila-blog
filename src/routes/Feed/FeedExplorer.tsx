@@ -29,6 +29,8 @@ import type { TPost } from "src/types"
 import { ExplorerCard, FeedBody, FilterContextBar } from "./FeedExplorer.styles"
 import { FEED_EXPLORER_ORDER, shouldRestoreFeedExplorerSession } from "./FeedExplorerRestoreModel"
 import {
+  enqueuePendingReplacedRouteQ,
+  extractRawRouteQueryValue,
   INITIAL_FEED_ROUTE_QUERY_SYNC_STATE,
   resolveFeedFilterSummary,
   resolveFeedRouteQuerySync,
@@ -77,9 +79,7 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
   const { t } = useLanguage()
   const router = useRouter()
   const [q, setQ] = useState(() =>
-    router.isReady && typeof router.query.q === "string"
-      ? normalizeKeywordQuery(router.query.q)
-      : ""
+    router.isReady ? normalizeKeywordQuery(extractRawRouteQueryValue(router.query.q)) : ""
   )
   const [sortOpen, setSortOpen] = useState(false)
   const [sortActiveIndex, setSortActiveIndex] = useState(0)
@@ -95,7 +95,7 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
   const currentTag = normalizeOptionalTagQuery(
     typeof router.query.tag === "string" ? router.query.tag : undefined
   )
-  const rawRouteQ = typeof router.query.q === "string" ? router.query.q : ""
+  const rawRouteQ = extractRawRouteQueryValue(router.query.q)
   const routeQ = normalizeKeywordQuery(rawRouteQ)
   const rawRouteSort = typeof router.query.sort === "string" ? router.query.sort.trim() : ""
   const sortMode: FeedSortMode =
@@ -119,6 +119,9 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
       const desiredQ = normalizeKeywordQuery(nextQ) || undefined
       const desiredSort = nextSort === "latest" ? undefined : nextSort
       const hasRedundantQ = "q" in router.query && !desiredQ
+      const hasNonCanonicalQ =
+        desiredQ !== undefined &&
+        (Array.isArray(router.query.q) || router.query.q !== desiredQ)
       const hasRedundantSort = "sort" in router.query && !desiredSort
       const hasDeprecatedCategory = "category" in router.query
       const tagChanged = nextTag !== currentTag
@@ -127,6 +130,7 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
         routeQ === (desiredQ ?? "") &&
         sortMode === nextSort &&
         !hasRedundantQ &&
+        !hasNonCanonicalQ &&
         !hasRedundantSort &&
         !hasDeprecatedCategory &&
         !tagChanged
@@ -136,10 +140,10 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
 
       const nextDesiredRouteQ = desiredQ ?? ""
       if (nextDesiredRouteQ !== routeQ) {
-        routeQuerySyncStateRef.current = {
-          ...routeQuerySyncStateRef.current,
-          pendingReplacedRouteQ: nextDesiredRouteQ,
-        }
+        routeQuerySyncStateRef.current = enqueuePendingReplacedRouteQ(
+          routeQuerySyncStateRef.current,
+          nextDesiredRouteQ
+        )
       }
       const {
         category: _deprecatedCategory,
@@ -229,8 +233,11 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
     enabled: router.isReady,
   })
   const handleRestoreSortMode = useCallback(
-    (nextSort: FeedSortMode) => {
-      replaceExploreRouteQuery({ nextSort, nextQ: normalizedQuery || routeQ })
+    (nextSort: FeedSortMode, restoredQ?: string) => {
+      replaceExploreRouteQuery({
+        nextSort,
+        nextQ: routeQ || normalizedQuery || restoredQ || "",
+      })
     },
     [normalizedQuery, replaceExploreRouteQuery, routeQ]
   )
@@ -359,6 +366,7 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
   )
 
   const handleClearFilters = useCallback(() => {
+    setIsComposing(false)
     setQ("")
     replaceExploreRouteQuery({
       nextQ: "",
@@ -436,7 +444,10 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
           <SearchInput
             inputRef={searchInputRef}
             value={q}
-            onClear={() => setQ("")}
+            onClear={() => {
+              setIsComposing(false)
+              setQ("")
+            }}
             onChange={(event) => setQ(event.target.value)}
             onCompositionStart={() => setIsComposing(true)}
             onCompositionEnd={() => setIsComposing(false)}

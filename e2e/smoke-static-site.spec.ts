@@ -359,8 +359,10 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     await expect(statelessCard).toBeVisible()
     await expect(statelessCard).not.toContainText("<!--")
     await expect(statelessCard).not.toContainText("aq-table")
+    await expect(statelessCard).not.toContainText("---")
 
-    // 2. Typing compatibility jamo ㅅㅍ from / writes compat jamo (%E3%85%85%E3%85%8D), not conjoining (%E1%84%89%E1%84%91), and survives reload
+    // 2. Typing compatibility jamo ㅅㅍ from / writes compat jamo (%E3%85%85%E3%85%8D), not conjoining (%E1%84%89%E1%84%91),
+    //    survives reload, and survives post navigation + browser Back (session restore)
     await page.goto("/")
     await searchInput.fill("ㅅㅍ")
     await expect(page).toHaveURL(/\?q=%E3%85%85%E3%85%8D/)
@@ -368,18 +370,33 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     await expect(statelessCard).toBeVisible()
     await expect(statelessCard).not.toContainText("<!--")
     await expect(statelessCard).not.toContainText("aq-table")
+    await expect(statelessCard).not.toContainText("---")
 
     await page.reload()
     await expect(searchInput).toHaveValue("ㅅㅍ")
     await expect(page).toHaveURL(/\?q=%E3%85%85%E3%85%8D/)
     await expect(statelessCard).toBeVisible()
 
-    // 3. Legacy conjoining jamo URL (?q=%E1%84%89%E1%84%91) still restores normalized compat jamo input & results
-    await page.goto("/?q=%E1%84%89%E1%84%91")
+    await statelessCard.locator("a").first().click()
+    await expect(page).toHaveURL(/\/posts\//)
+    await page.goBack()
     await expect(searchInput).toHaveValue("ㅅㅍ")
+    await expect(page).toHaveURL(/\?q=%E3%85%85%E3%85%8D/)
     await expect(statelessCard).toBeVisible()
 
-    // 4. Direct entry to unresolved wikilink fallback URL (/?q=Unknown%20Topic) keeps query without wiping to /
+    // 3. Legacy conjoining jamo URL (?q=%E1%84%89%E1%84%91) restores compat jamo input & canonicalizes URL to %E3%85%85%E3%85%8D
+    await page.goto("/?q=%E1%84%89%E1%84%91")
+    await expect(searchInput).toHaveValue("ㅅㅍ")
+    await expect(page).toHaveURL(/\?q=%E3%85%85%E3%85%8D/)
+    expect(page.url()).not.toContain("%E1%84%89%E1%84%91")
+    await expect(statelessCard).toBeVisible()
+
+    // 4. Redundant empty query (/?q=) canonicalizes cleanly to /
+    await page.goto("/?q=")
+    await expect(searchInput).toHaveValue("")
+    await expect(page).toHaveURL(/\/$/)
+
+    // 5. Direct entry to unresolved wikilink fallback URL (/?q=Unknown%20Topic) keeps query without wiping to /
     await page.goto("/?q=Unknown%20Topic")
     await expect(searchInput).toHaveValue("Unknown Topic")
     await expect(page).toHaveURL(/\?q=Unknown(%20|\+)Topic/)

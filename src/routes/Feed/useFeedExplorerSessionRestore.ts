@@ -58,7 +58,7 @@ type UseFeedExplorerSessionRestoreOptions = {
   q: string
   router: NextRouter
   setQ: Dispatch<SetStateAction<string>>
-  setSortMode?: (nextSort: FeedSortMode) => void
+  setSortMode?: (nextSort: FeedSortMode, restoredQ?: string) => void
   sortMode: FeedSortMode
 }
 
@@ -248,7 +248,7 @@ export const useFeedExplorerSessionRestore = ({
       setQ(restored.q)
     }
     if (restored.sortMode && !hasExplicitRouteSort) {
-      setSortMode?.(restored.sortMode)
+      setSortMode?.(restored.sortMode, restored.q)
     }
 
     const restoredSnapshot = parseFeedExplorerRestoreSnapshot(

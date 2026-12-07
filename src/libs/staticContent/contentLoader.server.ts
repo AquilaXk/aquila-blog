@@ -65,22 +65,41 @@ const toTimestamp = (value: string | null | undefined): number => {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
-const markdownToPlainText = (markdown: string): string =>
-  markdown
+const markdownToPlainText = (markdown: string): string => {
+  const codeSlots: string[] = []
+  const stashCode = (raw: string): string => {
+    const idx = codeSlots.length
+    codeSlots.push(raw)
+    return `\uE030CODE${idx}\uE031`
+  }
+
+  let text = markdown
+    .replace(/\r\n/g, "\n")
     .replace(/```mermaid[\s\S]*?```/gi, " ")
     .replace(/```[\s\S]*?```/g, (block) =>
-      block.replace(/^```[^\n]*\n?/, "").replace(/\n?```$/, "")
+      stashCode(block.replace(/^```[^\n]*\n?/, "").replace(/\n?```$/, ""))
     )
     .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/`([^`\n]+)`/g, (_, inner: string) => stashCode(inner))
+    .replace(/<((?:https?:\/\/|mailto:)[^>\s]+)>/gi, "$1")
     .replace(/\{\{color:[^|}]+\|([^}]+)\}\}/g, "$1")
     .replace(/:::[a-zA-Z0-9_-]+[^\n]*/g, " ")
     .replace(/:::/g, " ")
+    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+    .replace(/\[\[([^\]]+)\]\]/g, "$1")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/<\/?[a-zA-Z][^>]*>/g, " ")
+    .replace(/^[ \t]*\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*:?-{3,}:?[ \t]*\|?[ \t]*$/gm, " ")
+    .replace(/^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$/gm, " ")
+    .replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*)?\s*\/?>/g, " ")
     .replace(/[#>*_`~|]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
+
+  if (codeSlots.length > 0) {
+    text = text.replace(/\uE030CODE(\d+)\uE031/g, (_, idx: string) => codeSlots[Number(idx)] ?? "")
+  }
+
+  return text.replace(/\s+/g, " ").trim()
+}
 
 const normalizeImageMetadataMap = (
   raw: unknown

@@ -2,6 +2,26 @@
 
 All notable changes to `AquilaLog (aquila-blog)` are documented in this file.
 
+## [0.2.0] - 2026-12-07
+
+### Highlights
+
+빌드 타임 정적 렌더링(Shiki·KaTeX·Mermaid SVG)·분할 역색인 초성 검색·정적 `1200x630` OG PNG·태그 아카이브(`/tags`)·내보내기 무결성 게이트를 도입하고 공개 에디토리얼·본문·쇼케이스 전 표면의 타이포그래피 위계를 단일 표준 스케일로 통일한 마이너 릴리즈다.
+
+### Features
+
+- **Notion 동기화·미디어 파이프라인 고도화**: `synced_block` 원본 블록 재귀 조회(순환 차단), `heading_4`·토글 헤딩·`file`/`pdf`/`audio`/`link_preview`/`link_to_page`·`mention`·표 행/열 헤더 변환, Notion 업로드 미디어 1시간 만료 서명 URL 로컬 미러링(`public/post-media/`), SHA-256 검증 증분 캐시(`actions/cache@v6.1.0` 연계), 예약 발행(`PublishedAt <= now`) 필터, 3 req/s 레이트 리미터·지터 백오프, `sharp` EXIF 제거·WebP 최적화·고아 자산 정리, 한/영 혼합 읽기 시간 통일, 빌드 타임 `:::bookmark` OG 언펄을 추가했다.
+- **빌드 타임 렌더링·분할 검색·Mermaid SVG**: `getStaticProps`에서 마크다운·KaTeX·`shiki` 코드 하이라이팅·각주·위키링크를 사전 렌더링하고 경량 `StaticPostHtmlRenderer`로 분리했다. `minisearch` 분할 청크 역색인(`public/search-chunks/`)과 한글 초성·자모 검색, 정적 Mermaid SVG 사전 렌더링(35개) + 기존 팬·줌 오버레이 연결을 적용했다.
+- **SEO·정적 OG·피드·LLM 배포**: 빌드 타임 정적 `1200x630` OG PNG(`public/og/site-default.png`, CI `fonts-noto-cjk` 설치 포함), 크롤링 가능한 정적 태그 아카이브(`/tags`, `/tags/[tag]`) 및 태그별 RSS 39건, `rss.xml`·`feed.json` 본문·`<enclosure>`·`rss.xsl`, `llms-full.txt`·글별 원문 `.md`를 생성한다.
+- **독자 UX·콘텐츠 그래프·무결성 게이트**: `[[위키링크]]` 빌드 타임 역링크(`PostDetailBacklinksSection`)와 호버 프리뷰 팝오버, GitHub Discussions 기반 지연 로딩 `giscus` 댓글 위젯(`PostDetailCommentsSection`), 정적 `out/` 깨진 링크·앵커·이미지·고아 에셋 검증 게이트(`yarn check:export-integrity`)를 추가했다.
+- **전 표면 타이포그래피 위계 표준화**: 공개 에디토리얼(`/`, `/posts/[id]`, `/tags`, `/series`, `/about` 등)과 마크다운 본문(`h1`~`h6`, 각주 `h2`, 표 헤더), 제품 쇼케이스(`/projects`, `/company`, `/download`, `/easysubway`)의 폰트 크기·굵기·위계를 표준 Tailwind 스케일로 통일하고 죽은 타이포 토큰(`postTitleFontSize`, `designTokens`)을 정리했다.
+
+### Fixes & Hardening
+
+- 정적 마크다운 렌더러의 각주 링크·`#앵커`·`mailto:`·중첩/역순 인라인 구문·표 `<br />` 처리 및 피드 HTML `javascript:` 차단·인라인 코드 `*` 보존을 보강했다.
+- 직접 `/?q=...` 진입 시 초기 하이드레이션 쿼리 소실, 중첩 `router.replace` FIFO 경합, 구 조합용 자모 URL(`%E1%84%89%E1%84%91`) 정규화, 검색 스니펫 HTML 주석·표 구분선 노출 및 코드 제네릭/URL 손상을 수정했다.
+- `/tags`·`/tags/[tag]` 헤딩 굵기 누락(`400`)·키커 역전, `PinnedPosts`·`RelatedSection`·각주 `h2` 위계 역전, 모바일 표 헤더 특이도 충돌, 피드 상태 UI 헤딩 건너뜀(`h1 -> h3`)을 수정했다.
+
 ## [0.1.0] - 2026-12-07
 
 ### Highlights
@@ -31,4 +51,5 @@ All notable changes to `AquilaLog (aquila-blog)` are documented in this file.
 - 홈서버 동적 백엔드(`/api/*`, 관리자 스튜디오 `/admin/*`, 실시간 에디터)를 제거하고 Notion 데이터베이스 + GitHub Pages 정적 호스팅 모델로 전환했다. 기존 플랫폼 코드는 `chore/archive-homeserver-platform` 브랜치에서 확인할 수 있다.
 - 별도 분리 저장소 `AquilaXk/aquila-blog-web`을 폐기하고 `AquilaXk/aquila-blog` 단일 저장소로 통합했다.
 
+[0.2.0]: https://github.com/AquilaXk/aquila-blog/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/AquilaXk/aquila-blog/releases/tag/v0.1.0

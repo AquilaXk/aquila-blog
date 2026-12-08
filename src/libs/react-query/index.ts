@@ -58,10 +58,20 @@ export const HydrationBoundary = ({
 }) => {
   const client = useContext(QueryClientContext)
   const hydratedRef = useRef<unknown>(null)
+  const pendingNotifyKeysRef = useRef<string[]>([])
   if (state && hydratedRef.current !== state) {
-    client.hydrate(state)
+    const hydratedKeys = client.hydrate(state, { notify: false })
+    if (hydratedKeys.length > 0) {
+      pendingNotifyKeysRef.current.push(...hydratedKeys)
+    }
     hydratedRef.current = state
   }
+  useEffect(() => {
+    if (pendingNotifyKeysRef.current.length === 0) return
+    const keysToNotify = pendingNotifyKeysRef.current
+    pendingNotifyKeysRef.current = []
+    client.notifyKeys(keysToNotify)
+  }, [client, state])
   return createElement(QueryClientContext.Provider, { value: client }, children)
 }
 
@@ -124,11 +134,11 @@ export const useQuery = <TData = unknown, TSelected = TData>(
   const hasEntryData = entry.data !== undefined
   const initialDataOption = options.initialData
   const resolvedInitialData = useMemo(() => {
-    if (hasEntryData) return undefined
+    if (hasEntryData || !keyHash) return undefined
     return typeof initialDataOption === "function"
       ? (initialDataOption as () => TData | undefined)()
       : initialDataOption
-  }, [hasEntryData, initialDataOption])
+  }, [hasEntryData, initialDataOption, keyHash])
   const hasInitialData = resolvedInitialData !== undefined
 
   const rawData = (hasEntryData ? entry.data : resolvedInitialData) as TData | undefined
@@ -215,6 +225,8 @@ export const useQuery = <TData = unknown, TSelected = TData>(
   const isPending = !hasData && !isError
   const isSuccess = hasData && !isError
 
+  const refetch = useCallback(() => executeFetch(mountAbortRef.current?.signal), [executeFetch])
+
   return {
     data: selectedData,
     error: entry.error,
@@ -223,7 +235,7 @@ export const useQuery = <TData = unknown, TSelected = TData>(
     isError,
     isFetching: entry.isFetching,
     isRefetchError: entry.isRefetchError,
-    refetch: () => executeFetch(mountAbortRef.current?.signal),
+    refetch,
   }
 }
 
@@ -466,6 +478,8 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
   const isPending = !hasData && !isError
   const isSuccess = hasData && !isError
 
+  const refetch = useCallback(() => fetchPages(mountAbortRef.current?.signal), [fetchPages])
+
   return {
     data,
     error: entry.error,
@@ -478,6 +492,6 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
     isFetchingNextPage: entry.isFetchingNextPage,
     isFetchNextPageError: entry.isFetchNextPageError,
     fetchNextPage,
-    refetch: () => fetchPages(mountAbortRef.current?.signal),
+    refetch,
   }
 }

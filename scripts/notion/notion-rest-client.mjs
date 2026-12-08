@@ -134,12 +134,17 @@ export const createNotionRestClient = (
   } = {}
 ) => {
   const normalizedBase = baseUrl.replace(/\/+$/, "")
+  const resolveNonNegativeInt = (value, fallback) =>
+    typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : fallback
+
   const maxRetries =
-    retry === false ? 0 : Math.max(0, Math.trunc(retry?.maxRetries ?? DEFAULT_MAX_RETRIES))
-  const baseDelayMs =
-    retry === false ? 0 : Math.max(0, Math.trunc(retry?.initialRetryDelayMs ?? DEFAULT_RETRY_BASE_MS))
+    retry === false ? 0 : resolveNonNegativeInt(retry?.maxRetries, DEFAULT_MAX_RETRIES)
   const maxDelayMs =
-    retry === false ? 0 : Math.max(baseDelayMs, Math.trunc(retry?.maxRetryDelayMs ?? DEFAULT_RETRY_MAX_MS))
+    retry === false ? 0 : resolveNonNegativeInt(retry?.maxRetryDelayMs, DEFAULT_RETRY_MAX_MS)
+  const baseDelayMs =
+    retry === false
+      ? 0
+      : Math.min(maxDelayMs, resolveNonNegativeInt(retry?.initialRetryDelayMs, DEFAULT_RETRY_BASE_MS))
 
   const request = async ({ method, pathname, query, body, formData, buildFormData }) => {
     const url = new URL(`${normalizedBase}${pathname}`)

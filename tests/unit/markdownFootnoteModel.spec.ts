@@ -192,3 +192,52 @@ test("preserves leading indentation on the first non-blank line of a footnote de
   expect(model.footnotes[1]?.content).toBe("    const z = 3")
 })
 
+test("tracks CommonMark tab-stop columns across stripped ancestor blockquote prefixes", () => {
+  const model = createModel([
+    "인용 탭[^bqtab], 바로 탭[^bqdirect], 이중 인용 탭[^bq2tab].",
+    "",
+    "> [^bqtab]: first",
+    ">",
+    "> \t\tparagraphText",
+    "",
+    "> [^bqdirect]: first",
+    ">",
+    ">\t\tparagraphDirect",
+    "",
+    "> > [^bq2tab]: first",
+    "> >",
+    "> > \t\tindentedCode",
+  ].join("\n"))
+
+  expect(model.footnotes).toHaveLength(3)
+  expect(model.footnotes[0]?.content).toBe("first\n\n  paragraphText")
+  expect(model.footnotes[1]?.content).toBe("first\n\n  paragraphDirect")
+  expect(model.footnotes[2]?.content).toBe("first\n\n\tindentedCode")
+})
+
+test("resolves cross-segment ordinary link definitions referenced by blockquoted footnotes even when both segments contain footnotes", () => {
+  const model = createModel([
+    "본문 참조[^quoted].",
+    "",
+    "> [^quoted]: [문서][guide] 및 [참고][ext]",
+    "",
+    ":::toggle 보조",
+    "보조 본문[^other]",
+    "",
+    "[^other]: 보조 각주",
+    "",
+    "> [guide]: /guide",
+    "> \"Guide Title\"",
+    ":::",
+    "",
+    ":::callout 메모",
+    "[ext]: /ext",
+    ":::",
+  ].join("\n"))
+
+  expect(model.footnotes[0]?.identifier).toBe("quoted")
+  expect(model.footnotes[0]?.content).toContain("[문서][guide] 및 [참고][ext]")
+  expect(model.footnotes[0]?.content).toContain('[guide]: /guide\n"Guide Title"')
+  expect(model.footnotes[0]?.content).toContain("[ext]: /ext")
+})
+

@@ -52,13 +52,18 @@ export const DEFAULT_PENDING_ENTRY: QueryEntry = Object.freeze({
   isRefetchError: false,
 })
 
+const isPlainObject = (value: object): value is Record<string, unknown> => {
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
 const canonicalizeValue = (value: unknown): unknown => {
   if (value === null || typeof value !== "object") return value
   if (Array.isArray(value)) return value.map(canonicalizeValue)
-  const record = value as Record<string, unknown>
+  if (!isPlainObject(value)) return value
   const sorted: Record<string, unknown> = {}
-  for (const key of Object.keys(record).sort()) {
-    const val = record[key]
+  for (const key of Object.keys(value).sort()) {
+    const val = value[key]
     if (val !== undefined) {
       sorted[key] = canonicalizeValue(val)
     }
@@ -101,16 +106,15 @@ const partialMatchValue = (candidate: unknown, target: unknown): boolean => {
 
 const matchesQueryKeyFilter = (
   candidateKeyHash: string,
-  targetKey: QueryKey,
   targetHash: string,
+  parsedTarget: unknown,
   exact: boolean
 ): boolean => {
   if (exact) return candidateKeyHash === targetHash
   if (candidateKeyHash === targetHash) return true
   try {
     const parsedCandidate: unknown = JSON.parse(candidateKeyHash)
-    const canonicalTarget = canonicalizeValue(targetKey)
-    return partialMatchValue(parsedCandidate, canonicalTarget)
+    return partialMatchValue(parsedCandidate, parsedTarget)
   } catch {
     return false
   }
@@ -164,6 +168,17 @@ export class QueryClient {
   }
 
   beginFetch(keyHash: string, externalSignal?: AbortSignal): FetchHandle {
+    if (externalSignal?.aborted) {
+      const abortedController = new AbortController()
+      abortedController.abort()
+      return {
+        seq: 0,
+        signal: abortedController.signal,
+        isCurrent: () => false,
+        finish: () => {},
+      }
+    }
+
     this.cancelActiveFetch(keyHash)
 
     const seq = ++this.fetchSeqCounter
@@ -189,11 +204,7 @@ export class QueryClient {
     }
 
     if (externalSignal) {
-      if (externalSignal.aborted) {
-        onExternalAbort()
-      } else {
-        externalSignal.addEventListener("abort", onExternalAbort, { once: true })
-      }
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true })
     }
 
     return {
@@ -271,22 +282,26 @@ export class QueryClient {
     const targetKey = options?.queryKey
     const targetHash = targetKey ? hashQueryKey(targetKey) : null
     const exact = options?.exact ?? false
+    const parsedTarget: unknown = !exact && targetHash ? JSON.parse(targetHash) : undefined
     const matchedRefetchers: Array<() => Promise<unknown>> = []
     for (const [keyHash, refetchers] of this.activeRefetchers.entries()) {
-      if (targetKey && targetHash && !matchesQueryKeyFilter(keyHash, targetKey, targetHash, exact)) {
+      if (targetHash && !matchesQueryKeyFilter(keyHash, targetHash, parsedTarget, exact)) {
         continue
       }
-      for (const refetch of refetchers) {
-        matchedRefetchers.push(refetch)
+      const primaryRefetcher = refetchers.values().next().value
+      if (primaryRefetcher) {
+        matchedRefetchers.push(primaryRefetcher)
       }
     }
     await Promise.all(matchedRefetchers.map((refetch) => refetch().catch(() => undefined)))
   }
 
-  hydrate(state: unknown): void {
-    if (!state || typeof state !== "object") return
+  hydrate(state: unknown, options?: { notify?: boolean }): string[] {
+    if (!state || typeof state !== "object") return []
     const candidate = state as Partial<DehydratedState>
-    if (!Array.isArray(candidate.queries)) return
+    if (!Array.isArray(candidate.queries)) return []
+    const notify = options?.notify ?? true
+    const hydratedKeys: string[] = []
     for (const item of candidate.queries) {
       if (!item || typeof item.keyHash !== "string" || item.data === undefined) continue
       const existing = this.entries.get(item.keyHash)
@@ -301,6 +316,17 @@ export class QueryClient {
         isFetchNextPageError: false,
         isRefetchError: false,
       })
+      hydratedKeys.push(item.keyHash)
+      if (notify) {
+        this.emit(item.keyHash)
+      }
+    }
+    return hydratedKeys
+  }
+
+  notifyKeys(keyHashes: readonly string[]): void {
+    for (const keyHash of keyHashes) {
+      this.emit(keyHash)
     }
   }
 

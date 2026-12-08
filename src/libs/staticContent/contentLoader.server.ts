@@ -48,10 +48,11 @@ export const splitFrontmatter = (raw: string): { data: RawFrontmatter; body: str
   const normalized = raw.replace(/^\uFEFF/, "")
   const match = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n([\s\S]*)|$)/)
   if (!match) return { data: {}, body: normalized.trim() }
-  const rawHeader = match[1]!.trim()
-  if (Buffer.byteLength(rawHeader, "utf8") > MAX_FRONTMATTER_BYTES) {
+  const rawSlice = match[1]!
+  if (Buffer.byteLength(rawSlice, "utf8") > MAX_FRONTMATTER_BYTES) {
     throw new Error(`Frontmatter exceeds ${MAX_FRONTMATTER_BYTES} bytes`)
   }
+  const rawHeader = rawSlice.trim()
   const parsed: unknown = JSON.parse(rawHeader)
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Frontmatter JSON must be a plain object")

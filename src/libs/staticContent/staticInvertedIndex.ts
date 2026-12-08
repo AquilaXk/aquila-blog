@@ -120,8 +120,8 @@ export const isValidSerializedInvertedIndex = (value: unknown): value is Seriali
   let totalTriplets = 0
   for (let i = 0; i < cand.terms.length; i += 1) {
     const term = cand.terms[i]
-    if (typeof term !== "string") return false
-    if (i > 0 && term < prevTerm) return false
+    if (typeof term !== "string" || term.length === 0) return false
+    if (i > 0 && term <= prevTerm) return false
     prevTerm = term
 
     const posting = cand.postings[i]

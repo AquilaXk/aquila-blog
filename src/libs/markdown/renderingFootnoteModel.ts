@@ -14,7 +14,7 @@ type MarkdownAstNode = {
 
 type MarkdownCapableSegment = Extract<MarkdownSegment, { content: string }>
 type ParsedSegment = { index: number; segment: MarkdownCapableSegment; tree: MarkdownAstNode }
-type DefinitionRecord = { node: MarkdownAstNode; raw: string; blockquoteDepth: number }
+type DefinitionRecord = { node: MarkdownAstNode; raw: string; blockquoteDepth: number; segmentIndex: number }
 type ReferenceRecord = { segmentIndex: number; node: MarkdownAstNode }
 type CombinedSegmentRange = { segmentIndex: number; start: number; end: number }
 type SourcePatch = { start: number; end: number; replacement: string }
@@ -77,12 +77,19 @@ const applySourcePatches = (markdown: string, patches: SourcePatch[]) =>
     .sort((left, right) => right.start - left.start)
     .reduce((result, patch) => `${result.slice(0, patch.start)}${patch.replacement}${result.slice(patch.end)}`, markdown)
 
-const stripOneBlockquotePrefix = (line: string): string => {
+type StripBlockquoteResult = {
+  text: string
+  column: number
+}
+
+const stripOneBlockquotePrefix = (line: string, startColumn = 0): StripBlockquoteResult => {
   let index = 0
-  let column = 0
-  while (index < line.length && column < 3) {
+  let indentSpaces = 0
+  let column = startColumn
+  while (index < line.length && indentSpaces < 3) {
     const code = line.charCodeAt(index)
     if (code === 32) {
+      indentSpaces += 1
       column += 1
       index += 1
     } else {
@@ -90,7 +97,7 @@ const stripOneBlockquotePrefix = (line: string): string => {
     }
   }
   if (index >= line.length || line.charCodeAt(index) !== 62) {
-    return line
+    return { text: line, column: startColumn }
   }
   index += 1
   column += 1
@@ -98,45 +105,56 @@ const stripOneBlockquotePrefix = (line: string): string => {
     const nextCode = line.charCodeAt(index)
     if (nextCode === 32) {
       index += 1
+      column += 1
     } else if (nextCode === 9) {
       const tabWidth = 4 - (column % 4)
       const remaining = tabWidth - 1
-      return (remaining > 0 ? " ".repeat(remaining) : "") + line.slice(index + 1)
+      column += 1
+      return {
+        text: (remaining > 0 ? " ".repeat(remaining) : "") + line.slice(index + 1),
+        column,
+      }
     }
   }
-  return line.slice(index)
+  return { text: line.slice(index), column }
 }
 
-const stripAncestorBlockquotes = (line: string, blockquoteDepth: number): string => {
-  let result = line
+const stripAncestorBlockquotes = (line: string, blockquoteDepth: number): StripBlockquoteResult => {
+  let current: StripBlockquoteResult = { text: line, column: 0 }
   for (let depth = 0; depth < blockquoteDepth; depth += 1) {
-    result = stripOneBlockquotePrefix(result)
+    const next = stripOneBlockquotePrefix(current.text, current.column)
+    if (next.text === current.text && next.column === current.column) break
+    current = next
   }
-  return result
+  return current
 }
 
 const stripAncestorBlockquotesFromDefinitionRaw = (raw: string, blockquoteDepth: number): string => {
   if (blockquoteDepth <= 0) return raw
   const normalized = raw.replace(/\r\n?/g, "\n")
   const lines = normalized.split("\n")
-  return [lines[0] ?? "", ...lines.slice(1).map((line) => stripAncestorBlockquotes(line, blockquoteDepth))].join(
-    "\n"
-  )
+  return [
+    lines[0] ?? "",
+    ...lines.slice(1).map((line) => stripAncestorBlockquotes(line, blockquoteDepth).text),
+  ].join("\n")
 }
 
-const dedentContinuationLine = (line: string): string => {
+const dedentContinuationLine = (line: string, startColumn = 0): string => {
   let index = 0
-  let column = 0
-  while (index < line.length && column < 4) {
+  let removed = 0
+  let column = startColumn
+  while (index < line.length && removed < 4) {
     const code = line.charCodeAt(index)
     if (code === 32) {
+      removed += 1
       column += 1
       index += 1
     } else if (code === 9) {
       const tabAdvance = 4 - (column % 4)
-      if (column + tabAdvance > 4) {
-        return " ".repeat(column + tabAdvance - 4) + line.slice(index + 1)
+      if (removed + tabAdvance > 4) {
+        return " ".repeat(removed + tabAdvance - 4) + line.slice(index + 1)
       }
+      removed += tabAdvance
       column += tabAdvance
       index += 1
     } else {
@@ -150,9 +168,10 @@ const extractFootnoteDefinitionBody = (raw: string, blockquoteDepth = 0): string
   const normalized = raw.replace(/\r\n?/g, "\n")
   const lines = normalized.split("\n")
   const firstLine = (lines[0] ?? "").replace(FOOTNOTE_LABEL_PREFIX_RE, "")
-  const restLines = lines
-    .slice(1)
-    .map((line) => dedentContinuationLine(stripAncestorBlockquotes(line, blockquoteDepth)))
+  const restLines = lines.slice(1).map((line) => {
+    const stripped = stripAncestorBlockquotes(line, blockquoteDepth)
+    return dedentContinuationLine(stripped.text, stripped.column)
+  })
   const bodyLines = [firstLine, ...restLines]
   let start = 0
   while (start < bodyLines.length && bodyLines[start]!.trim() === "") {
@@ -241,12 +260,27 @@ export const createDocumentFootnoteModel = ({
       if (node.type === "footnoteDefinition" && node.identifier && !footnoteDefinitions.has(node.identifier)) {
         const offsets = getOffsets(node)
         const raw = offsets ? parsed.segment.content.slice(offsets.start, offsets.end) : ""
-        footnoteDefinitions.set(node.identifier, { node, raw, blockquoteDepth })
+        footnoteDefinitions.set(node.identifier, {
+          node,
+          raw,
+          blockquoteDepth,
+          segmentIndex: parsed.index,
+        })
       }
       if (node.type === "definition" && node.identifier && !ordinaryDefinitions.has(node.identifier)) {
         const offsets = getOffsets(node)
-        const raw = offsets ? parsed.segment.content.slice(offsets.start, offsets.end).trim() : ""
-        ordinaryDefinitions.set(node.identifier, { node, raw, blockquoteDepth })
+        const raw = offsets
+          ? stripAncestorBlockquotesFromDefinitionRaw(
+              parsed.segment.content.slice(offsets.start, offsets.end),
+              blockquoteDepth
+            ).trim()
+          : ""
+        ordinaryDefinitions.set(node.identifier, {
+          node,
+          raw,
+          blockquoteDepth,
+          segmentIndex: parsed.index,
+        })
       }
     })
   }
@@ -256,7 +290,6 @@ export const createDocumentFootnoteModel = ({
   }
 
   const parsedIndices = new Set(parsedSegments.map((item) => item.index))
-  const externalOrdinaryDefTexts: string[] = []
   segments.forEach((segment, index) => {
     if (parsedIndices.has(index) || !isMarkdownCapableSegment(segment)) return
     const { content } = segment
@@ -264,24 +297,40 @@ export const createDocumentFootnoteModel = ({
     visitNodes(parseMarkdownAst(content), (node, blockquoteDepth) => {
       if (node.type === "definition" && node.identifier && !ordinaryDefinitions.has(node.identifier)) {
         const offsets = getOffsets(node)
-        const raw = offsets ? content.slice(offsets.start, offsets.end).trim() : ""
-        ordinaryDefinitions.set(node.identifier, { node, raw, blockquoteDepth })
-        if (raw) externalOrdinaryDefTexts.push(raw)
+        const raw = offsets
+          ? stripAncestorBlockquotesFromDefinitionRaw(
+              content.slice(offsets.start, offsets.end),
+              blockquoteDepth
+            ).trim()
+          : ""
+        ordinaryDefinitions.set(node.identifier, {
+          node,
+          raw,
+          blockquoteDepth,
+          segmentIndex: index,
+        })
       }
     })
   })
-  if (externalOrdinaryDefTexts.length > 0) {
-    const suffix = externalOrdinaryDefTexts.join("\n\n")
+  if (ordinaryDefinitions.size > 0) {
     for (const [identifier, record] of footnoteDefinitions.entries()) {
+      const otherSegmentDefs: string[] = []
+      for (const def of ordinaryDefinitions.values()) {
+        if (def.segmentIndex !== record.segmentIndex && def.raw) {
+          otherSegmentDefs.push(def.raw)
+        }
+      }
+      if (otherSegmentDefs.length === 0) continue
       const sourceText = stripAncestorBlockquotesFromDefinitionRaw(record.raw, record.blockquoteDepth)
       if (!sourceText) continue
-      const reparsed = parseMarkdownAst(`${sourceText}\n\n${suffix}`)
+      const reparsed = parseMarkdownAst(`${sourceText}\n\n${otherSegmentDefs.join("\n\n")}`)
       visitNodes(reparsed, (node) => {
         if (node.type === "footnoteDefinition" && node.identifier === identifier) {
           footnoteDefinitions.set(identifier, {
             node,
             raw: record.raw,
             blockquoteDepth: record.blockquoteDepth,
+            segmentIndex: record.segmentIndex,
           })
         }
       })

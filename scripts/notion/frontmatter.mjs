@@ -18,10 +18,11 @@ export const parseJsonFrontmatter = (raw) => {
   if (!match) {
     return { data: {}, body: text.trim(), hasFrontmatter: false }
   }
-  const rawHeader = match[1].trim()
-  if (Buffer.byteLength(rawHeader, "utf8") > MAX_FRONTMATTER_BYTES) {
+  const rawSlice = match[1]
+  if (Buffer.byteLength(rawSlice, "utf8") > MAX_FRONTMATTER_BYTES) {
     throw new Error(`Frontmatter exceeds ${MAX_FRONTMATTER_BYTES} bytes`)
   }
+  const rawHeader = rawSlice.trim()
   const parsed = JSON.parse(rawHeader)
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Frontmatter JSON must be a plain object")

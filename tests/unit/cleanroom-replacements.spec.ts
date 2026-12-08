@@ -14,6 +14,7 @@ import {
   createQueryClient,
   dehydrate,
   hashQueryKey,
+  HydrationBoundary,
   QueryClientProvider,
   useInfiniteQuery,
   useQuery,
@@ -210,6 +211,18 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     expect(
       isValidSerializedInvertedIndex({
         ...payload,
+        terms: ["architecture", "jwt", "jwt"],
+      })
+    ).toBe(false)
+    expect(
+      isValidSerializedInvertedIndex({
+        ...payload,
+        terms: ["", "architecture", "jwt"],
+      })
+    ).toBe(false)
+    expect(
+      isValidSerializedInvertedIndex({
+        ...payload,
         postings: [null, [1, 0, 1], [0, 1, 2]],
       })
     ).toBe(false)
@@ -347,6 +360,65 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     expect(client.getEntry(keyHash).isFetching).toBe(true)
     second.finish()
     expect(client.getEntry(keyHash).isFetching).toBe(false)
+
+    // Date objects preserve distinct canonical hashes; undefined prefix elements match canonical null
+    expect(hashQueryKey(["date", new Date("2026-01-01T00:00:00.000Z")])).not.toBe(
+      hashQueryKey(["date", new Date("2026-01-02T00:00:00.000Z")])
+    )
+    let undefPrefixCalls = 0
+    const unregUndef = client.registerRefetcher(
+      hashQueryKey(["posts", undefined, "page1"]),
+      async () => {
+        undefPrefixCalls += 1
+      }
+    )
+    await client.invalidateQueries({ queryKey: ["posts", undefined], exact: false })
+    expect(undefPrefixCalls).toBe(1)
+    unregUndef()
+
+    // Multiple refetchers on the same keyHash deduplicate to a single refetch
+    let dupRefetchCalls = 0
+    const dupKeyHash = hashQueryKey(["dup-key"])
+    const unregDup1 = client.registerRefetcher(dupKeyHash, async () => {
+      dupRefetchCalls += 1
+    })
+    const unregDup2 = client.registerRefetcher(dupKeyHash, async () => {
+      dupRefetchCalls += 1
+    })
+    await client.invalidateQueries({ queryKey: ["dup-key"], exact: true })
+    expect(dupRefetchCalls).toBe(1)
+    unregDup1()
+    unregDup2()
+
+    // Direct hydrate() notifies existing listeners on transitioned keys
+    let hydrateNotifications = 0
+    const hydrateTargetHash = hashQueryKey(["hydrate-live"])
+    const unsubHydrate = client.subscribe(hydrateTargetHash, () => {
+      hydrateNotifications += 1
+    })
+    const hydrateSrc = createQueryClient()
+    hydrateSrc.setQueryData(["hydrate-live"], "fresh")
+    client.hydrate(dehydrate(hydrateSrc))
+    expect(hydrateNotifications).toBe(1)
+    expect(client.getQueryData(["hydrate-live"])).toBe("fresh")
+    unsubHydrate()
+
+    // Pre-aborted externalSignal passed to beginFetch does not cancel an active live fetch
+    const liveKeyHash = hashQueryKey(["live-vs-preaborted"])
+    const liveHandle = client.beginFetch(liveKeyHash)
+    client.setEntry(liveKeyHash, { ...client.getEntry(liveKeyHash), isFetching: true })
+    const alreadyAborted = new AbortController()
+    alreadyAborted.abort()
+    const rejectedHandle = client.beginFetch(liveKeyHash, alreadyAborted.signal)
+    expect(rejectedHandle.signal.aborted).toBe(true)
+    expect(rejectedHandle.isCurrent()).toBe(false)
+    expect(liveHandle.signal.aborted).toBe(false)
+    expect(liveHandle.isCurrent()).toBe(true)
+    expect(client.getEntry(liveKeyHash).isFetching).toBe(true)
+    rejectedHandle.finish()
+    expect(liveHandle.isCurrent()).toBe(true)
+    liveHandle.finish()
+    expect(client.getEntry(liveKeyHash).isFetching).toBe(false)
 
     client.clear()
     expect(client.getQueryData(["tags"])).toBeUndefined()
@@ -495,6 +567,168 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
       resolvePending("late-response")
       await Promise.resolve()
       expect(client.getQueryData(["abort-recovery"])).toBeUndefined()
+
+      // 4. useQuery recomputes stable initialData function on keyHash change and keeps refetch stable
+      let activeLookupId = "item-a"
+      const stableInitialGetter = () => `value:${activeLookupId}`
+      let capturedItemData: string | undefined
+      const capturedRefetches: Array<() => Promise<unknown>> = []
+      const KeySwitchProbe = ({ id }: { id: string }) => {
+        const q = useQuery<string>({
+          queryKey: ["item", id],
+          queryFn: async () => `fetched:${id}`,
+          enabled: false,
+          initialData: stableInitialGetter,
+        })
+        capturedItemData = q.data
+        capturedRefetches.push(q.refetch)
+        return null
+      }
+
+      await act(async () => {
+        root.render(
+          createElement(QueryClientProvider, { client }, createElement(KeySwitchProbe, { id: "item-a" }))
+        )
+      })
+      expect(capturedItemData).toBe("value:item-a")
+
+      await act(async () => {
+        root.render(
+          createElement(QueryClientProvider, { client }, createElement(KeySwitchProbe, { id: "item-a" }))
+        )
+      })
+      expect(capturedRefetches[0]).toBe(capturedRefetches[1])
+
+      activeLookupId = "item-b"
+      await act(async () => {
+        root.render(
+          createElement(QueryClientProvider, { client }, createElement(KeySwitchProbe, { id: "item-b" }))
+        )
+      })
+      expect(capturedItemData).toBe("value:item-b")
+
+      // 5. HydrationBoundary notifies already-mounted sibling subscribers after commit
+      let siblingData: string | undefined
+      const SiblingSubscriber = () => {
+        const q = useQuery<string>({
+          queryKey: ["sibling-hydrated"],
+          queryFn: async () => "from-net",
+          enabled: false,
+        })
+        siblingData = q.data
+        return null
+      }
+      const hydrationSource = createQueryClient()
+      hydrationSource.setQueryData(["sibling-hydrated"], "hydrated-ok")
+      const hydratedSnapshot = dehydrate(hydrationSource)
+
+      await act(async () => {
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(SiblingSubscriber),
+            createElement(HydrationBoundary, { state: undefined })
+          )
+        )
+      })
+      expect(siblingData).toBeUndefined()
+
+      await act(async () => {
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(SiblingSubscriber),
+            createElement(HydrationBoundary, { state: hydratedSnapshot })
+          )
+        )
+      })
+      expect(siblingData).toBe("hydrated-ok")
+
+      // 6. useInfiniteQuery race: fetchNextPage aborted by invalidateQueries cannot corrupt refreshed pages on late resolve or reject
+      for (const settleMode of ["resolve", "reject"] as const) {
+        const raceClient = createQueryClient()
+        const raceKey = ["race-infinite", settleMode] as const
+        raceClient.setQueryData<InfiniteData<{ page: number; tag: string }, number>>(raceKey, {
+          pages: [{ page: 1, tag: "v0" }],
+          pageParams: [1],
+        })
+
+        let settleSlowNext!: (action: "resolve" | "reject") => void
+        let slowNextSignal: AbortSignal | undefined
+        let raceState:
+          | {
+              data: InfiniteData<{ page: number; tag: string }, number> | undefined
+              isFetching: boolean
+              isFetchingNextPage: boolean
+              isFetchNextPageError: boolean
+              fetchNextPage: () => Promise<unknown>
+            }
+          | undefined
+
+        const RaceProbe = () => {
+          const q = useInfiniteQuery<{ page: number; tag: string }, number>({
+            queryKey: raceKey,
+            initialPageParam: 1,
+            queryFn: ({ pageParam, signal }) => {
+              if (pageParam === 2) {
+                slowNextSignal = signal
+                return new Promise<{ page: number; tag: string }>((resolve, reject) => {
+                  settleSlowNext = (mode) => {
+                    if (mode === "resolve") resolve({ page: 2, tag: "stale-next" })
+                    else reject(new Error("late-abort-error"))
+                  }
+                })
+              }
+              return Promise.resolve({ page: pageParam, tag: "refreshed-v1" })
+            },
+            getNextPageParam: (lastPage) => (lastPage.page < 2 ? 2 : undefined),
+          })
+          raceState = {
+            data: q.data,
+            isFetching: q.isFetching,
+            isFetchingNextPage: q.isFetchingNextPage,
+            isFetchNextPageError: q.isFetchNextPageError,
+            fetchNextPage: q.fetchNextPage,
+          }
+          return null
+        }
+
+        await act(async () => {
+          root.render(createElement(QueryClientProvider, { client: raceClient }, createElement(RaceProbe)))
+        })
+
+        let nextPromise!: Promise<unknown>
+        await act(async () => {
+          nextPromise = raceState!.fetchNextPage()
+          await Promise.resolve()
+        })
+        expect(raceState?.isFetchingNextPage).toBe(true)
+
+        await act(async () => {
+          await raceClient.invalidateQueries({ queryKey: ["race-infinite"], exact: false })
+        })
+        expect(slowNextSignal?.aborted).toBe(true)
+        expect(raceState?.data).toEqual({
+          pages: [{ page: 1, tag: "refreshed-v1" }],
+          pageParams: [1],
+        })
+        expect(raceState?.isFetching).toBe(false)
+        expect(raceState?.isFetchingNextPage).toBe(false)
+
+        await act(async () => {
+          settleSlowNext(settleMode)
+          await nextPromise
+        })
+        expect(raceState?.data).toEqual({
+          pages: [{ page: 1, tag: "refreshed-v1" }],
+          pageParams: [1],
+        })
+        expect(raceState?.isFetching).toBe(false)
+        expect(raceState?.isFetchingNextPage).toBe(false)
+        expect(raceState?.isFetchNextPageError).toBe(false)
+      }
     })
   })
 
@@ -543,11 +777,11 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     }).rejects.toThrow(NotionRestError)
     expect(pageCounter).toBe(500)
 
-    // Retry-After respects configured maxRetryDelayMs (10s header capped to 5ms)
+    // Retry-After and backoff respect configured maxRetryDelayMs even when initialRetryDelayMs is omitted
     let calls = 0
     const startedAt = Date.now()
     const rest = createNotionRestClient("tok", {
-      retry: { maxRetries: 1, initialRetryDelayMs: 0, maxRetryDelayMs: 5 },
+      retry: { maxRetries: 2, maxRetryDelayMs: 5 },
       fetchImpl: async () => {
         calls += 1
         if (calls === 1) {
@@ -556,13 +790,28 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
             headers: { "retry-after": "10" },
           })
         }
+        if (calls === 2) {
+          return new Response(JSON.stringify({ message: "server error" }), { status: 503 })
+        }
         return new Response(JSON.stringify({ id: "page-ok" }), { status: 200 })
       },
     })
     const page = await rest.pages.retrieve({ page_id: "page-ok" })
     expect(page).toEqual({ id: "page-ok" })
-    expect(calls).toBe(2)
-    expect(Date.now() - startedAt).toBeLessThan(1_000)
+    expect(calls).toBe(3)
+    expect(Date.now() - startedAt).toBeLessThan(200)
+
+    // Non-finite retry config values fall back cleanly instead of skipping attempts
+    let nanRetryCalls = 0
+    const nanClient = createNotionRestClient("tok", {
+      retry: { maxRetries: Number.NaN, initialRetryDelayMs: Number.NaN, maxRetryDelayMs: Number.NaN },
+      fetchImpl: async () => {
+        nanRetryCalls += 1
+        return new Response(JSON.stringify({ ok: true }), { status: 200 })
+      },
+    })
+    expect(await nanClient.pages.retrieve({ page_id: "page-nan" })).toEqual({ ok: true })
+    expect(nanRetryCalls).toBe(1)
 
     // fileUploads.send creates a fresh FormData instance on every retry
     const seenBodies: unknown[] = []
@@ -630,6 +879,12 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     expect(() => splitFrontmatter('---\n"str"\n---\nbody')).toThrow(/plain object/i)
     expect(() =>
       parseJsonFrontmatter(`---\n${JSON.stringify({ pad: "a".repeat(300_000) })}\n---\nbody`)
+    ).toThrow(/exceeds/i)
+    expect(() =>
+      parseJsonFrontmatter(`---\n${" ".repeat(300_000)}{}\n---\nbody`)
+    ).toThrow(/exceeds/i)
+    expect(() =>
+      splitFrontmatter(`---\n${" ".repeat(300_000)}{}\n---\nbody`)
     ).toThrow(/exceeds/i)
   })
 

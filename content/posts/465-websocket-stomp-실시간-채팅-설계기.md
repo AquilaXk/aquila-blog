@@ -1,33 +1,37 @@
 ---
-id: "465"
-legacyId: 465
-slug: websocket-stomp-실시간-채팅-설계기
-title: WebSocket + STOMP 실시간 채팅 설계기
-status: Published
-listed: true
-category: []
-tags:
-  - WebSocket
-  - 실시간
-  - 채팅
-summary: WebSocket은 “연결”만 열어준다고 해서 곧바로 실시간 채팅이 완성되지는 않습니다. 실제 서비스에서는 메시지 라우팅 규칙,
-  구독 구조, 인증 시점, 브로커 한계, 프록시 환경, 권한 검증까지 함께 설계해야 하죠. 이 글은 Spring WebSocket + STO…
-summarySource: MIGRATED
-seriesName: null
-seriesOrder: null
-publishedAt: 2026-03-24T01:16:04.400557Z
-createdAt: 2026-03-24T01:16:04.400557Z
-modifiedAt: 2026-10-23T10:55:34.327421Z
-thumbnail: /post-images/0fe76dae-35b9-4c0f-b473-3c961b2fad69.jpg#::aqfx=50::aqfy=48.3::aqfz=1
-authorName: aquila
-authorProfileImgUrl: /post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg
-wordCount: 2181
-readingMinutes: 22
-imageMetadata:
-  /post-images/0fe76dae-35b9-4c0f-b473-3c961b2fad69.jpg:
-    width: 736
-    height: 736
-    thumbHash: BvgBBwAMXGOLlYtlaxeoZYd4hxB0y3AM
+{
+  "id": "465",
+  "legacyId": 465,
+  "slug": "websocket-stomp-실시간-채팅-설계기",
+  "title": "WebSocket + STOMP 실시간 채팅 설계기",
+  "status": "Published",
+  "listed": true,
+  "category": [],
+  "tags": [
+    "WebSocket",
+    "실시간",
+    "채팅"
+  ],
+  "summary": "WebSocket은 “연결”만 열어준다고 해서 곧바로 실시간 채팅이 완성되지는 않습니다. 실제 서비스에서는 메시지 라우팅 규칙, 구독 구조, 인증 시점, 브로커 한계, 프록시 환경, 권한 검증까지 함께 설계해야 하죠. 이 글은 Spring WebSocket + STO…",
+  "summarySource": "MIGRATED",
+  "seriesName": null,
+  "seriesOrder": null,
+  "publishedAt": "2026-03-24T01:16:04.400557Z",
+  "createdAt": "2026-03-24T01:16:04.400557Z",
+  "modifiedAt": "2026-10-23T10:55:34.327421Z",
+  "thumbnail": "/post-images/0fe76dae-35b9-4c0f-b473-3c961b2fad69.jpg#::aqfx=50::aqfy=48.3::aqfz=1",
+  "authorName": "aquila",
+  "authorProfileImgUrl": "/post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg",
+  "wordCount": 2181,
+  "readingMinutes": 22,
+  "imageMetadata": {
+    "/post-images/0fe76dae-35b9-4c0f-b473-3c961b2fad69.jpg": {
+      "width": 736,
+      "height": 736,
+      "blurDataUrl": "data:image/webp;base64,UklGRjIAAABXRUJQVlA4ICYAAABwAQCdASoMAAwABIByJZ12AAHJgAD+8HSckBlY4i2n5LiRtGgAAA=="
+    }
+  }
+}
 ---
 
 > **요약:** WebSocket은 “연결”만 열어준다고 해서 곧바로 실시간 채팅이 완성되지는 않습니다. 실제 서비스에서는 메시지 라우팅 규칙, 구독 구조, 인증 시점, 브로커 한계, 프록시 환경, 권한 검증까지 함께 설계해야 하죠. 이 글은 Spring WebSocket + STOMP 기반 채팅 기능을 구성하면서, 왜 이 조합을 선택했고 어떤 문제를 미리 고려해야 했는지까지 실무 관점으로 정리한 기록입니다.

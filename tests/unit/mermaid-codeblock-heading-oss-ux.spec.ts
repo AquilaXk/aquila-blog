@@ -1,18 +1,11 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { createElement, type ReactElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { ThemeProvider } from "@emotion/react"
 import { expect, test } from "@playwright/test"
-import { materializePlaywrightJsx } from "./helpers/materializePlaywrightJsx"
-import { createTheme } from "../../src/styles/theme"
-import { LanguageProvider } from "../../src/libs/language"
-import MarkdownRenderer from "../../src/libs/markdown/MarkdownRenderer"
+import { renderStaticPostMarkdownToHtml } from "../../src/libs/markdown/staticMarkdownRenderer.server"
 import {
   createCodeBlockUiState,
   isCodeShellHorizontallyScrollable,
-} from "../../src/libs/markdown/components/PrettyCodeBlock"
+} from "../../src/libs/markdown/codeBlockChromeHelpers"
 import { syncTrustedCodeBlockScrollableAttr } from "../../src/libs/markdown/useTrustedHtmlCodeBlocksEffect"
 import {
   collectTocFromArticle,
@@ -28,36 +21,19 @@ import {
 
 const WORKTREE_ROOT = path.resolve(__dirname, "../..")
 
-const renderMarkdownMarkup = (content: string, language: "ko" | "en" = "ko"): string => {
-  const theme = createTheme({ scheme: "light" })
-  const queryClient = new QueryClient()
-  const tree = createElement(QueryClientProvider, {
-    client: queryClient,
-    children: createElement(ThemeProvider, {
-      theme,
-      children: createElement(LanguageProvider, {
-        initialLanguage: language,
-        children: createElement(MarkdownRenderer, {
-          content,
-          disableMermaid: true,
-          forceScheme: "light",
-        }),
-      }),
-    }),
-  })
-  return renderToStaticMarkup(materializePlaywrightJsx(tree) as ReactElement)
-}
+const renderMarkdownMarkup = async (content: string): Promise<string> =>
+  renderStaticPostMarkdownToHtml({ content })
 
 test.describe("Mermaid, CodeBlock, and Heading Anchor OSS UX regressions", () => {
-  test("Heading anchor replaces raw # pseudo-element with SVG link icon, skips h1 button, and keeps TOC clean", () => {
-    const markup = renderMarkdownMarkup(
+  test("Heading anchor replaces raw # pseudo-element with SVG link icon, skips h1 button, and keeps TOC clean", async () => {
+    const markup = await renderMarkdownMarkup(
       "# Body H1 Heading\n\n## Architecture Overview\n\n### Cache Invalidation"
     )
 
-    expect(markup).toContain('<h1 id="body-h1-heading">Body H1 Heading</h1>')
+    expect(markup).toContain('<h1 id="body-h1-heading">Body H1 Heading')
     expect(markup).toContain('<h2 id="architecture-overview">Architecture Overview<button')
     expect(markup).toContain('class="aq-heading-anchor"')
-    expect(markup).toContain('<svg aria-hidden="true"')
+    expect(markup).toContain('data-heading-anchor="true"')
 
     const baseStyles = readFileSync(
       path.join(WORKTREE_ROOT, "src/libs/markdown/components/MarkdownRendererRootBaseStyles.ts"),
@@ -114,8 +90,8 @@ test.describe("Mermaid, CodeBlock, and Heading Anchor OSS UX regressions", () =>
     ])
   })
 
-  test("CodeBlock uses Docusaurus overflow-gated word-wrap + SVG copy/check icons without raw 줄 바꿈 button text", () => {
-    const markup = renderMarkdownMarkup('```ts title="cache.ts"\nconst ttl = 60\n```', "ko")
+  test("CodeBlock uses Docusaurus overflow-gated word-wrap + SVG copy/check icons without raw 줄 바꿈 button text", async () => {
+    const markup = await renderMarkdownMarkup('```ts title="cache.ts"\nconst ttl = 60\n```')
 
     expect(markup).toContain('data-scrollable="false"')
     expect(markup).toContain('class="aq-code-wrap"')

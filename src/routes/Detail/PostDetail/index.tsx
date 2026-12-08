@@ -76,10 +76,6 @@ const StaticPostHtmlRenderer = dynamic(
   }
 )
 
-const MarkdownRenderer = dynamic(() => import("src/libs/markdown/MarkdownRenderer"), {
-  loading: () => <MarkdownLoadingSkeleton />,
-})
-
 const PostDetailBacklinksSection = dynamic<PostDetailBacklinksSectionProps>(() =>
   import("./PostDetailBacklinksSection").then((m) => m.PostDetailBacklinksSection)
 )
@@ -111,10 +107,8 @@ type PostDetailProps = {
 const PostDetail: React.FC<PostDetailProps> = ({
   initialPost,
   initialToc: initialTocProp,
-  initialInternalLinkTargets,
   initialBacklinks,
   initialInternalLinkPreviews,
-  initialImageMetadata,
   initialAdjacentPosts,
   initialRelatedByTagPosts,
   initialRelatedByAuthorPosts,
@@ -173,7 +167,6 @@ const PostDetail: React.FC<PostDetailProps> = ({
     data?.summarySource === "LEADING_BLOCK" || data?.summarySource === "NONE"
       ? ""
       : data?.summary ?? ""
-  const renderedContent = data?.content ?? ""
   const {
     adjacentPosts,
     relatedByAuthorPosts,
@@ -294,7 +287,7 @@ const PostDetail: React.FC<PostDetailProps> = ({
       observer?.disconnect()
       if (rafId !== null) window.cancelAnimationFrame(rafId)
     }
-  }, [data?.id, renderedContent, initialToc, resetLastRevealedHash, tryRevealLocationHash])
+  }, [data?.id, data?.trustedContentHtml?.html, initialToc, resetLastRevealedHash, tryRevealLocationHash])
 
   const handleToggleDetailedToc = useCallback(() => {
     setRailUiState((prev) => ({ ...prev, showDetailedToc: !prev.showDetailedToc }))
@@ -393,15 +386,7 @@ const PostDetail: React.FC<PostDetailProps> = ({
                   internalLinkPreviews={initialInternalLinkPreviews}
                   forceScheme="light"
                 />
-              ) : (
-                <MarkdownRenderer
-                  content={renderedContent}
-                  trustedContentHtml={data?.trustedContentHtml}
-                  internalLinkTargets={initialInternalLinkTargets}
-                  imageMetadata={initialImageMetadata}
-                  forceScheme="light"
-                />
-              )}
+              ) : null}
             </RecoverableSurfaceBoundary>
           </BodySection>
           {isPostType && initialBacklinks && initialBacklinks.length > 0 ? (

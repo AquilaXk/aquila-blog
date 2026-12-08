@@ -1,6 +1,5 @@
 import fs from "node:fs"
 import path from "node:path"
-import { parse as parseYaml } from "yaml"
 import type { AdminProfile } from "src/types/adminProfile"
 import type {
   PostDetail,
@@ -9,7 +8,7 @@ import type {
   PostSummarySource,
   TPost,
 } from "src/types"
-import { decodeThumbHashBase64ToDataUrl } from "src/libs/server/thumbHash"
+import { isSafeBlurDataUrl } from "src/libs/markdown/postImageUrlPolicy"
 import {
   buildBacklinksForPost,
   buildInternalLinkPreviewsForPost,
@@ -42,12 +41,22 @@ const DEFAULT_PROFILE: AdminProfile = {
 
 type RawFrontmatter = Record<string, unknown>
 
+// 근거·제약 고정 값: 비신뢰/비정상 마크다운 파일의 JSON Frontmatter 바이트 상한.
+const MAX_FRONTMATTER_BYTES = 256 * 1024
+
 const splitFrontmatter = (raw: string): { data: RawFrontmatter; body: string } => {
   const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
   if (!match) return { data: {}, body: raw.trim() }
-  const parsed = parseYaml(match[1]!)
+  const rawHeader = match[1]!.trim()
+  if (Buffer.byteLength(rawHeader, "utf8") > MAX_FRONTMATTER_BYTES) {
+    throw new Error(`Frontmatter exceeds ${MAX_FRONTMATTER_BYTES} bytes`)
+  }
+  const parsed: unknown = JSON.parse(rawHeader)
   return {
-    data: parsed && typeof parsed === "object" ? (parsed as RawFrontmatter) : {},
+    data:
+      parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as RawFrontmatter)
+        : {},
     body: (match[2] ?? "").trim(),
   }
 }
@@ -115,7 +124,7 @@ const normalizeImageMetadataMap = (
     out[key] = {
       width,
       height,
-      thumbHash: typeof rec.thumbHash === "string" ? rec.thumbHash : null,
+      blurDataUrl: isSafeBlurDataUrl(rec.blurDataUrl) ? rec.blurDataUrl : null,
     }
   }
   return Object.keys(out).length > 0 ? out : undefined
@@ -368,7 +377,7 @@ export const buildRenderedImageMetadata = (
   for (const [rawKey, entry] of Object.entries(imageMetadata)) {
     const key = rawKey.trim()
     if (!key || !entry || entry.width <= 0 || entry.height <= 0) continue
-    const blurDataUrl = entry.thumbHash ? decodeThumbHashBase64ToDataUrl(entry.thumbHash) : null
+    const blurDataUrl = isSafeBlurDataUrl(entry.blurDataUrl) ? entry.blurDataUrl : null
     resolved[key] = blurDataUrl
       ? { width: entry.width, height: entry.height, blurDataUrl }
       : { width: entry.width, height: entry.height }

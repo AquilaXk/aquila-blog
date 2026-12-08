@@ -6,8 +6,6 @@
  *
  * References:
  * - shikijs/shiki (MIT)
- * - rehype-pretty/rehype-pretty-code (MIT)
- * - shuding/nextra (MIT, packages/nextra/src/server/rehype-plugins/rehype.ts)
  */
 import rehypeKatex from "rehype-katex"
 import rehypeStringify from "rehype-stringify"
@@ -27,7 +25,7 @@ import {
   restoreProtectedInlineText,
 } from "./inlineMathGuardModel"
 import { createMarkdownHeadingSlugAllocator } from "./markdownDocumentInsights"
-import { normalizePublicPostImageUrl } from "./postImageUrlPolicy"
+import { isSafeBlurDataUrl, normalizePublicPostImageUrl } from "./postImageUrlPolicy"
 import { resolveMarkdownRenderModel } from "./rendering"
 import { extractCodeHighlightSpec } from "./renderingCodeModel"
 import { normalizeSafeMarkdownLinkHref } from "./safeMarkdownUrl"
@@ -257,7 +255,7 @@ const renderMarkdownChunkToHtml = async ({
               loading: "lazy",
               decoding: "async",
               ...(meta?.width && meta?.height ? { width: meta.width, height: meta.height } : {}),
-              ...(meta?.blurDataUrl
+              ...(isSafeBlurDataUrl(meta?.blurDataUrl)
                 ? {
                     style: `background-image:url("${meta.blurDataUrl}");background-size:cover;background-position:center`,
                   }

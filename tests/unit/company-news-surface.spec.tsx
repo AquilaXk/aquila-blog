@@ -17,7 +17,7 @@ import AppIcon from "../../src/components/icons/AppIcon"
 import {
   CODE_COPY_STACK_ICONS_HTML,
   CODE_WORD_WRAP_ICON_SVG,
-} from "../../src/libs/markdown/components/PrettyCodeBlock"
+} from "../../src/libs/markdown/codeBlockChromeHelpers"
 import {
   computeCenterClearance,
   computeFrameTrigRates,
@@ -657,7 +657,9 @@ test("업스트림 UI·SVG 개편 후 Bento 프리뷰 6종·Safari/Android 목�
   const androidChromeHtml = renderToStaticMarkup(
     unwrapPw((MagicAndroidHardwareChrome as unknown as () => unknown)())
   )
-  expect(androidChromeHtml).toContain('viewBox="0 0 433 882"')
+  expect(androidChromeHtml).toContain('viewBox="0 0 400 816"')
+  expect(androidChromeHtml).toContain("<rect")
+  expect(androidChromeHtml).toContain("<circle")
 
   const questionIconHtml = renderToStaticMarkup(
     unwrapPw((AppIcon as unknown as (props: { name: "question" }) => unknown)({ name: "question" }))

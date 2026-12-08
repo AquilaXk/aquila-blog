@@ -5,7 +5,7 @@
 import katex from "katex"
 import { translations } from "src/libs/language/translations"
 import { normalizePublicExternalThumbnailUrl } from "./externalThumbnailUrlPolicy"
-import { normalizePublicPostImageUrl } from "./postImageUrlPolicy"
+import { isSafeBlurDataUrl, normalizePublicPostImageUrl } from "./postImageUrlPolicy"
 import type { CalloutKind, MarkdownSegment } from "./rendering"
 import { normalizeSafeMarkdownUrl } from "./safeMarkdownUrl"
 import { escapeHtmlAttr, escapeHtmlText } from "./staticMarkdownShiki.server"
@@ -162,7 +162,7 @@ export const renderStaticSegmentToHtml = async ({
       const height = segment.heightPx ?? meta?.height
       const alignAttr = segment.align ? ` data-align="${escapeHtmlAttr(segment.align)}"` : ""
       const styleParts: string[] = []
-      if (meta?.blurDataUrl) {
+      if (isSafeBlurDataUrl(meta?.blurDataUrl)) {
         styleParts.push(`background-image:url("${meta.blurDataUrl}")`, "background-size:cover", "background-position:center")
       }
       const imgAttrs = [

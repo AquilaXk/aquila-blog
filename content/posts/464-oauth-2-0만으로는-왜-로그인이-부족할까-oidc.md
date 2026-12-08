@@ -1,34 +1,38 @@
 ---
-id: "464"
-legacyId: 464
-slug: oauth-2-0만으로는-왜-로그인이-부족할까-oidc
-title: OAuth 2.0만으로는 왜 로그인이 부족할까 (OIDC)
-status: Published
-listed: true
-category: []
-tags:
-  - OAuth2.0
-  - OIDC
-  - JWT연동
-  - 소셜로그인
-summary: OAuth 2.0은 리소스 접근 권한을 위임하기 위한 프레임워크이고, OIDC는 그 위에 사용자 인증 계층을 얹은 표준입니다.
-  둘은 함께 자주 쓰이지만, 해결하려는 문제는 분명히 다릅니다. 이 글은 OAuth 2.0과 OIDC의 차이를 개념으로만 설명하지 않고, 왜…
-summarySource: MIGRATED
-seriesName: null
-seriesOrder: null
-publishedAt: 2026-03-23T17:06:30.879522Z
-createdAt: 2026-03-23T17:06:30.879522Z
-modifiedAt: 2026-10-17T23:44:41.866920Z
-thumbnail: /post-images/71ca8372-eb66-44ec-b41d-21931b86b03b.jpg#::aqfx=50::aqfy=0::aqfz=1
-authorName: aquila
-authorProfileImgUrl: /post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg
-wordCount: 2047
-readingMinutes: 15
-imageMetadata:
-  /post-images/71ca8372-eb66-44ec-b41d-21931b86b03b.jpg:
-    width: 500
-    height: 500
-    thumbHash: FQgGBwJUakfBR1mMmQi2yJh5qYsMcMMG
+{
+  "id": "464",
+  "legacyId": 464,
+  "slug": "oauth-2-0만으로는-왜-로그인이-부족할까-oidc",
+  "title": "OAuth 2.0만으로는 왜 로그인이 부족할까 (OIDC)",
+  "status": "Published",
+  "listed": true,
+  "category": [],
+  "tags": [
+    "OAuth2.0",
+    "OIDC",
+    "JWT연동",
+    "소셜로그인"
+  ],
+  "summary": "OAuth 2.0은 리소스 접근 권한을 위임하기 위한 프레임워크이고, OIDC는 그 위에 사용자 인증 계층을 얹은 표준입니다. 둘은 함께 자주 쓰이지만, 해결하려는 문제는 분명히 다릅니다. 이 글은 OAuth 2.0과 OIDC의 차이를 개념으로만 설명하지 않고, 왜…",
+  "summarySource": "MIGRATED",
+  "seriesName": null,
+  "seriesOrder": null,
+  "publishedAt": "2026-03-23T17:06:30.879522Z",
+  "createdAt": "2026-03-23T17:06:30.879522Z",
+  "modifiedAt": "2026-10-17T23:44:41.866920Z",
+  "thumbnail": "/post-images/71ca8372-eb66-44ec-b41d-21931b86b03b.jpg#::aqfx=50::aqfy=0::aqfz=1",
+  "authorName": "aquila",
+  "authorProfileImgUrl": "/post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg",
+  "wordCount": 2047,
+  "readingMinutes": 15,
+  "imageMetadata": {
+    "/post-images/71ca8372-eb66-44ec-b41d-21931b86b03b.jpg": {
+      "width": 500,
+      "height": 500,
+      "blurDataUrl": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoMAAwABIByJZwAAqzHmQag+gAA/p/C7vD8uVezO13f546L1ABnCG7idjx5OSUOa1Rv8hh+FAnHAAAA"
+    }
+  }
+}
 ---
 
 > **요약:** OAuth 2.0은 리소스 접근 권한을 위임하기 위한 프레임워크이고, OIDC는 그 위에 사용자 인증 계층을 얹은 표준입니다. 둘은 함께 자주 쓰이지만, 해결하려는 문제는 분명히 다릅니다. 이 글은 OAuth 2.0과 OIDC의 차이를 개념으로만 설명하지 않고, **왜 OAuth 2.0만으로는 로그인 구현이 아쉬운지**, **왜 실무에서는 OIDC가 더 자연스러운 선택이 되는지**, 그리고 **현재 프로젝트 구조에서는 어떤 방식이 가장 잘 맞는지**까지 한 번에 정리한 기록입니다.

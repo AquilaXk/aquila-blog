@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery } from "src/libs/react-query"
 import { queryKey } from "src/constants/queryKey"
 import { getStaticTagCounts } from "src/libs/staticContent/staticSearchClient"
 

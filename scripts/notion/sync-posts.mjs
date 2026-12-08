@@ -19,16 +19,14 @@ import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import sharp from "sharp"
+import { parseJsonFrontmatter, serializeJsonFrontmatter } from "./frontmatter.mjs"
 import {
-  APIErrorCode,
-  APIResponseError,
-  Client,
-  LogLevel,
+  createNotionRestClient,
   extractNotionId,
   iteratePaginatedAPI,
-} from "@notionhq/client"
-import sharp from "sharp"
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml"
+  NotionRestError,
+} from "./notion-rest-client.mjs"
 import {
   formatBookmarkMetadataComment,
   unfurlBookmarkMetadata,
@@ -51,7 +49,7 @@ import {
   computeStaticImageMetadataFromBuffer,
   MAX_IMAGE_FILE_BYTES,
   MAX_IMAGE_PIXELS,
-} from "./thumbhash-encode.mjs"
+} from "./image-lqip.mjs"
 
 export { assertSafeExternalUrl, estimateReadingStats, isPublicExternalHostname }
 
@@ -286,12 +284,10 @@ export const createNotionClient = (
     retry = DEFAULT_NOTION_RETRY_OPTIONS,
   } = {}
 ) =>
-  new Client({
-    auth: token,
+  createNotionRestClient(token, {
+    fetchImpl,
     timeoutMs,
-    ...(fetchImpl && fetchImpl !== fetch ? { fetch: fetchImpl } : {}),
-    logLevel: LogLevel.ERROR,
-    ...(retry !== undefined ? { retry } : {}),
+    retry,
   })
 
 export const resolveNotionDataSourceId = async (
@@ -360,7 +356,7 @@ export const resolveNotionProfilePageId = ({
 }
 
 const isNotionValidationError = (error) => {
-  if (APIResponseError.isAPIResponseError(error) && error.code === APIErrorCode.ValidationError) {
+  if (error instanceof NotionRestError && error.code === "validation_error") {
     return true
   }
   return error?.code === "validation_error" || String(error?.message || "").includes("validation_error")
@@ -768,11 +764,13 @@ const readExistingCachedPostIfUnchanged = ({
     if (cacheEntry.contentHash && sha256Text(fileContent) !== cacheEntry.contentHash) {
       continue
     }
-    const match = fileContent.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
-    if (!match) continue
     let fm = {}
+    let bodyText = ""
     try {
-      fm = parseYaml(match[1]) || {}
+      const parsed = parseJsonFrontmatter(fileContent)
+      if (!parsed.hasFrontmatter) continue
+      fm = parsed.data
+      bodyText = parsed.body
       if (fm.notionPageId && normalizeNotionId(fm.notionPageId) !== normalizeNotionId(pageId)) {
         continue
       }
@@ -784,7 +782,7 @@ const readExistingCachedPostIfUnchanged = ({
     } catch {
       continue
     }
-    chosen = { fileContent, fromCacheDir: candidate.fromCacheDir, fm, bodyText: match[2] || "" }
+    chosen = { fileContent, fromCacheDir: candidate.fromCacheDir, fm, bodyText }
     break
   }
 
@@ -828,8 +826,7 @@ const readExistingCachedPostIfUnchanged = ({
         ...(expectedAuthorName ? { authorName: expectedAuthorName } : {}),
         ...(expectedAuthorImage ? { authorProfileImgUrl: expectedAuthorImage } : {}),
       }
-      const bodyClean = chosen.bodyText.replace(/^\r?\n/, "")
-      finalFileContent = `---\n${stringifyYaml(updatedFm).trimEnd()}\n---\n\n${bodyClean}`
+      finalFileContent = serializeJsonFrontmatter(updatedFm, chosen.bodyText)
     }
   }
 
@@ -1111,7 +1108,7 @@ export const syncNotionPosts = async ({
           ...(Object.keys(imageMetadata).length > 0 ? { imageMetadata } : {}),
         }
 
-        const fileContent = `---\n${stringifyYaml(frontmatter).trimEnd()}\n---\n\n${body}\n`
+        const fileContent = serializeJsonFrontmatter(frontmatter, body)
         nextCacheEntries[normPageId] = {
           lastEditedTime,
           filename,

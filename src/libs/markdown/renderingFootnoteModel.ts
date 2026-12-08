@@ -1,6 +1,3 @@
-import { gfmToMarkdown } from "mdast-util-gfm"
-import { mathToMarkdown } from "mdast-util-math"
-import { toMarkdown } from "mdast-util-to-markdown"
 import remarkGfm from "remark-gfm"
 import remarkMath from "remark-math"
 import remarkParse from "remark-parse"
@@ -17,7 +14,7 @@ type MarkdownAstNode = {
 
 type MarkdownCapableSegment = Extract<MarkdownSegment, { content: string }>
 type ParsedSegment = { index: number; segment: MarkdownCapableSegment; tree: MarkdownAstNode }
-type DefinitionRecord = { node: MarkdownAstNode; raw?: string }
+type DefinitionRecord = { node: MarkdownAstNode; raw: string }
 type ReferenceRecord = { segmentIndex: number; node: MarkdownAstNode }
 type CombinedSegmentRange = { segmentIndex: number; start: number; end: number }
 type SourcePatch = { start: number; end: number; replacement: string }
@@ -39,6 +36,7 @@ export type DocumentFootnoteModel = Readonly<{
 const footnoteTargetId = (number: number) => `aq-footnote-${number}`
 const footnoteReferenceId = (number: number, occurrence: number) => `aq-footnote-ref-${number}-${occurrence}`
 const combinedSegmentBoundary = "\n\n---\n\n"
+const FOOTNOTE_LABEL_PREFIX_RE = /^[ \t]{0,3}\[\^[^\]\r\n]+\]:[ \t]?/
 
 const MARKDOWN_AST_PARSER = unified()
   .use(remarkParse)
@@ -74,22 +72,22 @@ const applySourcePatches = (markdown: string, patches: SourcePatch[]) =>
     .sort((left, right) => right.start - left.start)
     .reduce((result, patch) => `${result.slice(0, patch.start)}${patch.replacement}${result.slice(patch.end)}`, markdown)
 
-const markdownExtensions = [gfmToMarkdown(), mathToMarkdown()]
+const dedentContinuationLine = (line: string): string => {
+  if (line.startsWith("\t")) return line.slice(1)
+  let spaces = 0
+  while (spaces < 4 && spaces < line.length && line.charCodeAt(spaces) === 32) {
+    spaces += 1
+  }
+  return line.slice(spaces)
+}
 
-const serializeDefinitionContent = (definition: MarkdownAstNode) =>
-  (definition.children || [])
-    .map((child) =>
-      toMarkdown({ type: "root", children: [child] } as Parameters<typeof toMarkdown>[0], {
-        extensions: markdownExtensions,
-      }).trim()
-    )
-    .filter(Boolean)
-    .join("\n\n")
-
-const serializeDefinition = (definition: MarkdownAstNode) =>
-  toMarkdown({ type: "root", children: [definition] } as Parameters<typeof toMarkdown>[0], {
-    extensions: markdownExtensions,
-  }).trim()
+const extractFootnoteDefinitionBody = (raw: string): string => {
+  const normalized = raw.replace(/\r\n?/g, "\n")
+  const lines = normalized.split("\n")
+  const firstLine = (lines[0] ?? "").replace(FOOTNOTE_LABEL_PREFIX_RE, "")
+  const restLines = lines.slice(1).map(dedentContinuationLine)
+  return [firstLine, ...restLines].join("\n").trim()
+}
 
 const collectReferencedDefinitionIdentifiers = (definition: MarkdownAstNode) => {
   const identifiers = new Set<string>()
@@ -107,9 +105,7 @@ const appendReferencedDefinitions = (
   ordinaryDefinitions: ReadonlyMap<string, DefinitionRecord>
 ) => {
   const supportingDefinitions = [...collectReferencedDefinitionIdentifiers(definition)]
-    .map((identifier) => ordinaryDefinitions.get(identifier)?.node)
-    .filter((node): node is MarkdownAstNode => Boolean(node))
-    .map(serializeDefinition)
+    .map((identifier) => ordinaryDefinitions.get(identifier)?.raw.trim() || "")
     .filter(Boolean)
   return [content, ...supportingDefinitions].filter(Boolean).join("\n\n")
 }
@@ -165,11 +161,13 @@ export const createDocumentFootnoteModel = ({
     visitNodes(parsed.tree, (node) => {
       if (node.type === "footnoteDefinition" && node.identifier && !footnoteDefinitions.has(node.identifier)) {
         const offsets = getOffsets(node)
-        const raw = offsets ? parsed.segment.content.slice(offsets.start, offsets.end) : undefined
+        const raw = offsets ? parsed.segment.content.slice(offsets.start, offsets.end) : ""
         footnoteDefinitions.set(node.identifier, { node, raw })
       }
       if (node.type === "definition" && node.identifier && !ordinaryDefinitions.has(node.identifier)) {
-        ordinaryDefinitions.set(node.identifier, { node })
+        const offsets = getOffsets(node)
+        const raw = offsets ? parsed.segment.content.slice(offsets.start, offsets.end).trim() : ""
+        ordinaryDefinitions.set(node.identifier, { node, raw })
       }
     })
   }
@@ -186,15 +184,18 @@ export const createDocumentFootnoteModel = ({
     if (!content.includes("]:")) return
     visitNodes(parseMarkdownAst(content), (node) => {
       if (node.type === "definition" && node.identifier && !ordinaryDefinitions.has(node.identifier)) {
-        ordinaryDefinitions.set(node.identifier, { node })
-        externalOrdinaryDefTexts.push(serializeDefinition(node))
+        const offsets = getOffsets(node)
+        const raw = offsets ? content.slice(offsets.start, offsets.end).trim() : ""
+        ordinaryDefinitions.set(node.identifier, { node, raw })
+        if (raw) externalOrdinaryDefTexts.push(raw)
       }
     })
   })
   if (externalOrdinaryDefTexts.length > 0) {
     const suffix = externalOrdinaryDefTexts.join("\n\n")
     for (const [identifier, record] of footnoteDefinitions.entries()) {
-      const sourceText = record.raw ?? serializeDefinition(record.node)
+      const sourceText = record.raw
+      if (!sourceText) continue
       const reparsed = parseMarkdownAst(`${sourceText}\n\n${suffix}`)
       visitNodes(reparsed, (node) => {
         if (node.type === "footnoteDefinition" && node.identifier === identifier) {
@@ -263,7 +264,7 @@ export const createDocumentFootnoteModel = ({
         identifier,
         number: footnotes.length + 1,
         content: appendReferencedDefinitions(
-          serializeDefinitionContent(definition.node),
+          extractFootnoteDefinitionBody(definition.raw),
           definition.node,
           ordinaryDefinitions
         ),

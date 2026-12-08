@@ -1,33 +1,38 @@
 ---
-id: "507"
-legacyId: 507
-slug: stateless란-무엇인가
-title: Stateless란 무엇인가?
-status: Published
-listed: true
-category: []
-tags:
-  - Stateless
-  - 인증
-  - JWT
-  - Refresh Token
-summary: 백엔드 인증을 처음 배우면 대부분 이런 흐름으로 헷갈립니다.
-summarySource: EXTRACTED
-seriesName: null
-seriesOrder: null
-publishedAt: 2026-04-08T00:36:08.787787Z
-createdAt: 2026-04-08T00:36:08.787787Z
-modifiedAt: 2026-10-20T01:53:08.227557Z
-thumbnail: /post-images/67d7e75c-084a-4e01-af2c-2f35dbd7465e.jpg#::aqfx=50::aqfy=60.1::aqfz=1
-authorName: aquila
-authorProfileImgUrl: /post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg
-wordCount: 924
-readingMinutes: 8
-imageMetadata:
-  /post-images/67d7e75c-084a-4e01-af2c-2f35dbd7465e.jpg:
-    width: 500
-    height: 370
-    thumbHash: BwgGDYA3Z1iAc458iJh4gwh4hYBX
+{
+  "id": "507",
+  "legacyId": 507,
+  "slug": "stateless란-무엇인가",
+  "title": "Stateless란 무엇인가?",
+  "status": "Published",
+  "listed": true,
+  "category": [],
+  "tags": [
+    "Stateless",
+    "인증",
+    "JWT",
+    "Refresh Token"
+  ],
+  "summary": "백엔드 인증을 처음 배우면 대부분 이런 흐름으로 헷갈립니다.",
+  "summarySource": "EXTRACTED",
+  "seriesName": null,
+  "seriesOrder": null,
+  "publishedAt": "2026-04-08T00:36:08.787787Z",
+  "createdAt": "2026-04-08T00:36:08.787787Z",
+  "modifiedAt": "2026-10-20T01:53:08.227557Z",
+  "thumbnail": "/post-images/67d7e75c-084a-4e01-af2c-2f35dbd7465e.jpg#::aqfx=50::aqfy=60.1::aqfz=1",
+  "authorName": "aquila",
+  "authorProfileImgUrl": "/post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg",
+  "wordCount": 924,
+  "readingMinutes": 8,
+  "imageMetadata": {
+    "/post-images/67d7e75c-084a-4e01-af2c-2f35dbd7465e.jpg": {
+      "width": 500,
+      "height": 370,
+      "blurDataUrl": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoQAAwABIByJZwAD4ivv7G9E4AAAP71e3PLLvMgOt43iqHMeuu4deSL3cLnpM9i7y16/4viov79/U83YEN7yCCfSdiPZLL7RedB9pzDgQAAAA=="
+    }
+  }
+}
 ---
 
 ## **시작하며**

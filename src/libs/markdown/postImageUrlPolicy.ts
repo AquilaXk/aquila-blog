@@ -76,6 +76,16 @@ export const normalizePublicPostImageUrl = (
   options: Omit<PostImageUrlPolicyOptions, "allowRelative"> = {}
 ) => normalizePostImageUrl(raw, { ...options, allowRelative: true })
 
+// 임의·조정 가능 값: 16x12 WebP/PNG LQIP data URI의 최대 허용 문자열 길이(비정상 페이로드 차단).
+const MAX_BLUR_DATA_URL_CHARS = 2048
+const SAFE_BLUR_DATA_URL_PATTERN = /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+={0,2}$/
+
+export const isSafeBlurDataUrl = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= MAX_BLUR_DATA_URL_CHARS &&
+  SAFE_BLUR_DATA_URL_PATTERN.test(value)
+
 export function hasControlChars(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.codePointAt(index) ?? 0

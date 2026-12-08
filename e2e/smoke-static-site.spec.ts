@@ -339,8 +339,8 @@ test.describe("Static GitHub Pages export smoke suite", () => {
     expect(defaultOg.status()).toBe(200)
     expect((await defaultOg.body()).byteLength).toBeGreaterThan(5000)
 
-    const miniSearchChunk = await request.get("/search-chunks/minisearch.json")
-    expect(miniSearchChunk.status()).toBe(200)
+    const invertedIndexChunk = await request.get("/search-chunks/inverted-index.json")
+    expect(invertedIndexChunk.status()).toBe(200)
   })
 
   test("preserves direct /?q=... entry, keeps Hangul compatibility jamo URLs, and strips HTML comments from search snippets", async ({

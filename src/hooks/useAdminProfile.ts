@@ -1,4 +1,4 @@
-import { QueryClient, useQueryClient } from "@tanstack/react-query"
+import { QueryClient, useQueryClient } from "src/libs/react-query"
 import { queryKey } from "src/constants/queryKey"
 import type { AdminProfile } from "src/types/adminProfile"
 

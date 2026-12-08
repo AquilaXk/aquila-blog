@@ -1,31 +1,33 @@
 ---
-id: "460"
-legacyId: 460
-slug: spring-data-jpa-벌크-쿼리의-함정
-title: Spring Data JPA 벌크 쿼리의 함정
-status: Published
-listed: true
-category: []
-tags: []
-summary: Spring Data JPA의 벌크 UPDATE·DELETE는 성능 면에서는 강력하지만, 영속성 컨텍스트를 우회한다는 특성
-  때문에 같은 트랜잭션 안에서 1차 캐시와 DB 상태가 어긋나는 문제 를 만들 수 있습니다. 이 글은 @Modifying가 왜 필요한지,
-  clea…
-summarySource: MIGRATED
-seriesName: null
-seriesOrder: null
-publishedAt: 2026-03-23T16:35:33.504948Z
-createdAt: 2026-03-23T16:35:33.504948Z
-modifiedAt: 2026-10-18T05:45:10.728462Z
-thumbnail: /post-images/390bcf83-67f8-4353-9a8b-c3735a787420.webp#::aqfx=50::aqfy=41.6::aqfz=1
-authorName: aquila
-authorProfileImgUrl: /post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg
-wordCount: 1880
-readingMinutes: 15
-imageMetadata:
-  /post-images/390bcf83-67f8-4353-9a8b-c3735a787420.webp:
-    width: 600
-    height: 450
-    thumbHash: 1RgKDYIHR4iDinmMicVoh2CKVTA4
+{
+  "id": "460",
+  "legacyId": 460,
+  "slug": "spring-data-jpa-벌크-쿼리의-함정",
+  "title": "Spring Data JPA 벌크 쿼리의 함정",
+  "status": "Published",
+  "listed": true,
+  "category": [],
+  "tags": [],
+  "summary": "Spring Data JPA의 벌크 UPDATE·DELETE는 성능 면에서는 강력하지만, 영속성 컨텍스트를 우회한다는 특성 때문에 같은 트랜잭션 안에서 1차 캐시와 DB 상태가 어긋나는 문제 를 만들 수 있습니다. 이 글은 @Modifying가 왜 필요한지, clea…",
+  "summarySource": "MIGRATED",
+  "seriesName": null,
+  "seriesOrder": null,
+  "publishedAt": "2026-03-23T16:35:33.504948Z",
+  "createdAt": "2026-03-23T16:35:33.504948Z",
+  "modifiedAt": "2026-10-18T05:45:10.728462Z",
+  "thumbnail": "/post-images/390bcf83-67f8-4353-9a8b-c3735a787420.webp#::aqfx=50::aqfy=41.6::aqfz=1",
+  "authorName": "aquila",
+  "authorProfileImgUrl": "/post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg",
+  "wordCount": 1880,
+  "readingMinutes": 15,
+  "imageMetadata": {
+    "/post-images/390bcf83-67f8-4353-9a8b-c3735a787420.webp": {
+      "width": 600,
+      "height": 450,
+      "blurDataUrl": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoQAAwABIByJYgCdAEWigtVd1yAAP6sGxcVYKoKFr322yI0Wy9FVY7bhwzUC2ETH0IjsfDblauZIMAr/wLIolf9c649iyLxkTwAAA=="
+    }
+  }
+}
 ---
 
 > **요약:** Spring Data JPA의 벌크 UPDATE·DELETE는 성능 면에서는 강력하지만, 영속성 컨텍스트를 우회한다는 특성 때문에 같은 트랜잭션 안에서 **1차 캐시와 DB 상태가 어긋나는 문제**를 만들 수 있습니다. 이 글은 `@Modifying`가 왜 필요한지, `clearAutomatically`와 `flushAutomatically`가 각각 어떤 문제를 해결하는지, 그리고 실무에서 어떤 조합을 기준으로 선택해야 하는지 정리한 기록입니다.

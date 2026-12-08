@@ -28,7 +28,7 @@ export const DEFAULT_PROFILE_BASE = Object.freeze({
 
 const KNOWN_ICON_NAMES = new Set([
   "service", "briefcase", "laptop", "rocket", "spark", "search", "tag", "camera", "question",
-  "github", "linkedin", "mail", "message", "kakao", "instagram", "globe", "link", "phone", "bell",
+  "github", "linkedin", "mail", "message", "instagram", "globe", "link", "phone", "bell",
 ])
 
 const SERVICE_LINK_PROTOCOLS = new Set(["http:", "https:"])
@@ -98,7 +98,6 @@ const inferLinkIcon = (section, label, href) => {
   if (probe.includes("github.com") || probe.includes("github")) return "github"
   if (probe.includes("linkedin.com") || probe.includes("linkedin")) return "linkedin"
   if (probe.includes("instagram.com") || probe.includes("instagram")) return "instagram"
-  if (probe.includes("kakao")) return "kakao"
   return "message"
 }
 

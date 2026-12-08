@@ -40,7 +40,6 @@ export type IconName =
   | "linkedin"
   | "trash"
   | "message"
-  | "kakao"
   | "laptop"
   | "spark"
   | "briefcase"

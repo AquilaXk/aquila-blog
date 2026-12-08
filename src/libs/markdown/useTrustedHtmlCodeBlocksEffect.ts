@@ -13,7 +13,7 @@ import {
   getCodeBlockExtraLabels,
   isCodeShellHorizontallyScrollable,
   resolveCodeGutterWidth,
-} from "src/libs/markdown/components/PrettyCodeBlock"
+} from "src/libs/markdown/codeBlockChromeHelpers"
 
 const CODE_ANNOTATION_MARKER_RE = /\s*(?:\/\/|#|\/\*|<!--)\s*\[!code\s+(?:\+\+|--|highlight)\]\s*(?:\*\/|-->)?\s*$/
 
@@ -136,24 +136,7 @@ const wrapTrustedPreElement = (
   block.dataset.wrap = "false"
   block.dataset.scrollable = "false"
   block.style.setProperty("--aq-code-gutter-width", resolveCodeGutterWidth(lineCount))
-  const alreadyHasMarkup =
-    code.getAttribute("data-shiki-highlighted") === "true" ||
-    code.getAttribute("data-prism-highlighted") === "true" ||
-    Boolean(code.querySelector?.("span.token, span[style], span[data-token-type], span.aq-code-line"))
-  block.dataset.highlightState = alreadyHasMarkup ? "ready" : "pending"
-  if (!alreadyHasMarkup && language && language !== "text" && language !== "txt") {
-    void import("src/libs/markdown/prismRuntime").then((mod) => {
-      if (!code.isConnected) return
-      const immediate = mod.renderImmediateCodeToHtml({ source: rawSource, language })
-      code.innerHTML = immediate.html
-      code.setAttribute("data-language", immediate.language)
-      code.setAttribute("data-prism-language", immediate.language)
-      if (immediate.hasDiff) code.setAttribute("data-has-diff", "true")
-      if (immediate.highlighted) code.setAttribute("data-prism-highlighted", "true")
-      block.dataset.highlightState =
-        immediate.highlighted || !mod.isPrismLanguageLoadable(immediate.language) ? "ready" : "pending"
-    })
-  }
+  block.dataset.highlightState = "ready"
   if (isCollapsible) {
     block.dataset.collapsed = "true"
   }

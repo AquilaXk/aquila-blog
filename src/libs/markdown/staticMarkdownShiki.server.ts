@@ -4,9 +4,6 @@
  *
  * References:
  * - shikijs/shiki (MIT)
- * - rehype-pretty/rehype-pretty-code (MIT)
- * - shuding/nextra (MIT, packages/nextra/src/server/rehype-plugins/rehype.ts)
- * - remcohaszing/rehype-mermaid (MIT)
  */
 import crypto from "node:crypto"
 import fs from "node:fs"
@@ -21,7 +18,7 @@ import {
   countRawCodeLines,
   getCodeBlockExtraLabels,
   resolveCodeGutterWidth,
-} from "./components/PrettyCodeBlock"
+} from "./codeBlockChromeHelpers"
 import { toLanguageLabel } from "./renderingCodeModel"
 
 const SHIKI_THEME = "github-dark"

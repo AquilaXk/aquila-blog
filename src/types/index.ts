@@ -61,7 +61,7 @@ export type TrustedContentHtml = {
 export type PostImageMetadata = {
   width: number
   height: number
-  thumbHash?: string | null
+  blurDataUrl?: string | null
 }
 
 export type PostRenderedImageMetadata = {

@@ -11,7 +11,7 @@ import {
 import {
   countRawCodeLines,
   createCodeBlockUiState,
-} from "../../src/libs/markdown/components/PrettyCodeBlock"
+} from "../../src/libs/markdown/codeBlockChromeHelpers"
 import {
   normalizeMalformedTrailingSpaceEmphasis,
   normalizeMalformedTrailingSpaceEmphasisLine,
@@ -23,7 +23,7 @@ import {
   collectTocFromArticle,
   nodeCollectionTouchesHeading,
 } from "../../src/routes/Detail/PostDetail/PostDetailTocModel"
-import { renderLineWrappedHtml } from "../../src/libs/markdown/prismRuntime"
+import { renderCodeBlockWithShiki } from "../../src/libs/markdown/staticMarkdownShiki.server"
 import { isMermaidSource } from "../../src/libs/markdown/mermaidRuntimeConfig"
 import { splitCategoryDisplay } from "../../src/libs/utils/category"
 import {
@@ -204,15 +204,15 @@ test.describe("wave4 Track A public routes, responsive hardening, deslop, and ho
     ])
   })
 
-  test("renderLineWrappedHtml wraps lines in a single indexOf pass with highlight attributes", () => {
-    expect(renderLineWrappedHtml("")).toBe('<span class="line" data-line="true"><br /></span>')
-    expect(renderLineWrappedHtml("first\n\nthird", new Set([1, 3]))).toBe(
-      [
-        '<span class="line" data-line="true" data-highlighted-line="true">first</span>',
-        '<span class="line" data-line="true"><br /></span>',
-        '<span class="line" data-line="true" data-highlighted-line="true">third</span>',
-      ].join("")
-    )
+  test("renderCodeBlockWithShiki wraps lines with highlight attributes for specified line ranges", async () => {
+    const html = await renderCodeBlockWithShiki({
+      rawSource: "first\n\nthird",
+      rawLanguage: "text",
+      highlightSpec: "1,3",
+    })
+    expect(html).toContain('data-highlighted-line="true"')
+    expect(html).toContain("first")
+    expect(html).toContain("third")
   })
 
   test("isMermaidSource identifies mermaid headers from the first non-empty line without full-line array splits", () => {

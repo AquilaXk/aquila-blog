@@ -1,13 +1,16 @@
 import { AppPropsWithLayout } from "../types"
 import { CacheProvider } from "@emotion/react"
-import { HydrationBoundary, QueryClientProvider } from "@tanstack/react-query"
+import {
+  createQueryClient,
+  HydrationBoundary,
+  QueryClientProvider,
+} from "src/libs/react-query"
 import Head from "next/head"
 import { useRouter } from "next/router"
 import { RootLayout } from "src/layouts"
 import type { AdminProfile } from "src/hooks/useAdminProfile"
 import { GlobalErrorBoundary } from "src/components/error/ErrorBoundary"
 import createEmotionCache from "src/libs/emotion/createEmotionCache"
-import { createQueryClient } from "src/libs/react-query"
 import type { PublicAdminProfileSource } from "src/libs/adminProfileSource"
 import { shouldRefetchAdminProfileSource } from "src/libs/adminProfileSource"
 import type { SiteLanguage } from "src/libs/language"

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { createElement } from "react"
 import { renderToString } from "react-dom/server"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClient, QueryClientProvider } from "../../src/libs/react-query"
 import useExplorePostsQuery from "../../src/hooks/useExplorePostsQuery"
 import { queryKey } from "../../src/constants/queryKey"
 import { FEED_EXPLORE_PAGE_SIZE } from "../../src/constants/feed"

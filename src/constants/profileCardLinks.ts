@@ -29,7 +29,6 @@ const CONTACT_ICON_OPTIONS: ProfileCardIconOption[] = [
   { id: "linkedin", label: "LinkedIn" },
   { id: "mail", label: "이메일" },
   { id: "message", label: "메시지" },
-  { id: "kakao", label: "카카오" },
   { id: "instagram", label: "인스타그램" },
   { id: "globe", label: "웹사이트" },
   { id: "link", label: "링크" },

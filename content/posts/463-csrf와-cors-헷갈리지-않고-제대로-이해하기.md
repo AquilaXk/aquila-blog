@@ -1,37 +1,40 @@
 ---
-id: "463"
-legacyId: 463
-slug: csrf와-cors-헷갈리지-않고-제대로-이해하기
-title: CSRF와 CORS 헷갈리지 않고 제대로 이해하기
-status: Published
-listed: true
-category: []
-tags:
-  - CSRF
-  - CORS
-  - Spring Security
-  - 웹 보안
-  - JWT
-  - 보안 설정
-summary: CSRF와 CORS는 이름도 비슷하고 보안·웹 요청과 관련되어 있어 혼동되기 쉽습니다. 하지만 두 개념은 방어 대상도, 동작
-  레이어도 전혀 다릅니다. 이 글에서는 CSRF와 CORS의 개념을 명확히 구분하고, 각각의 공격 원리와 방어 메커니즘을 살펴본 뒤, 실제
-  Sp…
-summarySource: MIGRATED
-seriesName: null
-seriesOrder: null
-publishedAt: 2026-03-23T17:05:05.601498Z
-createdAt: 2026-03-23T17:05:05.601498Z
-modifiedAt: 2026-10-18T02:51:10.507362Z
-thumbnail: /post-images/0cf0352a-6c31-4b9e-811d-c0fba6f7e92b.jpeg#::aqfx=50::aqfy=38::aqfz=1
-authorName: aquila
-authorProfileImgUrl: /post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg
-wordCount: 1312
-readingMinutes: 13
-imageMetadata:
-  /post-images/0cf0352a-6c31-4b9e-811d-c0fba6f7e92b.jpeg:
-    width: 289
-    height: 175
-    thumbHash: 3/cJFIRRWadWl3dvilVon5FgWA==
+{
+  "id": "463",
+  "legacyId": 463,
+  "slug": "csrf와-cors-헷갈리지-않고-제대로-이해하기",
+  "title": "CSRF와 CORS 헷갈리지 않고 제대로 이해하기",
+  "status": "Published",
+  "listed": true,
+  "category": [],
+  "tags": [
+    "CSRF",
+    "CORS",
+    "Spring Security",
+    "웹 보안",
+    "JWT",
+    "보안 설정"
+  ],
+  "summary": "CSRF와 CORS는 이름도 비슷하고 보안·웹 요청과 관련되어 있어 혼동되기 쉽습니다. 하지만 두 개념은 방어 대상도, 동작 레이어도 전혀 다릅니다. 이 글에서는 CSRF와 CORS의 개념을 명확히 구분하고, 각각의 공격 원리와 방어 메커니즘을 살펴본 뒤, 실제 Sp…",
+  "summarySource": "MIGRATED",
+  "seriesName": null,
+  "seriesOrder": null,
+  "publishedAt": "2026-03-23T17:05:05.601498Z",
+  "createdAt": "2026-03-23T17:05:05.601498Z",
+  "modifiedAt": "2026-10-18T02:51:10.507362Z",
+  "thumbnail": "/post-images/0cf0352a-6c31-4b9e-811d-c0fba6f7e92b.jpeg#::aqfx=50::aqfy=38::aqfz=1",
+  "authorName": "aquila",
+  "authorProfileImgUrl": "/post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg",
+  "wordCount": 1312,
+  "readingMinutes": 13,
+  "imageMetadata": {
+    "/post-images/0cf0352a-6c31-4b9e-811d-c0fba6f7e92b.jpeg": {
+      "width": 289,
+      "height": 175,
+      "blurDataUrl": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoQAAkABIByJYgC7AEfq9H1XVQAAP6pSNErBUKqIK+yDFYlQJkoduT00yv3HnUg5UD3vp+0xySrXBvk4K+GEkK2sqAAAA=="
+    }
+  }
+}
 ---
 
 > **요약:** CSRF와 CORS는 이름도 비슷하고 보안·웹 요청과 관련되어 있어 혼동되기 쉽습니다. 하지만 두 개념은 방어 대상도, 동작 레이어도 전혀 다릅니다. 이 글에서는 CSRF와 CORS의 개념을 명확히 구분하고, 각각의 공격 원리와 방어 메커니즘을 살펴본 뒤, 실제 Spring Security 설정에서 어떻게 적용하는지까지 정리합니다.

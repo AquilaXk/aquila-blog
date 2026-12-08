@@ -2,7 +2,7 @@
  * Intentional light-only public/admin shell (PR 1275 / HIG P5-5).
  * Do not restore dark runtime or a header theme toggle — same-day merge removed it by design.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "src/libs/react-query"
 import { useCallback, useEffect, useLayoutEffect } from "react"
 import { queryKey } from "src/constants/queryKey"
 import { SchemeType } from "src/types"
@@ -50,7 +50,7 @@ const useScheme = (): [SchemeType, SetScheme] => {
     clearSchemeBootstrapStyle()
   }, [queryClient])
 
-  return [data, setScheme]
+  return [data ?? LIGHT_SCHEME, setScheme]
 }
 
 export default useScheme

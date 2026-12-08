@@ -564,8 +564,8 @@ test("syncNotionPosts syncs profile before posts and protects profile image from
 
   // Post frontmatter picked up the freshly synced author name & profile image.
   const postRaw = fs.readFileSync(path.join(postsDir, "profile-integrated-post.md"), "utf8")
-  assert.match(postRaw, /authorName: aquila-synced/)
-  assert.ok(postRaw.includes(`authorProfileImgUrl: ${syncedProfile.profileImageUrl}`))
+  assert.match(postRaw, /"authorName": "aquila-synced"/)
+  assert.ok(postRaw.includes(`"authorProfileImgUrl": "${syncedProfile.profileImageUrl}"`))
 
   // When profile avatar and nickname change while post stays cache-hit,
   // cached post frontmatter updates in memory (zero extra post block fetches),
@@ -627,8 +627,8 @@ test("syncNotionPosts syncs profile before posts and protects profile image from
   assert.equal(fs.existsSync(path.join(imagesDir, avatarFilename)), false)
 
   const postRaw2 = fs.readFileSync(path.join(postsDir, "profile-integrated-post.md"), "utf8")
-  assert.match(postRaw2, /authorName: aquila-synced-v2/)
-  assert.ok(postRaw2.includes(`authorProfileImgUrl: ${syncedProfile2.profileImageUrl}`))
+  assert.match(postRaw2, /"authorName": "aquila-synced-v2"/)
+  assert.ok(postRaw2.includes(`"authorProfileImgUrl": "${syncedProfile2.profileImageUrl}"`))
 })
 
 test("parseNotionProfilePage handles toggleable headings, columns, synced_blocks, auto-linked bullets, bare URLs, empty cells, and Shift+Enter bios", () => {

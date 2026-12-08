@@ -7,7 +7,7 @@ import {
   parseThumbnailZoomFromUrl,
   stripThumbnailFocusFromUrl,
 } from "src/libs/thumbnailFocus"
-import { normalizePublicPostImageUrl } from "src/libs/markdown/postImageUrlPolicy"
+import { isSafeBlurDataUrl, normalizePublicPostImageUrl } from "src/libs/markdown/postImageUrlPolicy"
 import { useLanguage } from "src/libs/language"
 import type { PostRenderedImageMetadata } from "src/types"
 
@@ -73,9 +73,7 @@ export const PostHeaderThumbnail: React.FC<PostHeaderThumbnailProps> = ({
   const focusY = parseThumbnailFocusYFromUrl(rawThumbnail)
   const zoom = parseThumbnailZoomFromUrl(rawThumbnail)
   const safeBlurUrl =
-    !isImageLoaded &&
-    typeof imageMeta?.blurDataUrl === "string" &&
-    imageMeta.blurDataUrl.startsWith("data:image/png;base64,")
+    !isImageLoaded && isSafeBlurDataUrl(imageMeta?.blurDataUrl)
       ? imageMeta.blurDataUrl
       : undefined
 

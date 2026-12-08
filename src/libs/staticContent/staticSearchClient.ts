@@ -1,8 +1,11 @@
 import {
+  createStaticInvertedIndex,
+  isValidSerializedInvertedIndex,
+  type InvertedIndexLike,
+} from "./staticInvertedIndex"
+import {
   executeStaticPostSearch,
-  MINISEARCH_OPTIONS,
   tokenizeStaticSearchQuery,
-  type MiniSearchLike,
   type StaticSearchQueryParams,
 } from "./staticSearchEngine"
 import type {
@@ -16,8 +19,8 @@ const SEARCH_INDEX_URL = "/search-index.json"
 
 let cachedIndex: StaticSearchIndex | null = null
 let inFlightLoad: Promise<StaticSearchIndex> | null = null
-let cachedMiniSearch: MiniSearchLike | null = null
-let inFlightMiniSearch: Promise<MiniSearchLike | null> | null = null
+let cachedInvertedIndex: InvertedIndexLike | null = null
+let inFlightInvertedIndex: Promise<InvertedIndexLike | null> | null = null
 const cachedBodyTextByPostId = new Map<string, string>()
 const loadedSnippetChunkIds = new Set<string>()
 const inFlightSnippetChunks = new Map<string, Promise<void>>()
@@ -36,8 +39,8 @@ export const getCachedStaticSearchIndex = (): StaticSearchIndex | null => cached
 export const resetStaticSearchIndexCache = (): void => {
   cachedIndex = null
   inFlightLoad = null
-  cachedMiniSearch = null
-  inFlightMiniSearch = null
+  cachedInvertedIndex = null
+  inFlightInvertedIndex = null
   cachedBodyTextByPostId.clear()
   loadedSnippetChunkIds.clear()
   inFlightSnippetChunks.clear()
@@ -104,31 +107,30 @@ export const loadStaticSearchIndex = async (
   })
 }
 
-const loadStaticMiniSearchChunk = async (
+const loadStaticInvertedIndexChunk = async (
   chunks?: StaticSearchChunkManifest
-): Promise<MiniSearchLike | null> => {
+): Promise<InvertedIndexLike | null> => {
   if (!chunks?.invertedIndexUrl || typeof window === "undefined") return null
-  if (cachedMiniSearch) return cachedMiniSearch
-  if (!inFlightMiniSearch) {
-    inFlightMiniSearch = (async () => {
+  if (cachedInvertedIndex) return cachedInvertedIndex
+  if (!inFlightInvertedIndex) {
+    inFlightInvertedIndex = (async () => {
       try {
-        const [res, miniSearchMod] = await Promise.all([
-          fetch(chunks.invertedIndexUrl, { headers: { Accept: "application/json" } }),
-          import("minisearch"),
-        ])
+        const res = await fetch(chunks.invertedIndexUrl, {
+          headers: { Accept: "application/json" },
+        })
         if (!res.ok) return null
-        const text = await res.text()
-        const MiniSearchCtor = miniSearchMod.default
-        cachedMiniSearch = MiniSearchCtor.loadJSON(text, MINISEARCH_OPTIONS)
-        return cachedMiniSearch
+        const parsed: unknown = await res.json()
+        if (!isValidSerializedInvertedIndex(parsed)) return null
+        cachedInvertedIndex = createStaticInvertedIndex(parsed)
+        return cachedInvertedIndex
       } catch {
         return null
       }
     })().finally(() => {
-      inFlightMiniSearch = null
+      inFlightInvertedIndex = null
     })
   }
-  return inFlightMiniSearch
+  return inFlightInvertedIndex
 }
 
 const ensureSnippetChunksLoaded = async (
@@ -181,29 +183,29 @@ export const queryStaticExplorePage = async (
 
   if (tokens.length === 0 || !index.chunks) {
     return executeStaticPostSearch(index, params, {
-      miniSearch: cachedMiniSearch,
+      invertedIndex: cachedInvertedIndex,
       bodyTextByPostId: cachedBodyTextByPostId,
     })
   }
 
-  // Lazy-load inverted MiniSearch index first; load only matching snippet chunks when hits exist,
+  // Lazy-load inverted BM25 index first; load only matching snippet chunks when hits exist,
   // or all snippet chunks when searching deep Korean substrings/choseong not tokenized as prefixes.
-  const miniSearch = await loadStaticMiniSearchChunk(index.chunks)
+  const invertedIndex = await loadStaticInvertedIndexChunk(index.chunks)
   const matchedIds = new Set<string>()
-  if (miniSearch) {
+  if (invertedIndex) {
     try {
-      const hits = miniSearch.search(tokens.join(" "), { prefix: true, combineWith: "AND" })
+      const hits = invertedIndex.search(tokens.join(" "), { prefix: true, combineWith: "AND" })
       for (const hit of hits) matchedIds.add(String(hit.id))
     } catch {
       // Ignore query parse edge cases
     }
   }
 
-  // Load candidate chunks (or all chunks if MiniSearch had no prefix hit, e.g. mid-word substring or choseong in body).
+  // Load candidate chunks (or all chunks if inverted index had no prefix hit, e.g. mid-word substring or choseong in body).
   await ensureSnippetChunksLoaded(index.chunks, matchedIds.size > 0 ? matchedIds : undefined)
 
   return executeStaticPostSearch(index, params, {
-    miniSearch,
+    invertedIndex,
     bodyTextByPostId: cachedBodyTextByPostId,
   })
 }

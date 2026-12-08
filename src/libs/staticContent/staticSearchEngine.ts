@@ -1,10 +1,6 @@
 /**
- * Static search engine combining MiniSearch inverted index lookup,
+ * Static search engine combining sorted-term BM25 inverted index lookup,
  * Korean Hangul choseong/jamo matching, and deep body snippet extraction.
- *
- * References:
- * - lucaong/minisearch (MIT)
- * - toss/es-hangul (MIT, src/core/getChoseong/getChoseong.ts)
  */
 import {
   decomposeHangulJamo,
@@ -15,6 +11,7 @@ import {
   matchesHangulAwareToken,
   normalizeHangulJamoToCompat,
 } from "./hangulSearch"
+import type { InvertedIndexLike } from "./staticInvertedIndex"
 import type {
   ExplorePostsPage,
   StaticFeedSortMode,
@@ -22,35 +19,12 @@ import type {
   StaticSearchPostRecord,
 } from "./types"
 
-export type MiniSearchLike = {
-  search: (
-    query: string,
-    options?: { prefix?: boolean; combineWith?: "AND" | "OR" }
-  ) => Array<{ id: string | number; score: number }>
-}
+export type { InvertedIndexLike }
+export type MiniSearchLike = InvertedIndexLike
 
 const KO_COLLATOR = new Intl.Collator("ko")
 const SNIPPET_RADIUS_CHARS = 72
 const MAX_SEARCH_TOKENS = 12
-
-export const MINISEARCH_OPTIONS = {
-  fields: ["title", "tagsText", "categoryText", "seriesName", "summary", "titleChoseong", "tagsChoseong", "bodyText"],
-  storeFields: ["id"],
-  searchOptions: {
-    boost: {
-      title: 10,
-      titleChoseong: 8,
-      tagsText: 7,
-      tagsChoseong: 6,
-      categoryText: 5,
-      seriesName: 4,
-      summary: 3,
-      bodyText: 1,
-    },
-    prefix: true,
-    combineWith: "AND" as const,
-  },
-}
 
 const toTimestamp = (post: StaticSearchPostRecord): number => {
   const raw = post.publishedAt || post.createdAt || post.createdTime || post.date?.start_date || ""
@@ -346,7 +320,8 @@ export type StaticSearchQueryParams = {
 }
 
 export type StaticSearchExecutionContext = {
-  miniSearch?: MiniSearchLike | null
+  invertedIndex?: InvertedIndexLike | null
+  miniSearch?: InvertedIndexLike | null
   bodyTextByPostId?: ReadonlyMap<string, string>
 }
 
@@ -362,19 +337,20 @@ export const executeStaticPostSearch = (
   const page = Math.max(1, Math.trunc(params.page ?? 1))
   const pageSize = Math.max(1, Math.trunc(params.pageSize ?? 12))
 
-  // Use MiniSearch inverted index to score prefix/BM25 relevance when available.
-  const miniSearchBoostById = new Map<string, number>()
-  if (tokens.length > 0 && context?.miniSearch) {
+  // Use static BM25 inverted index to score prefix/BM25 relevance when available.
+  const invertedBoostById = new Map<string, number>()
+  const activeInvertedIndex = context?.invertedIndex ?? context?.miniSearch ?? null
+  if (tokens.length > 0 && activeInvertedIndex) {
     const rawQuery = tokens.join(" ")
     try {
-      const hits = context.miniSearch.search(rawQuery, {
+      const hits = activeInvertedIndex.search(rawQuery, {
         prefix: true,
         combineWith: "AND",
       })
       for (const hit of hits) {
         const id = String(hit.id)
         const normalizedBoost = Math.min(8, Math.round(hit.score * 10) / 100)
-        miniSearchBoostById.set(id, normalizedBoost)
+        invertedBoostById.set(id, normalizedBoost)
       }
     } catch {
       // Fall back cleanly to direct Hangul-aware scoring.
@@ -394,7 +370,7 @@ export const executeStaticPostSearch = (
     }
 
     const bodyText = context?.bodyTextByPostId?.get(post.id) ?? post.bodyText
-    const boost = miniSearchBoostById.get(post.id) ?? 0
+    const boost = invertedBoostById.get(post.id) ?? 0
     const { score, needsBodySnippet, snippetTokens } = scorePostForTokens(
       post,
       preparedTokens,

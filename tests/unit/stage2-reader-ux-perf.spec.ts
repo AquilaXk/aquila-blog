@@ -1,9 +1,4 @@
-import { createElement, type ReactElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { ThemeProvider } from "@emotion/react"
 import { expect, test } from "@playwright/test"
-import { materializePlaywrightJsx } from "./helpers/materializePlaywrightJsx"
 import {
   tokenizeHighlightTerms,
   splitHighlightSegments,
@@ -12,22 +7,17 @@ import {
   inferLinkProvider,
   resolveEmbedPreviewUrl,
 } from "../../src/libs/unfurl/extractMeta"
-import {
-  extractCodeLineAnnotations,
-  renderImmediateCodeToHtml,
-} from "../../src/libs/markdown/prismRuntime"
+import { renderCodeBlockWithShiki } from "../../src/libs/markdown/staticMarkdownShiki.server"
+import { renderStaticPostMarkdownToHtml } from "../../src/libs/markdown/staticMarkdownRenderer.server"
 import {
   copyTextToClipboard,
   createCodeBlockUiState,
   resolveCodeGutterWidth,
-} from "../../src/libs/markdown/components/PrettyCodeBlock"
+} from "../../src/libs/markdown/codeBlockChromeHelpers"
 import { selectUniqueRelatedPosts } from "../../src/routes/Detail/PostDetail/PostDetailRelatedSection"
 import { resolvePostHeaderViewModel } from "../../src/routes/Detail/PostDetail/PostHeader"
 import { filterTrustedPostImageHtml } from "../../src/libs/markdown/renderingHtmlModel"
 import { parseMarkdownSegments } from "../../src/libs/markdown/renderingSegmentModel"
-import { createTheme } from "../../src/styles/theme"
-import { LanguageProvider } from "../../src/libs/language"
-import MarkdownRenderer from "../../src/libs/markdown/MarkdownRenderer"
 import type { PostDetail, TPost } from "../../src/types"
 
 const makePost = (id: string, title = `Post ${id}`): TPost => ({
@@ -73,7 +63,7 @@ test.describe("Stage 2 Stream A unit regressions", () => {
     expect(resolveEmbedPreviewUrl("https://youtube.com/watch?v=bad")).toBe("")
   })
 
-  test("prismRuntime extracts [!code ++], [!code --], [!code highlight] cleanly and stays idempotent", () => {
+  test("Shiki static code renderer extracts [!code ++], [!code --], [!code highlight] cleanly", async () => {
     const source = [
       "const kept = 1",
       "const added = 2 // [!code ++]",
@@ -81,26 +71,12 @@ test.describe("Stage 2 Stream A unit regressions", () => {
       "const focus = 4 /* [!code highlight] */",
     ].join("\n")
 
-    const annotations = extractCodeLineAnnotations(source)
-    expect(annotations.hasAnnotations).toBe(true)
-    expect(annotations.cleanSource).toBe(
-      ["const kept = 1", "const added = 2", "const removed = 3", "const focus = 4"].join("\n")
-    )
-    expect(annotations.diffLines.get(2)).toBe("add")
-    expect(annotations.diffLines.get(3)).toBe("remove")
-    expect(annotations.highlightedLines.has(4)).toBe(true)
-
-    const idempotent = extractCodeLineAnnotations(annotations.cleanSource)
-    expect(idempotent.hasAnnotations).toBe(false)
-    expect(idempotent.cleanSource).toBe(annotations.cleanSource)
-
-    const rendered = renderImmediateCodeToHtml({ source, language: "ts" })
-    expect(rendered.hasDiff).toBe(true)
-    expect(rendered.cleanSource).toBe(annotations.cleanSource)
-    expect(rendered.html).toContain('data-diff="add"')
-    expect(rendered.html).toContain('data-diff="remove"')
-    expect(rendered.html).toContain('data-highlighted-line="true"')
-    expect(rendered.html).not.toContain("[!code")
+    const html = await renderCodeBlockWithShiki({ rawSource: source, rawLanguage: "ts" })
+    expect(html).toContain('data-has-diff="true"')
+    expect(html).toContain('data-diff="add"')
+    expect(html).toContain('data-diff="del"')
+    expect(html).toContain('data-highlighted-line="true"')
+    expect(html).not.toContain("[!code")
   })
 
   test("PrettyCodeBlock helpers fail closed on missing clipboard and scale gutter dynamically", async () => {
@@ -161,23 +137,10 @@ test.describe("Stage 2 Stream A unit regressions", () => {
     expect(blockedHtml).not.toContain("차단된 이미지")
   })
 
-  test("MarkdownRenderer renders heading # copy-anchor button cleanly without polluting heading text", () => {
-    const theme = createTheme({ scheme: "light" })
-    const queryClient = new QueryClient()
-    const tree = createElement(QueryClientProvider, {
-      client: queryClient,
-      children: createElement(ThemeProvider, {
-        theme,
-        children: createElement(LanguageProvider, {
-          children: createElement(MarkdownRenderer, {
-            content: "## Heading Anchor Target\n\nBody copy",
-            disableMermaid: true,
-            forceScheme: "light",
-          }),
-        }),
-      }),
+  test("static Markdown renderer renders heading # copy-anchor button cleanly without polluting heading text", async () => {
+    const markup = await renderStaticPostMarkdownToHtml({
+      content: "## Heading Anchor Target\n\nBody copy",
     })
-    const markup = renderToStaticMarkup(materializePlaywrightJsx(tree) as ReactElement)
 
     expect(markup).toContain('class="aq-heading-anchor"')
     expect(markup).toContain("Heading Anchor Target")

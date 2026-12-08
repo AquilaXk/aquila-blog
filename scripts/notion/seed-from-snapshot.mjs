@@ -10,8 +10,8 @@ import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { iteratePaginatedAPI } from "@notionhq/client"
-import { parse as parseYaml } from "yaml"
+import { parseJsonFrontmatter } from "./frontmatter.mjs"
+import { iteratePaginatedAPI } from "./notion-rest-client.mjs"
 import {
   DEFAULT_NOTION_DATA_SOURCE_ID,
   DEFAULT_NOTION_DATABASE_ID,
@@ -19,7 +19,7 @@ import {
   isSafeStaticPostImagePath,
   resolveNotionDataSourceId,
 } from "./sync-posts.mjs"
-import { MAX_IMAGE_FILE_BYTES } from "./thumbhash-encode.mjs"
+import { MAX_IMAGE_FILE_BYTES } from "./image-lqip.mjs"
 
 const require = createRequire(import.meta.url)
 const { CONFIG } = require("../../site.config.js")
@@ -88,9 +88,8 @@ export const normalizeNotionCodeLanguage = (rawLang) => {
 }
 
 const splitFrontmatter = (raw) => {
-  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
-  if (!match) return { data: {}, body: raw }
-  return { data: parseYaml(match[1]) || {}, body: match[2].trim() }
+  const { data, body } = parseJsonFrontmatter(raw)
+  return { data, body }
 }
 
 const chunkText = (value, maxLen = MAX_RICH_TEXT_LEN) => {

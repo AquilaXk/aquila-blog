@@ -2,7 +2,7 @@
  * 참조 구현:
  * - timlrx/tailwind-nextjs-starter-blog (app/Main.tsx, layouts/ListLayout.tsx, components/Tag.tsx, MIT License)
  */
-import { useQuery } from "@tanstack/react-query"
+import { useQuery } from "src/libs/react-query"
 import Link from "next/link"
 import React, { useEffect, useRef } from "react"
 import { CONFIG } from "site.config"

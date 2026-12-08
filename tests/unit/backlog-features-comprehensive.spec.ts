@@ -577,8 +577,17 @@ test.describe("Section 2, 3, 4: Build-time Shiki/KaTeX/Mermaid HTML, Hangul sear
 
       // Verify chunked search index size & chunks
       expect(res.searchIndexBytes).toBeLessThan(25 * 1024)
-      expect(fs.existsSync(path.join(tmpPublic, "search-chunks", "minisearch.json"))).toBe(true)
+      expect(fs.existsSync(path.join(tmpPublic, "search-chunks", "inverted-index.json"))).toBe(true)
       expect(fs.existsSync(path.join(tmpPublic, "search-chunks", "snippets-0.json"))).toBe(true)
+      const invertedRaw = JSON.parse(
+        fs.readFileSync(path.join(tmpPublic, "search-chunks", "inverted-index.json"), "utf8")
+      )
+      expect(invertedRaw.v).toBe(1)
+      expect(Array.isArray(invertedRaw.terms)).toBe(true)
+      expect(invertedRaw.terms.length).toBeGreaterThan(0)
+      for (let i = 1; i < invertedRaw.terms.length; i += 1) {
+        expect(invertedRaw.terms[i - 1] < invertedRaw.terms[i]).toBe(true)
+      }
     } finally {
       fs.rmSync(tmpPublic, { recursive: true, force: true })
     }
@@ -801,7 +810,7 @@ test.describe("Section 2, 3, 4: Build-time Shiki/KaTeX/Mermaid HTML, Hangul sear
       // Simulate Run 2 after fresh git checkout (stale content/posts/ file) while .cache/notion-sync was restored
       fs.writeFileSync(
         path.join(postsDir, "cache-integrity.md"),
-        "---\nid: cache-integrity\nnotionPageId: 44444444-4444-4444-4444-444444444444\nmodifiedAt: '2026-04-01T00:00:00.000Z'\n---\n\nStale git body v1\n",
+        `---\n${JSON.stringify({ id: "cache-integrity", notionPageId: "44444444-4444-4444-4444-444444444444", modifiedAt: "2026-04-01T00:00:00.000Z" }, null, 2)}\n---\n\nStale git body v1\n`,
         "utf8"
       )
       const r2 = await syncNotionPosts({
@@ -826,7 +835,7 @@ test.describe("Section 2, 3, 4: Build-time Shiki/KaTeX/Mermaid HTML, Hangul sear
       fs.rmSync(path.join(path.dirname(cachePath), "posts"), { recursive: true, force: true })
       fs.writeFileSync(
         path.join(postsDir, "cache-integrity.md"),
-        "---\nid: cache-integrity\nnotionPageId: 44444444-4444-4444-4444-444444444444\nmodifiedAt: '2026-04-01T00:00:00.000Z'\n---\n\nStale git body v1\n",
+        `---\n${JSON.stringify({ id: "cache-integrity", notionPageId: "44444444-4444-4444-4444-444444444444", modifiedAt: "2026-04-01T00:00:00.000Z" }, null, 2)}\n---\n\nStale git body v1\n`,
         "utf8"
       )
       const r3 = await syncNotionPosts({

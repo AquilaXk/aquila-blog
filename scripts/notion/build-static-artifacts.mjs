@@ -2,7 +2,7 @@
 /**
  * Generates build-time static public artifacts from `content/posts/*.md` and `content/profile.json`:
  * - public/search-index.json (compact metadata + chunk manifest)
- * - public/search-chunks/minisearch.json & public/search-chunks/snippets-*.json
+ * - public/search-chunks/inverted-index.json & public/search-chunks/snippets-*.json
  * - public/sitemap.xml (including /tags & /tags/<tag>)
  * - public/robots.txt
  * - public/rss.xsl
@@ -12,20 +12,12 @@
  * - public/posts/<slug>.md (raw markdown copies exported to out/posts/<slug>.md)
  * - public/og/site-default.png & public/og/<slug>.png (1200x630 static OG cards via async CLI run)
  * - content/mermaid-svg-cache.json (pre-rendered Mermaid SVGs via async CLI run)
- *
- * References:
- * - lucaong/minisearch (MIT)
- * - toss/es-hangul (MIT, getChoseong)
- * - jackyzha0/quartz (MIT, contentIndex.ts)
- * - fuma-nama/fumadocs (MIT, packages/core/src/source/llms.ts)
- * - timlrx/tailwind-nextjs-starter-blog (MIT, scripts/rss.mjs)
  */
 import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import MiniSearch from "minisearch"
-import { parse as parseYaml } from "yaml"
+import { parseJsonFrontmatter } from "./frontmatter.mjs"
 import { generateStaticOgImages } from "./generate-og-images.mjs"
 import { prerenderMermaidDiagrams } from "./prerender-mermaid.mjs"
 
@@ -69,9 +61,8 @@ const extractHangulChoseong = (input) => {
 
 /** @param {string} raw */
 const splitFrontmatter = (raw) => {
-  const match = String(raw || "").match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
-  if (!match) return { data: /** @type {Record<string, any>} */ ({}), body: String(raw || "") }
-  return { data: /** @type {Record<string, any>} */ (parseYaml(match[1]) || {}), body: match[2].trim() }
+  const { data, body } = parseJsonFrontmatter(raw)
+  return { data, body }
 }
 
 /** @param {string} markdown */
@@ -514,7 +505,7 @@ export const buildStaticArtifacts = ({
     profile.homeIntroDescription || "비밀스러운 지식들을 탐구하는데 목적을 두고 있습니다"
   const authorName = profile.nickname || profile.name || "aquila"
 
-  // 1. Compact search-index.json + chunked MiniSearch inverted index & body snippet chunks
+  // 1. Compact search-index.json + chunked inverted BM25 index & body snippet chunks
   /** @type {Record<string, number>} */
   const tagCounts = {}
   /** @type {Record<string, number>} */
@@ -524,10 +515,52 @@ export const buildStaticArtifacts = ({
   /** @type {Array<{ id: string, bodyText: string }>} */
   const fullBodyRecords = []
 
-  const miniSearch = new MiniSearch({
-    fields: ["title", "tagsText", "categoryText", "seriesName", "summary", "titleChoseong", "tagsChoseong", "bodyText"],
-    storeFields: ["id"],
-  })
+  const INVERTED_FIELDS = [
+    "title",
+    "tagsText",
+    "categoryText",
+    "seriesName",
+    "summary",
+    "titleChoseong",
+    "tagsChoseong",
+    "bodyText",
+  ]
+  /** @type {string[]} */
+  const invertedDocIds = []
+  /** @type {number[][]} */
+  const invertedFieldLengths = INVERTED_FIELDS.map(() => [])
+  /** @type {Map<string, number[]>} */
+  const invertedPostingsMap = new Map()
+  const TOKEN_SPLIT_RE = /[\s\p{P}\p{S}]+/u
+
+  const addDocumentToInvertedIndex = (doc) => {
+    const docIdx = invertedDocIds.length
+    invertedDocIds.push(String(doc.id))
+    for (let fieldIdx = 0; fieldIdx < INVERTED_FIELDS.length; fieldIdx += 1) {
+      const fieldName = INVERTED_FIELDS[fieldIdx]
+      const rawText = String(doc[fieldName] || "").normalize("NFC").trim().toLowerCase()
+      const tokens = rawText
+        ? rawText
+            .split(TOKEN_SPLIT_RE)
+            .filter(Boolean)
+            .map((tok) => (tok.length > 64 ? tok.slice(0, 64) : tok))
+        : []
+      invertedFieldLengths[fieldIdx].push(tokens.length)
+      /** @type {Map<string, number>} */
+      const termFreq = new Map()
+      for (const tok of tokens) {
+        termFreq.set(tok, (termFreq.get(tok) || 0) + 1)
+      }
+      for (const [term, tf] of termFreq.entries()) {
+        let posting = invertedPostingsMap.get(term)
+        if (!posting) {
+          posting = []
+          invertedPostingsMap.set(term, posting)
+        }
+        posting.push(docIdx, fieldIdx, tf)
+      }
+    }
+  }
 
   const searchItems = listedPosts.map((post) => {
     for (const tag of post.tags) {
@@ -547,7 +580,7 @@ export const buildStaticArtifacts = ({
     const plainBody = markdownToPlainText(post.body).slice(0, MAX_SEARCH_BODY_CHARS)
     fullBodyRecords.push({ id: post.id, bodyText: plainBody })
 
-    miniSearch.add({
+    addDocumentToInvertedIndex({
       id: post.id,
       title: post.title,
       tagsText: post.tags.join(" "),
@@ -583,11 +616,30 @@ export const buildStaticArtifacts = ({
 
   const searchChunksDir = path.join(publicDir, "search-chunks")
   fs.mkdirSync(searchChunksDir, { recursive: true })
-  const miniSearchJson = JSON.stringify(miniSearch.toJSON())
-  fs.writeFileSync(path.join(searchChunksDir, "minisearch.json"), miniSearchJson, "utf8")
+  const sortedTerms = Array.from(invertedPostingsMap.keys()).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const avgFieldLengths = invertedFieldLengths.map((lengths) => {
+    if (lengths.length === 0) return 0
+    const sum = lengths.reduce((acc, n) => acc + n, 0)
+    return Math.round((sum / lengths.length) * 100) / 100
+  })
+  const invertedIndexPayload = {
+    v: 1,
+    fields: INVERTED_FIELDS,
+    docIds: invertedDocIds,
+    fieldLengths: invertedFieldLengths,
+    avgFieldLengths,
+    terms: sortedTerms,
+    postings: sortedTerms.map((term) => invertedPostingsMap.get(term) || []),
+  }
+  const invertedIndexJson = JSON.stringify(invertedIndexPayload)
+  fs.writeFileSync(
+    path.join(searchChunksDir, "inverted-index.json"),
+    invertedIndexJson,
+    "utf8"
+  )
 
   const snippetChunkDescriptors = []
-  const expectedSnippetFiles = new Set(["minisearch.json"])
+  const expectedSnippetFiles = new Set(["inverted-index.json"])
   for (let i = 0; i < fullBodyRecords.length; i += SNIPPET_CHUNK_SIZE) {
     const chunkIndex = Math.floor(i / SNIPPET_CHUNK_SIZE)
     const chunkId = String(chunkIndex)
@@ -619,7 +671,7 @@ export const buildStaticArtifacts = ({
     categoryCounts,
     posts: searchItems,
     chunks: {
-      invertedIndexUrl: "/search-chunks/minisearch.json",
+      invertedIndexUrl: "/search-chunks/inverted-index.json",
       snippetChunks: snippetChunkDescriptors,
     },
   }
@@ -915,7 +967,7 @@ export const buildStaticArtifacts = ({
     postCount: listedPosts.length,
     tagCount: Object.keys(tagCounts).length,
     searchIndexBytes: Buffer.byteLength(searchIndexText, "utf8"),
-    miniSearchBytes: Buffer.byteLength(miniSearchJson, "utf8"),
+    invertedIndexBytes: Buffer.byteLength(invertedIndexJson, "utf8"),
     snippetChunkCount: snippetChunkDescriptors.length,
   }
 }
@@ -949,7 +1001,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   buildAllStaticArtifactsAsync()
     .then((result) => {
       console.log(
-        `[static-artifacts] ok | posts=${result.postCount} tags=${result.tagCount} searchIndex=${(result.searchIndexBytes / 1024).toFixed(1)}KB miniSearch=${(result.miniSearchBytes / 1024).toFixed(1)}KB chunks=${result.snippetChunkCount} og=${result.ogImageCount} (${(result.ogTotalBytes / 1024).toFixed(1)}KB) mermaid=${result.mermaidDiagrams}`
+        `[static-artifacts] ok | posts=${result.postCount} tags=${result.tagCount} searchIndex=${(result.searchIndexBytes / 1024).toFixed(1)}KB invertedIndex=${(result.invertedIndexBytes / 1024).toFixed(1)}KB chunks=${result.snippetChunkCount} og=${result.ogImageCount} (${(result.ogTotalBytes / 1024).toFixed(1)}KB) mermaid=${result.mermaidDiagrams}`
       )
     })
     .catch((error) => {

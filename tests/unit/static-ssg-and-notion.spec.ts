@@ -3,7 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-import { decodeThumbHashBase64ToDataUrl } from "../../src/libs/server/thumbHash"
+import { isSafeBlurDataUrl } from "../../src/libs/markdown/postImageUrlPolicy"
 
 const importMjs = async <T = Record<string, any>>(relPath: string): Promise<T> => {
   const fullPath = path.resolve(process.cwd(), relPath)
@@ -299,7 +299,7 @@ test.describe("Notion seed script robustness & DB schema compatibility", () => {
     })
   })
 
-  test("seedNotionFromSnapshot uses official @notionhq/client dataSources, fileUploads, pages.create, and blocks.children.append", async () => {
+  test("seedNotionFromSnapshot uses cleanroom Notion REST client dataSources, fileUploads, pages.create, and blocks.children.append", async () => {
     const { seedNotionFromSnapshot } = await importMjs<{
       seedNotionFromSnapshot: (opts: Record<string, any>) => Promise<{ created: number; skipped: number }>
     }>("scripts/notion/seed-from-snapshot.mjs")
@@ -312,13 +312,13 @@ test.describe("Notion seed script robustness & DB schema compatibility", () => {
     fs.writeFileSync(path.join(imagesDir, "thumb.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
     fs.writeFileSync(
       path.join(postsDir, "101-existing.md"),
-      "---\nid: '101'\nlegacyId: 101\nslug: existing-post\ntitle: Existing\n---\n\nSkip me.\n",
+      `---\n${JSON.stringify({ id: "101", legacyId: 101, slug: "existing-post", title: "Existing" }, null, 2)}\n---\n\nSkip me.\n`,
       "utf8"
     )
     const manyParagraphs = Array.from({ length: 100 }, (_, i) => `문단 ${i + 1}`).join("\n\n")
     fs.writeFileSync(
       path.join(postsDir, "102-new-post.md"),
-      `---\nid: '102'\nlegacyId: 102\nslug: new-post\ntitle: New SDK Post\nthumbnail: /post-images/thumb.png\n---\n\n${manyParagraphs}\n`,
+      `---\n${JSON.stringify({ id: "102", legacyId: 102, slug: "new-post", title: "New SDK Post", thumbnail: "/post-images/thumb.png" }, null, 2)}\n---\n\n${manyParagraphs}\n`,
       "utf8"
     )
 
@@ -427,7 +427,7 @@ test.describe("Notion seed script robustness & DB schema compatibility", () => {
     fs.writeFileSync(path.join(imagesDir, "real.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
     fs.writeFileSync(
       path.join(postsDir, "103-name-col.md"),
-      "---\nid: '103'\nlegacyId: 103\nslug: name-col-post\ntitle: Custom Title Prop\nthumbnail: /post-images/real.png\n---\n\nBody\n",
+      `---\n${JSON.stringify({ id: "103", legacyId: 103, slug: "name-col-post", title: "Custom Title Prop", thumbnail: "/post-images/real.png" }, null, 2)}\n---\n\nBody\n`,
       "utf8"
     )
 
@@ -606,7 +606,7 @@ test.describe("Notion sync SSRF, Fail-Closed budget, and end-to-end sync", () =>
     }
   })
 
-  test("syncNotionPosts uses official @notionhq/client data source resolution, status fallback, pagination, real PNG download, and ThumbHash metadata", async () => {
+  test("syncNotionPosts uses cleanroom Notion REST client data source resolution, status fallback, pagination, real PNG download, and WebP LQIP metadata", async () => {
     const {
       syncNotionPosts,
       DEFAULT_NOTION_DATABASE_ID,
@@ -780,8 +780,8 @@ test.describe("Notion sync SSRF, Fail-Closed budget, and end-to-end sync", () =>
       const writtenMd = fs.readdirSync(postsDir).sort()
       expect(writtenMd).toEqual(["901-synced-post-1.md", "synced-post-2.md"])
       const post1Raw = fs.readFileSync(path.join(postsDir, "901-synced-post-1.md"), "utf8")
-      expect(post1Raw).toContain("thumbnail: /post-images/notion-")
-      expect(post1Raw).toContain("thumbHash:")
+      expect(post1Raw).toContain('"thumbnail": "/post-images/notion-')
+      expect(post1Raw).toContain('"blurDataUrl": "data:image/webp;base64,')
       expect(post1Raw).toContain("첫 번째 본문")
       expect(fs.readdirSync(imagesDir)).toHaveLength(1)
     } finally {
@@ -909,7 +909,7 @@ test.describe("Notion sync SSRF, Fail-Closed budget, and end-to-end sync", () =>
       expect(result).toEqual({ synced: 1, skipped: false })
       expect(fetchedBlockIds).toEqual(["page-name-col"])
       const raw = fs.readFileSync(path.join(postsDir, "name-col-synced.md"), "utf8")
-      expect(raw).toContain("title: Name Column Title")
+      expect(raw).toContain('"title": "Name Column Title"')
       expect(raw).toContain("본문 유지")
     } finally {
       fs.rmSync(tempRoot, { recursive: true, force: true })
@@ -953,7 +953,7 @@ test.describe("Static content loader & URL compatibility", () => {
     expect(findStaticPostByRouteSegment("nonexistent-post")).toBeNull()
   })
 
-  test("resolves post detail bundle with decoded ThumbHash LQIP, adjacent posts, and related posts", () => {
+  test("resolves post detail bundle with WebP LQIP, adjacent posts, and related posts", () => {
     const bundle = resolveStaticPostDetailBundle("507")
     expect(bundle).not.toBeNull()
     expect(bundle!.post.title).toContain("Stateless")
@@ -963,7 +963,7 @@ test.describe("Static content loader & URL compatibility", () => {
     expect(metaValues.length).toBeGreaterThan(0)
     expect(metaValues[0]!.width).toBeGreaterThan(0)
     expect(metaValues[0]!.height).toBeGreaterThan(0)
-    expect(metaValues[0]!.blurDataUrl).toMatch(/^data:image\/png;base64,/)
+    expect(metaValues[0]!.blurDataUrl).toMatch(/^data:image\/webp;base64,/)
   })
 })
 
@@ -1010,21 +1010,30 @@ test.describe("Static client search engine", () => {
   })
 })
 
-test.describe("ThumbHash, image URL policy, and static artifact generator", () => {
-  test("roundtrips ThumbHash RGBA encoding into a PNG data URL", async () => {
-    const { rgbaToThumbHash } = await importMjs<{
-      rgbaToThumbHash: (w: number, h: number, rgba: Uint8Array) => Uint8Array
-    }>("scripts/notion/thumbhash-encode.mjs")
-    const rgba = new Uint8Array(16 * 12 * 4)
-    for (let i = 0; i < rgba.length; i += 4) {
-      rgba[i] = 40
-      rgba[i + 1] = 120
-      rgba[i + 2] = 200
-      rgba[i + 3] = 255
-    }
-    const encoded = Buffer.from(rgbaToThumbHash(16, 12, rgba)).toString("base64")
-    const dataUrl = decodeThumbHashBase64ToDataUrl(encoded)
-    expect(dataUrl).toMatch(/^data:image\/png;base64,/)
+test.describe("WebP LQIP, image URL policy, and static artifact generator", () => {
+  test("encodes sharp 16x12 WebP LQIP data URL and fails closed on invalid buffers", async () => {
+    const { computeStaticImageMetadataFromBuffer } = await importMjs<{
+      computeStaticImageMetadataFromBuffer: (
+        buf: Buffer | Uint8Array
+      ) => Promise<{ width: number; height: number; blurDataUrl: string | null } | null>
+    }>("scripts/notion/image-lqip.mjs")
+    const sharpMod = await import("sharp")
+    const sharp = sharpMod.default
+    const samplePng = await sharp({
+      create: { width: 64, height: 48, channels: 4, background: { r: 40, g: 120, b: 200, alpha: 1 } },
+    })
+      .png()
+      .toBuffer()
+    const meta = await computeStaticImageMetadataFromBuffer(samplePng)
+    expect(meta).not.toBeNull()
+    expect(meta!.width).toBe(64)
+    expect(meta!.height).toBe(48)
+    expect(meta!.blurDataUrl).toMatch(/^data:image\/webp;base64,/)
+    expect(isSafeBlurDataUrl(meta!.blurDataUrl)).toBe(true)
+    expect(isSafeBlurDataUrl("javascript:alert(1)")).toBe(false)
+    expect(isSafeBlurDataUrl("data:image/svg+xml;base64,PHN2Zz4=")).toBe(false)
+    expect(await computeStaticImageMetadataFromBuffer(Buffer.alloc(0))).toBeNull()
+    expect(await computeStaticImageMetadataFromBuffer(Buffer.from("not-an-image"))).toBeNull()
   })
 
   test("validates /post-images/ URLs and rejects unsafe schemes and traversal", () => {
@@ -1094,13 +1103,19 @@ test.describe("ThumbHash, image URL policy, and static artifact generator", () =
         path.join(tempPostsDir, "traversal-thumb.md"),
         [
           "---",
-          "id: '901'",
-          "slug: traversal-thumb",
-          "title: Traversal Thumb",
-          "status: Published",
-          "listed: true",
-          "publishedAt: '2026-10-01T00:00:00.000Z'",
-          "thumbnail: '/../package.json'",
+          JSON.stringify(
+            {
+              id: "901",
+              slug: "traversal-thumb",
+              title: "Traversal Thumb",
+              status: "Published",
+              listed: true,
+              publishedAt: "2026-10-01T00:00:00.000Z",
+              thumbnail: "/../package.json",
+            },
+            null,
+            2
+          ),
           "---",
           "",
           "Hello [[stateless란-무엇인가|Stateless Guide]]",
@@ -1117,13 +1132,19 @@ test.describe("ThumbHash, image URL policy, and static artifact generator", () =
         path.join(tempPostsDir, "js-thumb.md"),
         [
           "---",
-          "id: '902'",
-          "slug: js-thumb",
-          "title: JS Thumb",
-          "status: Published",
-          "listed: true",
-          "publishedAt: '2026-10-02T00:00:00.000Z'",
-          "thumbnail: 'javascript:alert(1)'",
+          JSON.stringify(
+            {
+              id: "902",
+              slug: "js-thumb",
+              title: "JS Thumb",
+              status: "Published",
+              listed: true,
+              publishedAt: "2026-10-02T00:00:00.000Z",
+              thumbnail: "javascript:alert(1)",
+            },
+            null,
+            2
+          ),
           "---",
           "",
           "Body text",

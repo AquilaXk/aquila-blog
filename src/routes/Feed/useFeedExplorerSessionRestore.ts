@@ -1,4 +1,4 @@
-import { type InfiniteData, useQueryClient } from "@tanstack/react-query"
+import { type InfiniteData, useQueryClient } from "src/libs/react-query"
 import type { NextRouter } from "next/router"
 import {
   type Dispatch,

@@ -1,6 +1,5 @@
 import type { GetStaticPaths, GetStaticProps } from "next"
 import dynamic from "next/dynamic"
-import { dehydrate } from "@tanstack/react-query"
 import styled from "@emotion/styled"
 import MetaConfig from "src/components/MetaConfig"
 import { setAdminProfileCache, type AdminProfile } from "src/hooks/useAdminProfile"
@@ -13,7 +12,7 @@ import type {
 } from "src/libs/markdown/internalWikilinkResolver"
 import { createMarkdownDocumentInsights } from "src/libs/markdown/markdownDocumentInsights"
 import { renderStaticPostMarkdownToHtml } from "src/libs/markdown/staticMarkdownRenderer.server"
-import { createQueryClient } from "src/libs/react-query"
+import { createQueryClient, dehydrate } from "src/libs/react-query"
 import {
   collectStaticPostRouteSegments,
   loadStaticAdminProfile,

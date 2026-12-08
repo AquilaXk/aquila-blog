@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "src/libs/react-query"
 import { queryKey } from "src/constants/queryKey"
 
 export const usePostsTotalCountQuery = () => {

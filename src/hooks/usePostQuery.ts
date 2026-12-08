@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "src/libs/react-query"
 import { useRouter } from "next/router"
 import { queryKey } from "src/constants/queryKey"
 import type { PostDetail } from "src/types"

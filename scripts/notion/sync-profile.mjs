@@ -12,7 +12,7 @@ import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { extractNotionId } from "@notionhq/client"
+import { extractNotionId } from "./notion-rest-client.mjs"
 import {
   normalizeSafeProfileLinkHref,
   parseNotionProfilePage,
@@ -21,7 +21,7 @@ import {
   isSafeStaticImageFilename,
   normalizeFallbackProfileImageUrl,
 } from "./profile-link-policy.mjs"
-import { computeStaticImageMetadata } from "./thumbhash-encode.mjs"
+import { computeStaticImageMetadata } from "./image-lqip.mjs"
 
 export { normalizeSafeProfileLinkHref, parseNotionProfilePage }
 

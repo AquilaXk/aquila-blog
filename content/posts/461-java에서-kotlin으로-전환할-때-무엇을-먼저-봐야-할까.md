@@ -1,34 +1,37 @@
 ---
-id: "461"
-legacyId: 461
-slug: java에서-kotlin으로-전환할-때-무엇을-먼저-봐야-할까
-title: Java에서 Kotlin으로 전환할 때, 무엇을 먼저 봐야 할까
-status: Published
-listed: true
-category: []
-tags:
-  - Java Kotlin 전환
-  - Kotlin 마이그레이션
-  - 클린 코드
-summary: Java에서 Kotlin으로 전환하는 일은 문법을 짧게 바꾸는 작업이 아닙니다. null 처리 방식, 예외 전파, 불변성,
-  컬렉션 선택, 아키텍처 경계까지 함께 다시 봐야 비로소 전환의 효과가 드러납니다. 이 글은 실제 마이그레이션에서 무엇부터 바꿔야 하는지,
-  어떤…
-summarySource: MIGRATED
-seriesName: null
-seriesOrder: null
-publishedAt: 2026-03-23T16:51:03.730899Z
-createdAt: 2026-03-23T16:51:03.730899Z
-modifiedAt: 2026-10-17T14:23:33.529913Z
-thumbnail: /post-images/85729a31-194f-428c-8221-34638138c41a.webp#::aqfx=50::aqfy=38::aqfz=1
-authorName: aquila
-authorProfileImgUrl: /post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg
-wordCount: 2442
-readingMinutes: 22
-imageMetadata:
-  /post-images/85729a31-194f-428c-8221-34638138c41a.webp:
-    width: 610
-    height: 341
-    thumbHash: 4zgOHIZweIdph3iZiIh9cc8F1w==
+{
+  "id": "461",
+  "legacyId": 461,
+  "slug": "java에서-kotlin으로-전환할-때-무엇을-먼저-봐야-할까",
+  "title": "Java에서 Kotlin으로 전환할 때, 무엇을 먼저 봐야 할까",
+  "status": "Published",
+  "listed": true,
+  "category": [],
+  "tags": [
+    "Java Kotlin 전환",
+    "Kotlin 마이그레이션",
+    "클린 코드"
+  ],
+  "summary": "Java에서 Kotlin으로 전환하는 일은 문법을 짧게 바꾸는 작업이 아닙니다. null 처리 방식, 예외 전파, 불변성, 컬렉션 선택, 아키텍처 경계까지 함께 다시 봐야 비로소 전환의 효과가 드러납니다. 이 글은 실제 마이그레이션에서 무엇부터 바꿔야 하는지, 어떤…",
+  "summarySource": "MIGRATED",
+  "seriesName": null,
+  "seriesOrder": null,
+  "publishedAt": "2026-03-23T16:51:03.730899Z",
+  "createdAt": "2026-03-23T16:51:03.730899Z",
+  "modifiedAt": "2026-10-17T14:23:33.529913Z",
+  "thumbnail": "/post-images/85729a31-194f-428c-8221-34638138c41a.webp#::aqfx=50::aqfy=38::aqfz=1",
+  "authorName": "aquila",
+  "authorProfileImgUrl": "/post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg",
+  "wordCount": 2442,
+  "readingMinutes": 22,
+  "imageMetadata": {
+    "/post-images/85729a31-194f-428c-8221-34638138c41a.webp": {
+      "width": 610,
+      "height": 341,
+      "blurDataUrl": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoQAAkABIByJbACdAD8J3rMX3AA/VKTipiILIjfShXpd3ihrHZ4x+SOaj3ZjqGP4GtGiPXAQZNCw87y7KfWAgweecHAAA=="
+    }
+  }
+}
 ---
 
 > **요약:** Java에서 Kotlin으로 전환하는 일은 문법을 짧게 바꾸는 작업이 아닙니다. null 처리 방식, 예외 전파, 불변성, 컬렉션 선택, 아키텍처 경계까지 함께 다시 봐야 비로소 전환의 효과가 드러납니다. 이 글은 실제 마이그레이션에서 무엇부터 바꿔야 하는지, 어떤 지점에서 사고방식을 전환해야 하는지, 그리고 어디서 실수가 자주 나는지 정리한 기록입니다.

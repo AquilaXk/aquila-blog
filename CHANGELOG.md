@@ -2,6 +2,32 @@
 
 All notable changes to `AquilaLog (aquila-blog)` are documented in this file.
 
+## [0.4.0] - 2026-12-08
+
+### Highlights
+
+UI/UX와 기능을 100% 동일하게 유지하면서 서드파티 패키지 10종과 포팅 코드·레거시 폴백 렌더러를 자체 클린룸 모듈로 대체하고 `THIRD_PARTY_NOTICES.md`를 실제 의존 자산 기준으로 정비한 마이너 릴리즈다. 클라이언트 주요 페이지 gzip 번들을 6.6~7.9KB 줄였고(`/` -6.6KB, `/posts/[id]` -7.9KB, `/about` -7.7KB, `/series` -6.6KB), 정적 HTML 인라인 LQIP 용량도 대폭 축소했다.
+
+### Refactoring & Cleanroom Replacements
+
+- **서드파티 패키지 10종 제거**: `@radix-ui/colors`, `mdast-util-gfm`, `mdast-util-math`, `mdast-util-to-markdown`, `prismjs`, `react-markdown`, `minisearch`, `@tanstack/react-query`, `@notionhq/client`, `yaml`을 제거했다(런타임 의존성 31 → 21개).
+- **자체 클린룸 모듈 교체**:
+  - `src/styles/colors.ts`: 라이트 전용 5개 색상 스케일(`blue9: "#0091ff"` 포함) 직접 선언.
+  - `src/components/branding/MagicAndroidChrome.tsx`: 독자 `viewBox="0 0 400 816"`과 기본 도형 교체.
+  - `src/libs/markdown/renderingFootnoteModel.ts`: 원문 오프셋 슬라이싱·CommonMark 4컬럼 탭 스톱·조상 인용문 접두어 제거·교차 세그먼트 일반 링크 정의 해소로 각주 직렬화 대체.
+  - `scripts/notion/image-lqip.mjs`: `ThumbHash` 포팅 코드를 제거하고 `sharp` 기반 16×12 WebP data URI LQIP와 바이트·픽셀 상한 Fail-Closed 검증으로 교체.
+  - `src/libs/markdown/codeBlockChromeHelpers.ts`: 코드 블록 순수 헬퍼를 분리하고 빌드 타임 Shiki 도입 뒤 호출자가 사라진 레거시 `MarkdownRenderer`·`prismRuntime` 폴백 모듈 일체를 제거.
+  - `src/libs/staticContent/staticInvertedIndex.ts`: 정렬 토큰 이진 탐색 prefix 조회와 BM25 스코어링 자체 역색인(`public/search-chunks/inverted-index.json`)으로 대체.
+  - `src/libs/react-query/store.ts` · `index.ts`: React Context + `useSyncExternalStore` 경량 정적 쿼리 스토어로 대체.
+  - `scripts/notion/notion-rest-client.mjs` · `scripts/notion/frontmatter.mjs`: Node 내장 `fetch` 기반 Notion REST 클라이언트와 JSON Frontmatter(`content/posts/*.md` 11편 포함)로 전환.
+- **고지·문서 정합성 정비**: `THIRD_PARTY_NOTICES.md`를 24개 섹션에서 실제 사용 서드파티 3개 섹션(`Lucide Icons`, `Shiki/remark-rehype/rehype-stringify`, `sharp/giscus`)으로 정리하고 유령 기재(`kakaotalk.svg`, `PostCard.tsx`, `default-profile.svg`) 제거 및 누락 파일(`staticMarkdownSegments.server.ts`, `mermaidOverlayControls.ts`, `PostDetailDesktopRails.tsx`, `EasySubwayRouteSpecTable.tsx`, `image-lqip.mjs`)을 보완했다. `Lucide Icons` SVG와 ISC 공지는 유지한다. `README.md`와 `index.d.ts`도 현재 구조에 맞게 갱신했다.
+
+### Fixes & Hardening
+
+- **정적 쿼리 스토어 동시성·복원 보강**: `useInfiniteQuery` 재조회 시 로드된 다중 페이지 순차 유지, `invalidateQueries`의 `exact: false` 구조적 접두어 매칭 및 키당 단일 리페처 중복 제거, 키별 시퀀스·`AbortController` 조율 및 중단 시 `isFetching` 복구, `HydrationBoundary` 커밋 후 알림, `keyHash` 변경 시 `initialData` 함수 재평가와 `refetch` 참조 안정화를 적용했다.
+- **비신뢰 입력·네트워크 Fail-Closed 보강**: 역색인 JSON의 빈 문자열·중복 `terms`·범위 밖 `docIdx`를 거부하고, Notion REST 클라이언트의 페이지네이션 상한(500) 도달 시 예외 발생·`Retry-After`의 `maxRetryDelayMs` 상한 반영·재시도별 새 `FormData` 생성을 적용했다. Frontmatter 파서는 UTF-8 BOM 제거, `.trim()` 전 256KB 바이트 상한, 닫힘 `---` 뒤 줄바꿈·EOF 엄격 매칭을 강제한다.
+- **배포 워크플로 아티팩트 검증 갱신**: `.github/workflows/deploy-pages.yml`의 검색 청크 확인 경로를 `out/search-chunks/inverted-index.json`으로 갱신했다.
+
 ## [0.3.0] - 2026-12-07
 
 ### Highlights
@@ -69,6 +95,7 @@ Notion 전용 `프로필` 페이지(`42fdedd9-d0ff-81f6-9e8a-cf154eecb3b1`) 자�
 - 홈서버 동적 백엔드(`/api/*`, 관리자 스튜디오 `/admin/*`, 실시간 에디터)를 제거하고 Notion 데이터베이스 + GitHub Pages 정적 호스팅 모델로 전환했다. 기존 플랫폼 코드는 `chore/archive-homeserver-platform` 브랜치에서 확인할 수 있다.
 - 별도 분리 저장소 `AquilaXk/aquila-blog-web`을 폐기하고 `AquilaXk/aquila-blog` 단일 저장소로 통합했다.
 
+[0.4.0]: https://github.com/AquilaXk/aquila-blog/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/AquilaXk/aquila-blog/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/AquilaXk/aquila-blog/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/AquilaXk/aquila-blog/releases/tag/v0.1.0

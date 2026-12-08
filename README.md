@@ -7,7 +7,7 @@
 <p align="center">
   <strong>Notion 데이터베이스를 CMS로 삼아 정적 HTML로 빌드·배포하는 기술 블로그</strong>
   <br />
-  Next.js 15.5 (Static Export) · React 19.2 · TypeScript 5 · Emotion · Shiki · MiniSearch · <code>@notionhq/client</code> · GitHub Pages
+  Next.js 15.5 (Static Export) · React 19.2 · TypeScript 5 · Emotion · Shiki · Custom BM25 Index · Notion REST · GitHub Pages
   <br />
   <a href="https://www.aquilaxk.site"><b>www.aquilaxk.site에서 바로 보기 ↗</b></a>
 </p>
@@ -23,13 +23,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License MIT" /></a>
 </p>
 
-`AquilaLog`는 Notion 데이터베이스와 전용 `프로필` 페이지를 공식 `@notionhq/client` SDK로 동기화해 마크다운 스냅샷(`content/posts/*.md`), 프로필 메타데이터(`content/profile.json`), 정적 이미지·미디어(`public/post-images/`, `public/post-media/`)를 생성하고 Next.js 정적 내보내기(`output: "export"`)로 GitHub Pages([www.aquilaxk.site](https://www.aquilaxk.site))에 배포하는 단일 저장소다.
+`AquilaLog`는 Notion 데이터베이스와 전용 `프로필` 페이지를 내장 `fetch` 기반 Notion REST 클라이언트(`scripts/notion/notion-rest-client.mjs`)로 동기화해 JSON Frontmatter 마크다운 스냅샷(`content/posts/*.md`), 프로필 메타데이터(`content/profile.json`), 정적 이미지·미디어(`public/post-images/`, `public/post-media/`)를 생성하고 Next.js 정적 내보내기(`output: "export"`)로 GitHub Pages([www.aquilaxk.site](https://www.aquilaxk.site))에 배포하는 단일 저장소다.
 
 ## 아키텍처와 주요 기능
 
-- **Notion CMS 동기화 (`@notionhq/client`)** — `site.config.js`의 `CONFIG.notion`(`databaseId`, `dataSourceId`, `profilePageId`)을 기준으로 `Published` 글(예약 발행 `PublishedAt <= now` 필터 포함)과 전용 `프로필` 페이지를 조회한다. `synced_block` 재귀 전개, Notion 업로드 이미지·미디어 로컬 미러링, `sharp` WebP 최적화·EXIF 제거·ThumbHash 생성, 빌드 타임 `:::bookmark` OG 언펄, SHA-256 증분 캐시(`.cache/notion-sync/`)를 지원한다. `NOTION_TOKEN`이 비어 있으면 커밋된 스냅샷(`content/posts/`, `content/profile.json`)을 보존해 오프라인 빌드를 진행한다.
+- **Notion CMS 동기화 (`notion-rest-client.mjs`)** — `site.config.js`의 `CONFIG.notion`(`databaseId`, `dataSourceId`, `profilePageId`)을 기준으로 `Published` 글(예약 발행 `PublishedAt <= now` 필터 포함)과 전용 `프로필` 페이지를 조회한다. `synced_block` 재귀 전개, Notion 업로드 이미지·미디어 로컬 미러링, `sharp` WebP 최적화·EXIF 제거·16×12 WebP LQIP 생성, 빌드 타임 `:::bookmark` OG 언펄, SHA-256 증분 캐시(`.cache/notion-sync/`)를 지원한다. `NOTION_TOKEN`이 비어 있으면 커밋된 스냅샷(`content/posts/`, `content/profile.json`)을 보존해 오프라인 빌드를 진행한다.
 - **정적 생성(SSG)과 GitHub Pages 자동 배포** — `main` 푸시, 6시간 주기 스케줄, 수동 트리거 시 Notion 동기화 뒤 `out/` 산출물(`CNAME`, `.nojekyll`, `sitemap.xml`, `robots.txt`, `rss.xml`, `feed.xml`, `feed.json`, `rss.xsl`, `tags/<tag>/rss.xml`, `llms.txt`, `llms-full.txt`, `posts/<slug>.md`, `search-index.json`, `search-chunks/`, `og/site-default.png`)을 생성해 GitHub Pages에 게시한다.
-- **빌드 타임 렌더링·분할 초성 검색·독자 표면** (`/`, `/posts/[id]`, `/tags`, `/tags/[tag]`, `/series`, `/projects`, `/easysubway`, `/download`, `/about`) — `getStaticProps`에서 Shiki 코드 하이라이팅, KaTeX 수식, 사전 렌더링 Mermaid SVG(클릭 팬·줌 오버레이), 각주, `[[위키링크]]` 역링크·호버 프리뷰를 정적 HTML로 생성한다. 클라이언트는 `search-index.json`과 `minisearch` 분할 청크(`search-chunks/`)로 한글 초성·자모·본문 즉시 검색을 수행하며 상단 `프로젝트들`/`Projects` 탭 쇼케이스(`/company` 호환 유지), 커스텀 디렉티브(`:::callout`, `:::toggle`, `:::bookmark`, `:::embed`, `:::file`), 선택형 `giscus` 댓글을 제공한다.
+- **빌드 타임 렌더링·분할 초성 검색·독자 표면** (`/`, `/posts/[id]`, `/tags`, `/tags/[tag]`, `/series`, `/projects`, `/easysubway`, `/download`, `/about`) — `getStaticProps`에서 Shiki 코드 하이라이팅, KaTeX 수식, 사전 렌더링 Mermaid SVG(클릭 팬·줌 오버레이), 각주, `[[위키링크]]` 역링크·호버 프리뷰를 정적 HTML로 생성한다. 클라이언트는 `search-index.json`과 자체 분할 BM25 역색인(`search-chunks/inverted-index.json`)으로 한글 초성·자모·본문 즉시 검색을 수행하며 상단 `프로젝트들`/`Projects` 탭 쇼케이스(`/company` 호환 유지), 커스텀 디렉티브(`:::callout`, `:::toggle`, `:::bookmark`, `:::embed`, `:::file`), 선택형 `giscus` 댓글을 제공한다.
 - **기존 URL 호환성** — 정본 슬러그(`/posts/<slug>`)와 기존 숫자 ID(`/posts/<id>`, `/posts/<id>-<slug>`) 경로를 모두 정적 생성해 외부 유입 링크가 깨지지 않는다.
 - **Fail-Closed 동기화·품질 가드** — 외부 이미지·미디어·북마크 다운로드 시 사설 IPv4/IPv6·NAT64·DNS 리바인딩·리다이렉트 SSRF를 차단하고 스트리밍 바이트 상한과 `sharp` 픽셀 상한을 선검증한다. CI에서 저장소 경계·취약점 예외·라이트 전용 색상 토큰·600줄 상한·번들 예산·이미지 페이로드·정적 내보내기 무결성(`check:export-integrity`)·단위·Playwright 스모크 테스트를 강제한다.
 
@@ -96,10 +96,10 @@ aquila-blog/
 │   ├── og/                      # 빌드 타임 정적 1200x630 OG PNG
 │   ├── post-images/             # 동기화된 정적 게시글·프로필 이미지
 │   ├── posts/                   # 글별 원문 마크다운 내보내기 (<slug>.md)
-│   ├── search-chunks/           # MiniSearch 역색인 및 본문 스니펫 청크
+│   ├── search-chunks/           # 자체 분할 BM25 역색인 및 본문 스니펫 청크
 │   └── tags/                    # 태그별 RSS 피드 (<tag>/rss.xml)
 ├── scripts/
-│   ├── notion/                  # @notionhq/client 글·프로필 동기화·시드·아티팩트·OG·Mermaid·ThumbHash
+│   ├── notion/                  # Notion REST 글·프로필 동기화·시드·아티팩트·OG·Mermaid·WebP LQIP
 │   ├── repo-boundary/           # 저장소 루트·경계 가드
 │   ├── security/                # 취약점 예외 만료 검증
 │   └── check-*.mjs              # 번들 예산·디자인 색상·리팩터 경계·페이로드·내보내기 무결성 가드
@@ -108,7 +108,7 @@ aquila-blog/
 │   ├── routes/                  # Feed, Detail, Tags, Series, About, Company, EasySubway
 │   ├── libs/
 │   │   ├── markdown/            # 빌드 타임 Shiki/KaTeX/Mermaid 정적 HTML 및 디렉티브 렌더러
-│   │   └── staticContent/       # 마크다운 로더 및 MiniSearch·초성 검색 엔진
+│   │   └── staticContent/       # JSON Frontmatter 로더 및 자체 BM25·초성 검색 엔진
 │   └── design-system/           # 라이트 전용 UI 토큰 및 공통 컴포넌트
 ├── packages/                    # 공유 UI 토큰·유틸리티 패키지
 ├── tests/                       # 단위 테스트

@@ -76,7 +76,7 @@ jobs:
           test -f out/llms-full.txt
           test -f out/tags.html
           test -f out/search-index.json
-          test -f out/search-chunks/minisearch.json
+          test -f out/search-chunks/inverted-index.json
           test -f out/og/site-default.png
       - name: Verify static export links, anchors, and assets
         run: yarn check:export-integrity

@@ -21,9 +21,9 @@ This repository includes code and assets from the following open-source projects
 ## Build & Runtime Integrations (`sharp`, `giscus`)
 
 - Repositories:
-  - https://github.com/lovell/sharp (Apache-2.0 — EXIF stripping, WebP optimization, static 1200x630 OG PNG rendering)
+  - https://github.com/lovell/sharp (Apache-2.0 — EXIF stripping, WebP optimization, 16×12 WebP LQIP generation, static 1200x630 OG PNG rendering)
   - https://github.com/giscus/giscus (MIT — GitHub Discussions serverless comments widget)
-- Applied in: `scripts/notion/sync-posts.mjs`, `scripts/notion/generate-og-images.mjs`, `src/routes/Detail/PostDetail/PostDetailCommentsSection.tsx`
+- Applied in: `scripts/notion/sync-posts.mjs`, `scripts/notion/image-lqip.mjs`, `scripts/notion/generate-og-images.mjs`, `src/routes/Detail/PostDetail/PostDetailCommentsSection.tsx`
 - Licenses: MIT License, Apache License 2.0
 
 ---

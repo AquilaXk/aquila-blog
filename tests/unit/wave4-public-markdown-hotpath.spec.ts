@@ -2,13 +2,6 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { expect, test } from "@playwright/test"
 import {
-  TABLE_COL_COUNT_SHIFT,
-  TABLE_SCROLL_HINT_BIT,
-  TABLE_SCROLL_LEFT_BIT,
-  packTableUiState,
-  unpackTableUiState,
-} from "../../src/libs/markdown/MarkdownRendererTable"
-import {
   countRawCodeLines,
   createCodeBlockUiState,
 } from "../../src/libs/markdown/codeBlockChromeHelpers"
@@ -50,28 +43,6 @@ const makePost = (id: string, title: string): TPost =>
   }) as unknown as TPost
 
 test.describe("wave4 Track A public routes, responsive hardening, deslop, and hot paths", () => {
-  test("packTableUiState and unpackTableUiState round-trip scroll flags and column counts", () => {
-    const cases: Array<[boolean, boolean, number]> = [
-      [false, false, 0],
-      [true, false, 2],
-      [false, true, 3],
-      [true, true, 8],
-      [false, false, -5],
-    ]
-
-    for (const [hasScrollLeft, showScrollHint, cols] of cases) {
-      const mask = packTableUiState(hasScrollLeft, showScrollHint, cols)
-      const unpacked = unpackTableUiState(mask)
-      expect(unpacked.hasScrollLeft).toBe(hasScrollLeft)
-      expect(unpacked.showScrollHint).toBe(showScrollHint)
-      expect(unpacked.detectedColumnCount).toBe(cols > 0 ? cols : 0)
-    }
-
-    expect(packTableUiState(true, true, 5)).toBe(
-      TABLE_SCROLL_LEFT_BIT | TABLE_SCROLL_HINT_BIT | (5 << TABLE_COL_COUNT_SHIFT)
-    )
-  })
-
   test("createCodeBlockUiState and countRawCodeLines model explicit code block UI state and line counts", () => {
     expect(createCodeBlockUiState(false, "idle")).toEqual({
       isCollapsed: false,

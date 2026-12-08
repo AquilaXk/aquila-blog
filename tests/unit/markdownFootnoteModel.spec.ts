@@ -122,3 +122,73 @@ test("short-circuits without modifying segments when source contains no footnote
   expect(getTransformedMarkdown(undefinedRefModel)).toBe(undefinedRefSource)
 })
 
+test("dedents continuation lines using CommonMark 4-column tab stops", () => {
+  const model = createModel([
+    "본문 참조[^tabs].",
+    "",
+    "[^tabs]: 첫 줄",
+    "  \t둘째 줄 (2 spaces + tab = 4 cols)",
+    " \t셋째 줄 (1 space + tab = 4 cols)",
+    "   \t넷째 줄 (3 spaces + tab = 4 cols)",
+    "",
+    "\t\tindentedCodeLine()",
+  ].join("\n"))
+
+  expect(model.footnotes).toHaveLength(1)
+  expect(model.footnotes[0]?.content).toBe([
+    "첫 줄",
+    "둘째 줄 (2 spaces + tab = 4 cols)",
+    "셋째 줄 (1 space + tab = 4 cols)",
+    "넷째 줄 (3 spaces + tab = 4 cols)",
+    "",
+    "\tindentedCodeLine()",
+  ].join("\n"))
+})
+
+test("strips ancestor blockquote prefixes from footnote definitions while preserving inner blockquotes", () => {
+  const model = createModel([
+    "본문 참조[^quoted] 및 중첩[^nested].",
+    "",
+    "> [^quoted]: 인용 안 각주 첫 줄",
+    ">",
+    ">     둘째 문단",
+    ">",
+    ">     > 내부 인용문",
+    "",
+    "> > [^nested]: 이중 인용 각주",
+    "> >",
+    "> >     이중 인용 둘째 문단",
+  ].join("\n"))
+
+  expect(model.footnotes).toHaveLength(2)
+  expect(model.footnotes[0]?.content).toBe([
+    "인용 안 각주 첫 줄",
+    "",
+    "둘째 문단",
+    "",
+    "> 내부 인용문",
+  ].join("\n"))
+  expect(model.footnotes[1]?.content).toBe([
+    "이중 인용 각주",
+    "",
+    "이중 인용 둘째 문단",
+  ].join("\n"))
+})
+
+test("preserves leading indentation on the first non-blank line of a footnote definition", () => {
+  const model = createModel([
+    "코드 각주[^code] 및 인용 내 코드[^qcode].",
+    "",
+    "[^code]:",
+    "        const x = 1",
+    "        const y = 2",
+    "",
+    "> [^qcode]:",
+    ">         const z = 3",
+  ].join("\n"))
+
+  expect(model.footnotes).toHaveLength(2)
+  expect(model.footnotes[0]?.content).toBe("    const x = 1\n    const y = 2")
+  expect(model.footnotes[1]?.content).toBe("    const z = 3")
+})
+

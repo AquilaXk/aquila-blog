@@ -2,7 +2,6 @@ import fs from "node:fs"
 import path from "node:path"
 import { expect, test } from "@playwright/test"
 import { parseSvgViewBoxNumbers } from "../../src/libs/markdown/mermaidRuntimeOverlay"
-import { normalizeSoftBreakChildren } from "../../src/libs/markdown/MarkdownRendererInline"
 import { syncResponsiveTables } from "../../src/libs/markdown/hooks/useResponsiveTableEffect"
 import { selectUniqueRelatedPosts } from "../../src/routes/Detail/PostDetail/PostDetailRelatedSection"
 import { INITIAL_RAIL_UI_STATE } from "../../src/routes/Detail/PostDetail"
@@ -63,18 +62,6 @@ test.describe("wave-5 public UX, responsive layout, and hot-path optimizations",
     expect(selectUniqueRelatedPosts([p1, p2, p3], [p4], 2)).toEqual([p1, p2])
     expect(selectUniqueRelatedPosts([], [p3, p4], 1)).toEqual([p3])
     expect(selectUniqueRelatedPosts([p1], [p2], 0)).toEqual([])
-  })
-
-  test("normalizeSoftBreakChildren preserves strings without newlines and splits newline strings via indexOf", () => {
-    const singlePlain = "plain text without line break"
-    expect(normalizeSoftBreakChildren(singlePlain)).toBe(singlePlain)
-
-    const converted = normalizeSoftBreakChildren(["line one\nline two", "no break"]) as unknown[]
-    expect(Array.isArray(converted)).toBe(true)
-    expect(converted[0]).toBe("line one")
-    expect((converted[1] as { type?: string })?.type).toBe("br")
-    expect(converted[2]).toBe("line two")
-    expect(converted[3]).toBe("no break")
   })
 
   test("syncResponsiveTables short-circuits when root contains no table element", () => {

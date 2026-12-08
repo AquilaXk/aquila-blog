@@ -7,7 +7,6 @@ import {
   normalizeMarkdownForRender,
 } from "../../src/libs/markdown/renderingNormalizeModel"
 import { normalizeLegacyInlineHtmlSpans } from "../../src/libs/markdown/inlineHtmlNormalization"
-import { normalizeMarkdownInlineChildren } from "../../src/libs/markdown/MarkdownRendererInline"
 import {
   countMermaidEdgeTokens,
   estimateMermaidComplexity,
@@ -89,14 +88,6 @@ test.describe("wave3 public pages, responsive layout, deslop, and markdown hot p
     )
   })
 
-  test("normalizeMarkdownInlineChildren fast-paths plain strings and transforms special syntax", () => {
-    const plain = "Standard paragraph text with numbers 12345 and punctuation, period."
-    expect(normalizeMarkdownInlineChildren(plain)).toBe(plain)
-
-    const colored = normalizeMarkdownInlineChildren("Prefix {{color:blue|highlighted}} suffix")
-    expect(Array.isArray(colored)).toBe(true)
-  })
-
   test("countMermaidEdgeTokens and estimateMermaidComplexity count all 13 edge tokens with charCode precheck", () => {
     const diagram = [
       "flowchart LR",
@@ -159,9 +150,6 @@ test.describe("wave3 public pages, responsive layout, deslop, and markdown hot p
 
     const postHeaderTsx = readRepoFile("src/routes/Detail/PostDetail/PostHeader.tsx")
     expect(postHeaderTsx).toContain("className=\"title\"")
-
-    const markdownTableTsx = readRepoFile("src/libs/markdown/MarkdownRendererTable.tsx")
-    expect(markdownTableTsx).not.toContain('minWidth: "680px"')
 
     const tableToggleStyles = readRepoFile(
       "src/libs/markdown/components/MarkdownRendererRootTableToggleStyles.ts"

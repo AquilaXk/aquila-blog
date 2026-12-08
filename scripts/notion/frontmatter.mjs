@@ -4,7 +4,7 @@
 
 // 근거·제약 고정 값: 비신뢰/비정상 마크다운 파일의 Frontmatter 바이트 상한.
 const MAX_FRONTMATTER_BYTES = 256 * 1024
-const FRONTMATTER_BLOCK_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/
+const FRONTMATTER_BLOCK_RE = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n([\s\S]*)|$)/
 
 /**
  * Parses a Markdown file with a JSON frontmatter block delimited by `---`.
@@ -13,7 +13,7 @@ const FRONTMATTER_BLOCK_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/
  * @returns {{ data: Record<string, any>, body: string, hasFrontmatter: boolean }}
  */
 export const parseJsonFrontmatter = (raw) => {
-  const text = String(raw || "")
+  const text = String(raw || "").replace(/^\uFEFF/, "")
   const match = text.match(FRONTMATTER_BLOCK_RE)
   if (!match) {
     return { data: {}, body: text.trim(), hasFrontmatter: false }
@@ -28,7 +28,7 @@ export const parseJsonFrontmatter = (raw) => {
   }
   return {
     data: /** @type {Record<string, any>} */ (parsed),
-    body: match[2].trim(),
+    body: (match[2] ?? "").trim(),
     hasFrontmatter: true,
   }
 }

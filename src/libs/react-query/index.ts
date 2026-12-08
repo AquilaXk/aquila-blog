@@ -19,6 +19,7 @@ import {
   QueryClient,
   type DehydratedQuery,
   type DehydratedState,
+  type FetchHandle,
   type InfiniteData,
   type QueryClientOptions,
   type QueryKey,
@@ -31,6 +32,7 @@ export {
   QueryClient,
   type DehydratedQuery,
   type DehydratedState,
+  type FetchHandle,
   type InfiniteData,
   type QueryClientOptions,
   type QueryKey,
@@ -110,6 +112,7 @@ export const useQuery = <TData = unknown, TSelected = TData>(
   const retryCount = resolveRetryCount(options.retry)
   const queryFnRef = useRef(options.queryFn)
   queryFnRef.current = options.queryFn
+  const mountAbortRef = useRef<AbortController | null>(null)
 
   const subscribe = useCallback(
     (onStoreChange: () => void) => client.subscribe(keyHash, onStoreChange),
@@ -118,21 +121,25 @@ export const useQuery = <TData = unknown, TSelected = TData>(
   const getSnapshot = useCallback(() => client.getEntry(keyHash), [client, keyHash])
   const entry = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
+  const hasEntryData = entry.data !== undefined
+  const initialDataOption = options.initialData
   const resolvedInitialData = useMemo(() => {
-    if (entry.data !== undefined) return undefined
-    return typeof options.initialData === "function"
-      ? (options.initialData as () => TData | undefined)()
-      : options.initialData
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keyHash, entry.data !== undefined])
+    if (hasEntryData) return undefined
+    return typeof initialDataOption === "function"
+      ? (initialDataOption as () => TData | undefined)()
+      : initialDataOption
+  }, [hasEntryData, initialDataOption])
+  const hasInitialData = resolvedInitialData !== undefined
 
-  const rawData = (entry.data !== undefined ? entry.data : resolvedInitialData) as TData | undefined
+  const rawData = (hasEntryData ? entry.data : resolvedInitialData) as TData | undefined
 
   const executeFetch = useCallback(
     async (externalSignal?: AbortSignal) => {
-      const controller = new AbortController()
-      const onExternalAbort = () => controller.abort()
-      externalSignal?.addEventListener("abort", onExternalAbort, { once: true })
+      const handle = client.beginFetch(keyHash, externalSignal)
+      if (!handle.isCurrent()) {
+        handle.finish()
+        return undefined
+      }
       const current = client.getEntry(keyHash)
       client.setEntry(keyHash, {
         ...current,
@@ -143,22 +150,23 @@ export const useQuery = <TData = unknown, TSelected = TData>(
         const result = await runWithRetry(
           (signal) => Promise.resolve(queryFnRef.current({ signal })),
           retryCount,
-          controller.signal
+          handle.signal
         )
-        if (!controller.signal.aborted) {
-          client.setEntry(keyHash, {
-            status: "success",
-            data: result,
-            error: null,
-            isFetching: false,
-            isFetchingNextPage: false,
-            isFetchNextPageError: false,
-            isRefetchError: false,
-          })
+        if (!handle.isCurrent()) {
+          return undefined
         }
+        client.setEntry(keyHash, {
+          status: "success",
+          data: result,
+          error: null,
+          isFetching: false,
+          isFetchingNextPage: false,
+          isFetchNextPageError: false,
+          isRefetchError: false,
+        })
         return result
       } catch (error) {
-        if (!controller.signal.aborted) {
+        if (handle.isCurrent()) {
           const latest = client.getEntry(keyHash)
           const hasData = latest.data !== undefined
           client.setEntry(keyHash, {
@@ -173,26 +181,28 @@ export const useQuery = <TData = unknown, TSelected = TData>(
         }
         return undefined
       } finally {
-        externalSignal?.removeEventListener("abort", onExternalAbort)
+        handle.finish()
       }
     },
     [client, keyHash, retryCount]
   )
 
   useEffect(() => {
-    const unregister = client.registerRefetcher(keyHash, () => executeFetch())
-    if (!enabled) return unregister
-    const current = client.getEntry(keyHash)
-    if (current.data !== undefined || resolvedInitialData !== undefined) {
-      return unregister
-    }
     const controller = new AbortController()
-    void executeFetch(controller.signal)
+    mountAbortRef.current = controller
+    const unregister = client.registerRefetcher(keyHash, () => executeFetch(controller.signal))
+    const current = client.getEntry(keyHash)
+    if (enabled && current.data === undefined && !hasInitialData) {
+      void executeFetch(controller.signal)
+    }
     return () => {
       controller.abort()
+      if (mountAbortRef.current === controller) {
+        mountAbortRef.current = null
+      }
       unregister()
     }
-  }, [client, enabled, executeFetch, keyHash, resolvedInitialData])
+  }, [client, enabled, executeFetch, hasInitialData, keyHash])
 
   const selectFn = options.select
   const selectedData = useMemo(() => {
@@ -213,7 +223,7 @@ export const useQuery = <TData = unknown, TSelected = TData>(
     isError,
     isFetching: entry.isFetching,
     isRefetchError: entry.isRefetchError,
-    refetch: () => executeFetch(),
+    refetch: () => executeFetch(mountAbortRef.current?.signal),
   }
 }
 
@@ -248,6 +258,7 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
   getNextPageParamRef.current = options.getNextPageParam
   const initialPageParamRef = useRef(options.initialPageParam)
   initialPageParamRef.current = options.initialPageParam
+  const mountAbortRef = useRef<AbortController | null>(null)
 
   const subscribe = useCallback(
     (onStoreChange: () => void) => client.subscribe(keyHash, onStoreChange),
@@ -258,41 +269,75 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
 
   const data = entry.data as InfiniteData<TPage, TPageParam> | undefined
 
-  const fetchInitialPage = useCallback(
+  const fetchPages = useCallback(
     async (externalSignal?: AbortSignal) => {
-      const controller = new AbortController()
-      const onExternalAbort = () => controller.abort()
-      externalSignal?.addEventListener("abort", onExternalAbort, { once: true })
+      const handle = client.beginFetch(keyHash, externalSignal)
+      if (!handle.isCurrent()) {
+        handle.finish()
+        return undefined
+      }
       const current = client.getEntry(keyHash)
+      const existingData = current.data as InfiniteData<TPage, TPageParam> | undefined
+      const targetPageCount = Math.max(1, existingData?.pages.length ?? 0)
       client.setEntry(keyHash, {
         ...current,
         isFetching: true,
+        isFetchingNextPage: false,
         isRefetchError: false,
       })
       try {
-        const firstParam = initialPageParamRef.current
-        const firstPage = await runWithRetry(
-          (signal) => queryFnRef.current({ pageParam: firstParam, signal }),
-          retryCount,
-          controller.signal
-        )
-        if (!controller.signal.aborted) {
-          client.setEntry(keyHash, {
-            status: "success",
-            data: { pages: [firstPage], pageParams: [firstParam] } satisfies InfiniteData<
-              TPage,
-              TPageParam
-            >,
-            error: null,
-            isFetching: false,
-            isFetchingNextPage: false,
-            isFetchNextPageError: false,
-            isRefetchError: false,
-          })
+        const nextPages: TPage[] = []
+        const nextPageParams: TPageParam[] = []
+        let currentParam = initialPageParamRef.current
+
+        for (let pageIndex = 0; pageIndex < targetPageCount; pageIndex += 1) {
+          if (!handle.isCurrent()) {
+            return undefined
+          }
+          const page = await runWithRetry(
+            (signal) => queryFnRef.current({ pageParam: currentParam, signal }),
+            retryCount,
+            handle.signal
+          )
+          if (!handle.isCurrent()) {
+            return undefined
+          }
+          nextPages.push(page)
+          nextPageParams.push(currentParam)
+
+          if (pageIndex + 1 < targetPageCount) {
+            const nextParam = getNextPageParamRef.current(
+              page,
+              nextPages,
+              currentParam,
+              nextPageParams
+            )
+            if (nextParam === undefined || nextParam === null) {
+              break
+            }
+            currentParam = nextParam
+          }
         }
-        return firstPage
+
+        if (!handle.isCurrent()) {
+          return undefined
+        }
+        const nextData: InfiniteData<TPage, TPageParam> = {
+          pages: nextPages,
+          pageParams: nextPageParams,
+        }
+        client.setEntry(keyHash, {
+          status: "success",
+          data: nextData,
+          error: null,
+          isFetching: false,
+          isFetchingNextPage: false,
+          isFetchNextPageError: false,
+          isRefetchError: false,
+        })
+        return nextData
       } catch (error) {
-        if (!controller.signal.aborted) {
+        if (handle.isCurrent()) {
           const latest = client.getEntry(keyHash)
           const hasData = latest.data !== undefined
           client.setEntry(keyHash, {
@@ -307,7 +352,7 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
         }
         return undefined
       } finally {
-        externalSignal?.removeEventListener("abort", onExternalAbort)
+        handle.finish()
       }
     },
     [client, keyHash, retryCount]
@@ -316,7 +361,12 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
   const fetchNextPage = useCallback(async () => {
     const current = client.getEntry(keyHash)
     const currentData = current.data as InfiniteData<TPage, TPageParam> | undefined
-    if (!currentData || currentData.pages.length === 0 || current.isFetchingNextPage) {
+    if (
+      !currentData ||
+      currentData.pages.length === 0 ||
+      current.isFetching ||
+      current.isFetchingNextPage
+    ) {
       return undefined
     }
     const lastIdx = currentData.pages.length - 1
@@ -328,6 +378,12 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
     )
     if (nextParam === undefined || nextParam === null) return undefined
 
+    const handle = client.beginFetch(keyHash, mountAbortRef.current?.signal)
+    if (!handle.isCurrent()) {
+      handle.finish()
+      return undefined
+    }
+
     client.setEntry(keyHash, {
       ...current,
       isFetching: true,
@@ -335,13 +391,15 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
       isFetchNextPageError: false,
     })
 
-    const controller = new AbortController()
     try {
       const nextPage = await runWithRetry(
         (signal) => queryFnRef.current({ pageParam: nextParam, signal }),
         retryCount,
-        controller.signal
+        handle.signal
       )
+      if (!handle.isCurrent()) {
+        return undefined
+      }
       const latest = client.getEntry(keyHash)
       const latestData = (latest.data as InfiniteData<TPage, TPageParam> | undefined) ?? currentData
       client.setEntry(keyHash, {
@@ -358,30 +416,38 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
       })
       return nextPage
     } catch (error) {
-      const latest = client.getEntry(keyHash)
-      client.setEntry(keyHash, {
-        ...latest,
-        error,
-        isFetching: false,
-        isFetchingNextPage: false,
-        isFetchNextPageError: true,
-      })
+      if (handle.isCurrent()) {
+        const latest = client.getEntry(keyHash)
+        client.setEntry(keyHash, {
+          ...latest,
+          error,
+          isFetching: false,
+          isFetchingNextPage: false,
+          isFetchNextPageError: true,
+        })
+      }
       return undefined
+    } finally {
+      handle.finish()
     }
   }, [client, keyHash, retryCount])
 
   useEffect(() => {
-    const unregister = client.registerRefetcher(keyHash, () => fetchInitialPage())
-    if (!enabled) return unregister
-    const current = client.getEntry(keyHash)
-    if (current.data !== undefined) return unregister
     const controller = new AbortController()
-    void fetchInitialPage(controller.signal)
+    mountAbortRef.current = controller
+    const unregister = client.registerRefetcher(keyHash, () => fetchPages(controller.signal))
+    const current = client.getEntry(keyHash)
+    if (enabled && current.data === undefined) {
+      void fetchPages(controller.signal)
+    }
     return () => {
       controller.abort()
+      if (mountAbortRef.current === controller) {
+        mountAbortRef.current = null
+      }
       unregister()
     }
-  }, [client, enabled, fetchInitialPage, keyHash])
+  }, [client, enabled, fetchPages, keyHash])
 
   const hasNextPage = useMemo(() => {
     if (!data || data.pages.length === 0) return false
@@ -412,6 +478,6 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
     isFetchingNextPage: entry.isFetchingNextPage,
     isFetchNextPageError: entry.isFetchNextPageError,
     fetchNextPage,
-    refetch: () => fetchInitialPage(),
+    refetch: () => fetchPages(mountAbortRef.current?.signal),
   }
 }

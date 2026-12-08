@@ -1,15 +1,23 @@
 import { expect, test } from "@playwright/test"
+import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
+import { act, createElement } from "react"
+import { createRoot } from "react-dom/client"
 import {
   createStaticInvertedIndex,
   isValidSerializedInvertedIndex,
   type SerializedInvertedIndex,
 } from "../../src/libs/staticContent/staticInvertedIndex"
+import { splitFrontmatter } from "../../src/libs/staticContent/contentLoader.server"
 import {
   createQueryClient,
   dehydrate,
   hashQueryKey,
+  QueryClientProvider,
+  useInfiniteQuery,
+  useQuery,
+  type InfiniteData,
 } from "../../src/libs/react-query"
 import { colors } from "../../src/styles/colors"
 
@@ -18,8 +26,144 @@ const importMjs = async <T = Record<string, any>>(relPath: string): Promise<T> =
   return (await Function("u", "return import(u)")(pathToFileURL(fullPath).href)) as T
 }
 
+const withMiniReactRoot = async (
+  run: (root: ReturnType<typeof createRoot>) => Promise<void>
+): Promise<void> => {
+  class MiniNode {
+    nodeType: number
+    nodeName: string
+    tagName: string
+    ownerDocument: MiniDoc
+    parentNode: MiniNode | null = null
+    childNodes: MiniNode[] = []
+    nodeValue: string | null = null
+
+    constructor(nodeType: number, tag: string, ownerDocument: MiniDoc) {
+      this.nodeType = nodeType
+      this.nodeName = tag.toUpperCase()
+      this.tagName = tag.toUpperCase()
+      this.ownerDocument = ownerDocument
+    }
+
+    get firstChild(): MiniNode | null {
+      return this.childNodes[0] ?? null
+    }
+
+    get nextSibling(): MiniNode | null {
+      if (!this.parentNode) return null
+      const idx = this.parentNode.childNodes.indexOf(this)
+      return idx >= 0 ? (this.parentNode.childNodes[idx + 1] ?? null) : null
+    }
+
+    appendChild(child: MiniNode): MiniNode {
+      if (child.parentNode) child.parentNode.removeChild(child)
+      child.parentNode = this
+      this.childNodes.push(child)
+      return child
+    }
+
+    removeChild(child: MiniNode): MiniNode {
+      const idx = this.childNodes.indexOf(child)
+      if (idx >= 0) this.childNodes.splice(idx, 1)
+      child.parentNode = null
+      return child
+    }
+
+    insertBefore(child: MiniNode, reference: MiniNode | null): MiniNode {
+      if (!reference) return this.appendChild(child)
+      if (child.parentNode) child.parentNode.removeChild(child)
+      const idx = this.childNodes.indexOf(reference)
+      child.parentNode = this
+      if (idx < 0) {
+        this.childNodes.push(child)
+      } else {
+        this.childNodes.splice(idx, 0, child)
+      }
+      return child
+    }
+
+    addEventListener() {}
+    removeEventListener() {}
+  }
+
+  type MiniDoc = {
+    nodeType: number
+    activeElement: MiniNode | null
+    body: MiniNode
+    defaultView: unknown
+    createElement: (tag: string) => MiniNode
+    createElementNS: (_ns: string, tag: string) => MiniNode
+    createTextNode: (text: string) => MiniNode
+    createComment: () => MiniNode
+    addEventListener: () => void
+    removeEventListener: () => void
+  }
+
+  class FakeIFrameElement {}
+
+  const doc: MiniDoc = {
+    nodeType: 9,
+    activeElement: null,
+    body: null as unknown as MiniNode,
+    defaultView: null,
+    createElement: (tag: string) => new MiniNode(1, tag, doc),
+    createElementNS: (_ns: string, tag: string) => new MiniNode(1, tag, doc),
+    createTextNode: (text: string) => {
+      const node = new MiniNode(3, "#text", doc)
+      node.nodeValue = text
+      return node
+    },
+    createComment: () => new MiniNode(8, "#comment", doc),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  doc.body = new MiniNode(1, "BODY", doc)
+
+  const fakeWindow = {
+    document: doc,
+    HTMLElement: MiniNode,
+    HTMLIFrameElement: FakeIFrameElement,
+    Element: MiniNode,
+    Node: MiniNode,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  doc.defaultView = fakeWindow
+
+  const prevActEnv = (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, "window")
+  const prevDocument = Object.getOwnPropertyDescriptor(globalThis, "document")
+  const prevHtmlElement = Object.getOwnPropertyDescriptor(globalThis, "HTMLElement")
+
+  ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+  Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: fakeWindow })
+  Object.defineProperty(globalThis, "document", { configurable: true, writable: true, value: doc })
+  Object.defineProperty(globalThis, "HTMLElement", {
+    configurable: true,
+    writable: true,
+    value: MiniNode,
+  })
+
+  const container = new MiniNode(1, "DIV", doc)
+  const root = createRoot(container as unknown as Element)
+  try {
+    await run(root)
+  } finally {
+    await act(async () => {
+      root.unmount()
+    })
+    ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevActEnv
+    if (prevWindow) Object.defineProperty(globalThis, "window", prevWindow)
+    else delete (globalThis as Record<string, unknown>).window
+    if (prevDocument) Object.defineProperty(globalThis, "document", prevDocument)
+    else delete (globalThis as Record<string, unknown>).document
+    if (prevHtmlElement) Object.defineProperty(globalThis, "HTMLElement", prevHtmlElement)
+    else delete (globalThis as Record<string, unknown>).HTMLElement
+  }
+}
+
 test.describe("Cleanroom third-party replacements edge cases", () => {
-  test("staticInvertedIndex supports binary-search prefix matching, BM25 field boosts, AND/OR, and fails closed", () => {
+  test("staticInvertedIndex supports binary-search prefix matching, BM25 field boosts, AND/OR, fails closed on corrupted elements, and counts only valid-range docIdx in df", () => {
     const payload: SerializedInvertedIndex = {
       v: 1,
       fields: ["title", "bodyText"],
@@ -31,9 +175,9 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
       avgFieldLengths: [2, 4],
       terms: ["architecture", "jwt", "stateless"],
       postings: [
-        [0, 1, 1, 1, 0, 1], // architecture: body of doc-body, title of doc-title
-        [1, 0, 1], // jwt: title of doc-title
-        [0, 1, 2, 1, 1, 1], // stateless: body of both
+        [0, 1, 1, 1, 0, 1],
+        [1, 0, 1],
+        [0, 1, 2, 1, 1, 1],
       ],
     }
 
@@ -53,18 +197,63 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     expect(idx!.search("   ")).toEqual([])
     expect(idx!.search("nonexistent")).toEqual([])
 
-    // Malformed payloads fail closed
+    // Malformed payloads fail closed (structure, terms, postings, ranges)
     expect(isValidSerializedInvertedIndex(null)).toBe(false)
     expect(isValidSerializedInvertedIndex({ v: 2 })).toBe(false)
+    expect(createStaticInvertedIndex({ ...payload, postings: [] })).toBeNull()
     expect(
-      createStaticInvertedIndex({
+      isValidSerializedInvertedIndex({ ...payload, terms: ["architecture", 123, "stateless"] })
+    ).toBe(false)
+    expect(
+      isValidSerializedInvertedIndex({ ...payload, terms: ["stateless", "architecture", "jwt"] })
+    ).toBe(false)
+    expect(
+      isValidSerializedInvertedIndex({
         ...payload,
-        postings: [],
+        postings: [null, [1, 0, 1], [0, 1, 2]],
       })
-    ).toBeNull()
+    ).toBe(false)
+    expect(
+      isValidSerializedInvertedIndex({
+        ...payload,
+        postings: [[0, 1], [1, 0, 1], [0, 1, 2]],
+      })
+    ).toBe(false)
+    expect(
+      isValidSerializedInvertedIndex({
+        ...payload,
+        postings: [[0, 1, Number.NaN], [1, 0, 1], [0, 1, 2]],
+      })
+    ).toBe(false)
+    expect(
+      isValidSerializedInvertedIndex({
+        ...payload,
+        postings: [[99, 1, 1], [1, 0, 1], [0, 1, 2]],
+      })
+    ).toBe(false)
+    expect(
+      isValidSerializedInvertedIndex({
+        ...payload,
+        postings: [[0, 5, 1], [1, 0, 1], [0, 1, 2]],
+      })
+    ).toBe(false)
+
+    // Even if postings are mutated after validation with out-of-range docIdx, df ignores invalid entries
+    const mutablePostings = payload.postings.map((p) => [...p])
+    const mutableIndex = createStaticInvertedIndex({
+      ...payload,
+      postings: mutablePostings,
+    })
+    const baselineJwtScore = mutableIndex!.search("jwt", { prefix: false })[0]!.score
+    mutablePostings[1]!.push(999, 0, 1, -1, 0, 1, 1, 99, 1, 0, 0, 0)
+    const afterMutationHits = mutableIndex!.search("jwt", { prefix: false })
+    expect(afterMutationHits).toHaveLength(1)
+    expect(afterMutationHits[0]!.id).toBe("doc-title")
+    expect(Number.isFinite(afterMutationHits[0]!.score)).toBe(true)
+    expect(afterMutationHits[0]!.score).toBe(baselineJwtScore)
   })
 
-  test("cleanroom QueryClient hashes keys canonically, dehydrates/hydrates without overwriting, and invalidates active refetchers", async () => {
+  test("cleanroom QueryClient supports prefix invalidation, status-based hydration, and per-key fetch sequence/abort recovery", async () => {
     expect(hashQueryKey(["feed", { b: 2, a: 1 }])).toBe(hashQueryKey(["feed", { a: 1, b: 2 }]))
 
     const serverClient = createQueryClient()
@@ -72,10 +261,20 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     const snapshot = dehydrate(serverClient)
 
     const client = createQueryClient()
+    // Hydrate populates pending or error entries, but does not overwrite succeeded entries
+    client.setEntry(hashQueryKey(["tags"]), {
+      status: "error",
+      data: undefined,
+      error: new Error("initial failure"),
+      isFetching: false,
+      isFetchingNextPage: false,
+      isFetchNextPageError: false,
+      isRefetchError: false,
+    })
     client.hydrate(snapshot)
     expect(client.getQueryData(["tags"])).toEqual({ JWT: 2 })
+    expect(client.getEntry(hashQueryKey(["tags"])).status).toBe("success")
 
-    // Hydrating again does not clobber newer client mutations
     client.setQueryData(["tags"], (prev: Record<string, number> | undefined) => ({
       ...(prev ?? {}),
       Spring: 3,
@@ -83,27 +282,233 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     client.hydrate(snapshot)
     expect(client.getQueryData(["tags"])).toEqual({ JWT: 2, Spring: 3 })
 
-    let refetched = 0
-    const unregister = client.registerRefetcher(hashQueryKey(["tags"]), async () => {
-      refetched += 1
+    // Prefix partial matching (exact: false / omitted) vs exact: true
+    let feedCalls = 0
+    let feedDetailCalls = 0
+    let otherPrefixCalls = 0
+    const unreg1 = client.registerRefetcher(
+      hashQueryKey(["posts", { kw: "react", pageSize: 10 }]),
+      async () => {
+        feedCalls += 1
+      }
+    )
+    const unreg2 = client.registerRefetcher(
+      hashQueryKey(["posts", { kw: "vue", pageSize: 10 }]),
+      async () => {
+        feedDetailCalls += 1
+      }
+    )
+    const unreg3 = client.registerRefetcher(hashQueryKey(["postsFeed", 1]), async () => {
+      otherPrefixCalls += 1
     })
-    await client.invalidateQueries({ queryKey: ["tags"], exact: true, refetchType: "active" })
-    expect(refetched).toBe(1)
-    unregister()
+
+    await client.invalidateQueries({ queryKey: ["posts"], exact: true })
+    expect(feedCalls).toBe(0)
+    expect(feedDetailCalls).toBe(0)
+    expect(otherPrefixCalls).toBe(0)
+
+    await client.invalidateQueries({ queryKey: ["posts", { kw: "react" }], exact: false })
+    expect(feedCalls).toBe(1)
+    expect(feedDetailCalls).toBe(0)
+    expect(otherPrefixCalls).toBe(0)
+
+    await client.invalidateQueries({ queryKey: ["posts"] })
+    expect(feedCalls).toBe(2)
+    expect(feedDetailCalls).toBe(1)
+    expect(otherPrefixCalls).toBe(0)
+
+    unreg1()
+    unreg2()
+    unreg3()
+
+    // Per-key AbortController coordination and abort isFetching recovery
+    const keyHash = hashQueryKey(["slow"])
+    const externalAbort = new AbortController()
+    const handle1 = client.beginFetch(keyHash, externalAbort.signal)
+    client.setEntry(keyHash, {
+      ...client.getEntry(keyHash),
+      isFetching: true,
+    })
+    externalAbort.abort()
+    expect(handle1.signal.aborted).toBe(true)
+    expect(handle1.isCurrent()).toBe(false)
+    expect(client.getEntry(keyHash).isFetching).toBe(false)
+    handle1.finish()
+
+    // Newer fetch aborts earlier fetch without clearing isFetching
+    const first = client.beginFetch(keyHash)
+    client.setEntry(keyHash, { ...client.getEntry(keyHash), isFetching: true })
+    const second = client.beginFetch(keyHash)
+    expect(first.signal.aborted).toBe(true)
+    expect(first.isCurrent()).toBe(false)
+    expect(second.isCurrent()).toBe(true)
+    expect(client.getEntry(keyHash).isFetching).toBe(true)
+    first.finish()
+    expect(client.getEntry(keyHash).isFetching).toBe(true)
+    second.finish()
+    expect(client.getEntry(keyHash).isFetching).toBe(false)
 
     client.clear()
     expect(client.getQueryData(["tags"])).toBeUndefined()
   })
 
-  test("cleanroom Notion REST client extracts UUIDs from URLs and iterates paginated responses", async () => {
-    const { extractNotionId, iteratePaginatedAPI, createNotionRestClient } = await importMjs<{
-      extractNotionId: (raw: string) => string | null
-      iteratePaginatedAPI: <T>(
-        fn: (args: Record<string, any>) => Promise<{ results: T[]; has_more: boolean; next_cursor: string | null }>,
-        args: Record<string, any>
-      ) => AsyncGenerator<T>
-      createNotionRestClient: (token: string, opts?: Record<string, any>) => Record<string, any>
-    }>("scripts/notion/notion-rest-client.mjs")
+  test("useInfiniteQuery sequentially refetches all loaded pages and coordinates concurrent aborts; useQuery reacts to initialData updates", async () => {
+    await withMiniReactRoot(async (root) => {
+      const client = createQueryClient()
+
+      // 1. useQuery initialData dependency update
+      let latestQueryData: string | undefined
+      const QueryProbe = ({ seed }: { seed?: string }) => {
+        const q = useQuery<string>({
+          queryKey: ["post-seed"],
+          queryFn: async () => "fetched",
+          enabled: false,
+          initialData: seed,
+        })
+        latestQueryData = q.data
+        return null
+      }
+
+      await act(async () => {
+        root.render(
+          createElement(QueryClientProvider, { client }, createElement(QueryProbe, { seed: undefined }))
+        )
+      })
+      expect(latestQueryData).toBeUndefined()
+
+      await act(async () => {
+        root.render(
+          createElement(QueryClientProvider, { client }, createElement(QueryProbe, { seed: "seed-v1" }))
+        )
+      })
+      expect(latestQueryData).toBe("seed-v1")
+
+      await act(async () => {
+        root.render(
+          createElement(QueryClientProvider, { client }, createElement(QueryProbe, { seed: "seed-v2" }))
+        )
+      })
+      expect(latestQueryData).toBe("seed-v2")
+
+      // 2. useInfiniteQuery multi-page sequential refetch via invalidateQueries
+      const fetchedParams: number[] = []
+      let generation = 1
+      let maxPages = 3
+      let latestInfinite:
+        | {
+            data: InfiniteData<{ page: number; gen: number }, number> | undefined
+            isFetching: boolean
+            refetch: () => Promise<unknown>
+          }
+        | undefined
+
+      const infiniteKey = ["explore", { sort: "latest" }] as const
+      client.setQueryData<InfiniteData<{ page: number; gen: number }, number>>(infiniteKey, {
+        pages: [
+          { page: 1, gen: 0 },
+          { page: 2, gen: 0 },
+          { page: 3, gen: 0 },
+        ],
+        pageParams: [1, 2, 3],
+      })
+
+      const InfiniteProbe = () => {
+        const q = useInfiniteQuery<{ page: number; gen: number }, number>({
+          queryKey: infiniteKey,
+          initialPageParam: 1,
+          queryFn: async ({ pageParam }) => {
+            fetchedParams.push(pageParam)
+            return { page: pageParam, gen: generation }
+          },
+          getNextPageParam: (lastPage) => (lastPage.page < maxPages ? lastPage.page + 1 : undefined),
+        })
+        latestInfinite = {
+          data: q.data,
+          isFetching: q.isFetching,
+          refetch: q.refetch,
+        }
+        return null
+      }
+
+      await act(async () => {
+        root.render(createElement(QueryClientProvider, { client }, createElement(InfiniteProbe)))
+      })
+      expect(latestInfinite?.data?.pages).toHaveLength(3)
+
+      // Prefix invalidation refetches all 3 pages sequentially
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ["explore"], exact: false })
+      })
+      expect(fetchedParams).toEqual([1, 2, 3])
+      expect(latestInfinite?.data).toEqual({
+        pages: [
+          { page: 1, gen: 1 },
+          { page: 2, gen: 1 },
+          { page: 3, gen: 1 },
+        ],
+        pageParams: [1, 2, 3],
+      })
+      expect(latestInfinite?.isFetching).toBe(false)
+
+      // If dataset shrinks to 2 pages during refetch, stops cleanly at page 2
+      fetchedParams.length = 0
+      generation = 2
+      maxPages = 2
+      await act(async () => {
+        await latestInfinite?.refetch()
+      })
+      expect(fetchedParams).toEqual([1, 2])
+      expect(latestInfinite?.data).toEqual({
+        pages: [
+          { page: 1, gen: 2 },
+          { page: 2, gen: 2 },
+        ],
+        pageParams: [1, 2],
+      })
+
+      // 3. Unmount aborts in-flight fetch and recovers isFetching to false
+      let resolvePending!: (value: string) => void
+      let observedSignal: AbortSignal | undefined
+      const PendingProbe = () => {
+        useQuery<string>({
+          queryKey: ["abort-recovery"],
+          queryFn: ({ signal }) => {
+            observedSignal = signal
+            return new Promise<string>((resolve) => {
+              resolvePending = resolve
+            })
+          },
+        })
+        return null
+      }
+
+      await act(async () => {
+        root.render(createElement(QueryClientProvider, { client }, createElement(PendingProbe)))
+      })
+      expect(client.getEntry(hashQueryKey(["abort-recovery"])).isFetching).toBe(true)
+
+      await act(async () => {
+        root.render(createElement(QueryClientProvider, { client }, null))
+      })
+      expect(observedSignal?.aborted).toBe(true)
+      expect(client.getEntry(hashQueryKey(["abort-recovery"])).isFetching).toBe(false)
+      resolvePending("late-response")
+      await Promise.resolve()
+      expect(client.getQueryData(["abort-recovery"])).toBeUndefined()
+    })
+  })
+
+  test("cleanroom Notion REST client enforces pagination cap, caps Retry-After by maxRetryDelayMs, and builds fresh FormData per upload retry", async () => {
+    const { extractNotionId, iteratePaginatedAPI, createNotionRestClient, NotionRestError } =
+      await importMjs<{
+        extractNotionId: (raw: string) => string | null
+        iteratePaginatedAPI: <T>(
+          fn: (args: Record<string, any>) => Promise<{ results: T[]; has_more: boolean; next_cursor: string | null }>,
+          args: Record<string, any>
+        ) => AsyncGenerator<T>
+        createNotionRestClient: (token: string, opts?: Record<string, any>) => Record<string, any>
+        NotionRestError: new (...args: any[]) => Error & { code: string; status: number }
+      }>("scripts/notion/notion-rest-client.mjs")
 
     expect(extractNotionId("42ededd9-d0ff-8124-b408-c3dc5700cbd4")).toBe(
       "42ededd9-d0ff-8124-b408-c3dc5700cbd4"
@@ -126,16 +531,29 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     }
     expect(items).toEqual([1, 2, 3])
 
-    // Verify retry on HTTP 429 succeeds on second attempt
+    // Pagination cap (500) throws NotionRestError instead of silently truncating
+    let pageCounter = 0
+    await expect(async () => {
+      for await (const _item of iteratePaginatedAPI(async () => {
+        pageCounter += 1
+        return { results: [pageCounter], has_more: true, next_cursor: `cursor-${pageCounter}` }
+      }, {})) {
+        // exhaust pagination
+      }
+    }).rejects.toThrow(NotionRestError)
+    expect(pageCounter).toBe(500)
+
+    // Retry-After respects configured maxRetryDelayMs (10s header capped to 5ms)
     let calls = 0
+    const startedAt = Date.now()
     const rest = createNotionRestClient("tok", {
-      retry: { maxRetries: 1, initialRetryDelayMs: 0, maxRetryDelayMs: 0 },
+      retry: { maxRetries: 1, initialRetryDelayMs: 0, maxRetryDelayMs: 5 },
       fetchImpl: async () => {
         calls += 1
         if (calls === 1) {
           return new Response(JSON.stringify({ code: "rate_limited", message: "slow down" }), {
             status: 429,
-            headers: { "retry-after": "0" },
+            headers: { "retry-after": "10" },
           })
         }
         return new Response(JSON.stringify({ id: "page-ok" }), { status: 200 })
@@ -144,9 +562,33 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     const page = await rest.pages.retrieve({ page_id: "page-ok" })
     expect(page).toEqual({ id: "page-ok" })
     expect(calls).toBe(2)
+    expect(Date.now() - startedAt).toBeLessThan(1_000)
+
+    // fileUploads.send creates a fresh FormData instance on every retry
+    const seenBodies: unknown[] = []
+    const uploadClient = createNotionRestClient("tok", {
+      retry: { maxRetries: 1, initialRetryDelayMs: 0, maxRetryDelayMs: 0 },
+      fetchImpl: async (_url: string, init?: RequestInit) => {
+        seenBodies.push(init?.body)
+        if (seenBodies.length === 1) {
+          return new Response(JSON.stringify({ message: "try again" }), { status: 503 })
+        }
+        return new Response(JSON.stringify({ id: "upload-1", status: "uploaded" }), { status: 200 })
+      },
+    })
+    const uploadResult = await uploadClient.fileUploads.send({
+      file_upload_id: "upload-1",
+      file: { filename: "hello.txt", data: Buffer.from("hello") },
+      part_number: 1,
+    })
+    expect(uploadResult).toEqual({ id: "upload-1", status: "uploaded" })
+    expect(seenBodies).toHaveLength(2)
+    expect(seenBodies[0]).toBeInstanceOf(FormData)
+    expect(seenBodies[1]).toBeInstanceOf(FormData)
+    expect(seenBodies[0]).not.toBe(seenBodies[1])
   })
 
-  test("JSON frontmatter roundtrips and fails closed on invalid or oversized headers", async () => {
+  test("JSON frontmatter and contentLoader handle BOM, strict closing fence at EOF/newline, and fail closed on non-object JSON", async () => {
     const { parseJsonFrontmatter, serializeJsonFrontmatter } = await importMjs<{
       parseJsonFrontmatter: (raw: string) => { data: Record<string, any>; body: string; hasFrontmatter: boolean }
       serializeJsonFrontmatter: (fm: Record<string, any>, body: string) => string
@@ -158,6 +600,23 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     expect(parsed.data).toEqual({ id: "1", title: "Hello: World" })
     expect(parsed.body).toBe("# Body")
 
+    // UTF-8 BOM + EOF right after closing ---
+    const bomEof = '\uFEFF---\n{"id":"bom-1"}\n---'
+    expect(parseJsonFrontmatter(bomEof)).toEqual({
+      data: { id: "bom-1" },
+      body: "",
+      hasFrontmatter: true,
+    })
+    expect(splitFrontmatter(bomEof)).toEqual({
+      data: { id: "bom-1" },
+      body: "",
+    })
+
+    // Closing --- followed by extra chars is NOT accepted as a valid closing delimiter
+    const badFence = '---\n{"id":"1"}\n---extra\nbody'
+    expect(parseJsonFrontmatter(badFence).hasFrontmatter).toBe(false)
+    expect(splitFrontmatter(badFence).data).toEqual({})
+
     expect(parseJsonFrontmatter("Plain body only")).toEqual({
       data: {},
       body: "Plain body only",
@@ -165,12 +624,17 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     })
     expect(() => parseJsonFrontmatter("---\nnot json\n---\nbody")).toThrow()
     expect(() => parseJsonFrontmatter("---\n[]\n---\nbody")).toThrow(/plain object/i)
+    expect(() => parseJsonFrontmatter("---\nnull\n---\nbody")).toThrow(/plain object/i)
+    expect(() => splitFrontmatter("---\n[]\n---\nbody")).toThrow(/plain object/i)
+    expect(() => splitFrontmatter("---\nnull\n---\nbody")).toThrow(/plain object/i)
+    expect(() => splitFrontmatter('---\n"str"\n---\nbody')).toThrow(/plain object/i)
     expect(() =>
       parseJsonFrontmatter(`---\n${JSON.stringify({ pad: "a".repeat(300_000) })}\n---\nbody`)
     ).toThrow(/exceeds/i)
   })
 
-  test("cleanroom light color palette preserves exact hex tokens without @radix-ui/colors", () => {
+  test("cleanroom light color palette preserves exact @radix-ui/colors@0.1.8 hex tokens and THIRD_PARTY_NOTICES lists sharp LQIP", () => {
+    expect(colors.light.blue9).toBe("#0091ff")
     expect(colors.light.blue10).toBe("#0081f1")
     expect(colors.light.accentLink).toBe("#0081f1")
     expect(colors.light.indigo8).toBe("#8da4ef")
@@ -178,5 +642,8 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     expect(colors.light.green11).toBe("#18794e")
     expect(colors.light.orange10).toBe("#ed5f00")
     expect(colors.dark).toBe(colors.light)
+
+    const notices = fs.readFileSync(path.resolve(process.cwd(), "THIRD_PARTY_NOTICES.md"), "utf8")
+    expect(notices).toContain("scripts/notion/image-lqip.mjs")
   })
 })

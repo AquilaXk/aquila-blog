@@ -33,10 +33,11 @@ export const STATIC_SEARCH_FIELD_BOOSTS: Readonly<Record<string, number>> = {
   bodyText: 1,
 }
 
-// 근거·제약 고정 값: 비신뢰 역색인 JSON 페이로드의 최대 문서·토큰·쿼리 토큰 예산 상한.
+// 근거·제약 고정 값: 비신뢰 역색인 JSON 페이로드의 최대 문서·토큰·포스팅·쿼리 토큰 예산 상한.
 const MAX_INDEX_DOCS = 10_000
 const MAX_INDEX_TERMS = 200_000
 const MAX_INDEX_FIELDS = 32
+const MAX_TOTAL_POSTING_TRIPLETS = 2_000_000
 const MAX_QUERY_TERMS = 12
 const MAX_PREFIX_EXPANSIONS = 128
 
@@ -82,13 +83,78 @@ export const isValidSerializedInvertedIndex = (value: unknown): value is Seriali
   if (!Array.isArray(cand.fields) || cand.fields.length === 0 || cand.fields.length > MAX_INDEX_FIELDS) {
     return false
   }
+  const fieldCount = cand.fields.length
+  for (let i = 0; i < fieldCount; i += 1) {
+    const field = cand.fields[i]
+    if (typeof field !== "string" || field.length === 0) return false
+  }
+
   if (!Array.isArray(cand.docIds) || cand.docIds.length > MAX_INDEX_DOCS) return false
-  if (!Array.isArray(cand.fieldLengths) || cand.fieldLengths.length !== cand.fields.length) return false
-  if (!Array.isArray(cand.avgFieldLengths) || cand.avgFieldLengths.length !== cand.fields.length) {
+  const docCount = cand.docIds.length
+  for (let i = 0; i < docCount; i += 1) {
+    if (typeof cand.docIds[i] !== "string") return false
+  }
+
+  if (!Array.isArray(cand.fieldLengths) || cand.fieldLengths.length !== fieldCount) return false
+  for (let f = 0; f < fieldCount; f += 1) {
+    const row = cand.fieldLengths[f]
+    if (!Array.isArray(row) || row.length !== docCount) return false
+    for (let d = 0; d < docCount; d += 1) {
+      const len = row[d]
+      if (typeof len !== "number" || !Number.isFinite(len) || len < 0) return false
+    }
+  }
+
+  if (!Array.isArray(cand.avgFieldLengths) || cand.avgFieldLengths.length !== fieldCount) {
     return false
   }
+  for (let f = 0; f < fieldCount; f += 1) {
+    const avg = cand.avgFieldLengths[f]
+    if (typeof avg !== "number" || !Number.isFinite(avg) || avg < 0) return false
+  }
+
   if (!Array.isArray(cand.terms) || cand.terms.length > MAX_INDEX_TERMS) return false
   if (!Array.isArray(cand.postings) || cand.postings.length !== cand.terms.length) return false
+
+  let prevTerm = ""
+  let totalTriplets = 0
+  for (let i = 0; i < cand.terms.length; i += 1) {
+    const term = cand.terms[i]
+    if (typeof term !== "string") return false
+    if (i > 0 && term < prevTerm) return false
+    prevTerm = term
+
+    const posting = cand.postings[i]
+    if (!Array.isArray(posting) || posting.length % 3 !== 0) return false
+    totalTriplets += posting.length / 3
+    if (totalTriplets > MAX_TOTAL_POSTING_TRIPLETS) return false
+
+    for (let p = 0; p < posting.length; p += 3) {
+      const docIdx = posting[p]
+      const fieldIdx = posting[p + 1]
+      const tf = posting[p + 2]
+      if (
+        typeof docIdx !== "number" ||
+        !Number.isInteger(docIdx) ||
+        docIdx < 0 ||
+        docIdx >= docCount
+      ) {
+        return false
+      }
+      if (
+        typeof fieldIdx !== "number" ||
+        !Number.isInteger(fieldIdx) ||
+        fieldIdx < 0 ||
+        fieldIdx >= fieldCount
+      ) {
+        return false
+      }
+      if (typeof tf !== "number" || !Number.isFinite(tf) || tf <= 0) {
+        return false
+      }
+    }
+  }
+
   return true
 }
 
@@ -136,7 +202,22 @@ export const createStaticInvertedIndex = (
         const matchWeight = isExact ? EXACT_MATCH_WEIGHT : PREFIX_MATCH_WEIGHT
         const matchedDocs = new Set<number>()
         for (let p = 0; p + 2 < posting.length; p += 3) {
-          matchedDocs.add(posting[p]!)
+          const docIdx = posting[p]!
+          const fieldIdx = posting[p + 1]!
+          const tf = posting[p + 2]!
+          if (
+            !Number.isInteger(docIdx) ||
+            docIdx < 0 ||
+            docIdx >= docCount ||
+            !Number.isInteger(fieldIdx) ||
+            fieldIdx < 0 ||
+            fieldIdx >= fields.length ||
+            !Number.isFinite(tf) ||
+            tf <= 0
+          ) {
+            continue
+          }
+          matchedDocs.add(docIdx)
         }
         const df = matchedDocs.size
         if (df === 0) continue
@@ -146,7 +227,16 @@ export const createStaticInvertedIndex = (
           const docIdx = posting[p]!
           const fieldIdx = posting[p + 1]!
           const tf = posting[p + 2]!
-          if (docIdx < 0 || docIdx >= docCount || fieldIdx < 0 || fieldIdx >= fields.length) {
+          if (
+            !Number.isInteger(docIdx) ||
+            docIdx < 0 ||
+            docIdx >= docCount ||
+            !Number.isInteger(fieldIdx) ||
+            fieldIdx < 0 ||
+            fieldIdx >= fields.length ||
+            !Number.isFinite(tf) ||
+            tf <= 0
+          ) {
             continue
           }
           const dl = fieldLengths[fieldIdx]?.[docIdx] ?? 1

@@ -69,6 +69,10 @@ export async function* iteratePaginatedAPI(listFn, firstPageArgs) {
     }
     nextCursor = response.next_cursor
   }
+  throw new NotionRestError(
+    `Notion pagination exceeded ${MAX_PAGINATION_ITERATIONS} pages`,
+    { code: "pagination_limit_exceeded" }
+  )
 }
 
 export class NotionRestError extends Error {
@@ -87,15 +91,18 @@ export class NotionRestError extends Error {
 
 const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const parseRetryAfterMs = (headerValue) => {
+const parseRetryAfterMs = (headerValue, maxDelayMs = DEFAULT_RETRY_MAX_MS) => {
   if (!headerValue) return null
-  const seconds = Number(headerValue)
+  const trimmed = String(headerValue).trim()
+  if (!trimmed) return null
+  const cap = Number.isFinite(maxDelayMs) && maxDelayMs >= 0 ? maxDelayMs : DEFAULT_RETRY_MAX_MS
+  const seconds = Number(trimmed)
   if (Number.isFinite(seconds) && seconds >= 0) {
-    return Math.min(DEFAULT_RETRY_MAX_MS, Math.round(seconds * 1000))
+    return Math.min(cap, Math.round(seconds * 1000))
   }
-  const parsedDate = Date.parse(headerValue)
+  const parsedDate = Date.parse(trimmed)
   if (Number.isFinite(parsedDate)) {
-    return Math.min(DEFAULT_RETRY_MAX_MS, Math.max(0, parsedDate - Date.now()))
+    return Math.min(cap, Math.max(0, parsedDate - Date.now()))
   }
   return null
 }
@@ -134,7 +141,7 @@ export const createNotionRestClient = (
   const maxDelayMs =
     retry === false ? 0 : Math.max(baseDelayMs, Math.trunc(retry?.maxRetryDelayMs ?? DEFAULT_RETRY_MAX_MS))
 
-  const request = async ({ method, pathname, query, body, formData }) => {
+  const request = async ({ method, pathname, query, body, formData, buildFormData }) => {
     const url = new URL(`${normalizedBase}${pathname}`)
     if (query && typeof query === "object") {
       for (const [key, value] of Object.entries(query)) {
@@ -155,7 +162,9 @@ export const createNotionRestClient = (
         method,
         headers,
       }
-      if (formData) {
+      if (typeof buildFormData === "function") {
+        init.body = buildFormData()
+      } else if (formData) {
         init.body = formData
       } else if (body !== undefined) {
         headers["Content-Type"] = "application/json"
@@ -195,7 +204,7 @@ export const createNotionRestClient = (
         attempt < maxRetries &&
         (response.status === 429 || (response.status >= 500 && response.status < 600))
       if (shouldRetry) {
-        const retryAfterMs = parseRetryAfterMs(response.headers?.get?.("retry-after"))
+        const retryAfterMs = parseRetryAfterMs(response.headers?.get?.("retry-after"), maxDelayMs)
         const delay = retryAfterMs ?? Math.min(maxDelayMs, baseDelayMs * 2 ** attempt)
         if (delay > 0) await sleepMs(delay)
         continue
@@ -279,19 +288,22 @@ export const createNotionRestClient = (
           body: payload,
         }),
       send: ({ file_upload_id, file, part_number }) => {
-        const formData = new FormData()
         const blob =
           file?.data instanceof Blob
             ? file.data
             : new Blob([file?.data ?? ""], { type: "application/octet-stream" })
-        formData.append("file", blob, file?.filename || "upload.bin")
-        if (part_number !== undefined && part_number !== null) {
-          formData.append("part_number", String(part_number))
-        }
+        const filename = file?.filename || "upload.bin"
         return request({
           method: "POST",
           pathname: `/file_uploads/${encodeURIComponent(file_upload_id)}/send`,
-          formData,
+          buildFormData: () => {
+            const formData = new FormData()
+            formData.append("file", blob, filename)
+            if (part_number !== undefined && part_number !== null) {
+              formData.append("part_number", String(part_number))
+            }
+            return formData
+          },
         })
       },
     },

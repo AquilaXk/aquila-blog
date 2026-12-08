@@ -24,7 +24,7 @@ const blue = {
   blue6: "#b7d9f8",
   blue7: "#96c7f2",
   blue8: "#5eb0ef",
-  blue9: "#0090ff",
+  blue9: "#0091ff",
   blue10: "#0081f1",
   blue11: "#006adc",
   blue12: "#00254d",

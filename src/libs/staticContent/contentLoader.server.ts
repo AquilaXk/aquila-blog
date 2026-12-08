@@ -44,19 +44,20 @@ type RawFrontmatter = Record<string, unknown>
 // 근거·제약 고정 값: 비신뢰/비정상 마크다운 파일의 JSON Frontmatter 바이트 상한.
 const MAX_FRONTMATTER_BYTES = 256 * 1024
 
-const splitFrontmatter = (raw: string): { data: RawFrontmatter; body: string } => {
-  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
-  if (!match) return { data: {}, body: raw.trim() }
+export const splitFrontmatter = (raw: string): { data: RawFrontmatter; body: string } => {
+  const normalized = raw.replace(/^\uFEFF/, "")
+  const match = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n([\s\S]*)|$)/)
+  if (!match) return { data: {}, body: normalized.trim() }
   const rawHeader = match[1]!.trim()
   if (Buffer.byteLength(rawHeader, "utf8") > MAX_FRONTMATTER_BYTES) {
     throw new Error(`Frontmatter exceeds ${MAX_FRONTMATTER_BYTES} bytes`)
   }
   const parsed: unknown = JSON.parse(rawHeader)
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Frontmatter JSON must be a plain object")
+  }
   return {
-    data:
-      parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? (parsed as RawFrontmatter)
-        : {},
+    data: parsed as RawFrontmatter,
     body: (match[2] ?? "").trim(),
   }
 }

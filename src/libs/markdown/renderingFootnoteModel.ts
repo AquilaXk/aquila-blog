@@ -14,7 +14,7 @@ type MarkdownAstNode = {
 
 type MarkdownCapableSegment = Extract<MarkdownSegment, { content: string }>
 type ParsedSegment = { index: number; segment: MarkdownCapableSegment; tree: MarkdownAstNode }
-type DefinitionRecord = { node: MarkdownAstNode; raw: string }
+type DefinitionRecord = { node: MarkdownAstNode; raw: string; blockquoteDepth: number }
 type ReferenceRecord = { segmentIndex: number; node: MarkdownAstNode }
 type CombinedSegmentRange = { segmentIndex: number; start: number; end: number }
 type SourcePatch = { start: number; end: number; replacement: string }
@@ -36,7 +36,7 @@ export type DocumentFootnoteModel = Readonly<{
 const footnoteTargetId = (number: number) => `aq-footnote-${number}`
 const footnoteReferenceId = (number: number, occurrence: number) => `aq-footnote-ref-${number}-${occurrence}`
 const combinedSegmentBoundary = "\n\n---\n\n"
-const FOOTNOTE_LABEL_PREFIX_RE = /^[ \t]{0,3}\[\^[^\]\r\n]+\]:[ \t]?/
+const FOOTNOTE_LABEL_PREFIX_RE = /^[ \t]{0,3}\[\^[^\]\r\n]+\]:[ \t]*/
 
 const MARKDOWN_AST_PARSER = unified()
   .use(remarkParse)
@@ -56,9 +56,14 @@ const getOffsets = (node: MarkdownAstNode) => {
 const isMarkdownCapableSegment = (segment: MarkdownSegment): segment is MarkdownCapableSegment =>
   segment.type === "markdown" || segment.type === "toggle" || segment.type === "callout"
 
-const visitNodes = (node: MarkdownAstNode, callback: (candidate: MarkdownAstNode) => void) => {
-  callback(node)
-  node.children?.forEach((child) => visitNodes(child, callback))
+const visitNodes = (
+  node: MarkdownAstNode,
+  callback: (candidate: MarkdownAstNode, blockquoteDepth: number) => void,
+  blockquoteDepth = 0
+) => {
+  callback(node, blockquoteDepth)
+  const nextDepth = node.type === "blockquote" ? blockquoteDepth + 1 : blockquoteDepth
+  node.children?.forEach((child) => visitNodes(child, callback, nextDepth))
 }
 
 const visitRootVisibleNodes = (node: MarkdownAstNode, callback: (candidate: MarkdownAstNode) => void) => {
@@ -72,21 +77,95 @@ const applySourcePatches = (markdown: string, patches: SourcePatch[]) =>
     .sort((left, right) => right.start - left.start)
     .reduce((result, patch) => `${result.slice(0, patch.start)}${patch.replacement}${result.slice(patch.end)}`, markdown)
 
-const dedentContinuationLine = (line: string): string => {
-  if (line.startsWith("\t")) return line.slice(1)
-  let spaces = 0
-  while (spaces < 4 && spaces < line.length && line.charCodeAt(spaces) === 32) {
-    spaces += 1
+const stripOneBlockquotePrefix = (line: string): string => {
+  let index = 0
+  let column = 0
+  while (index < line.length && column < 3) {
+    const code = line.charCodeAt(index)
+    if (code === 32) {
+      column += 1
+      index += 1
+    } else {
+      break
+    }
   }
-  return line.slice(spaces)
+  if (index >= line.length || line.charCodeAt(index) !== 62) {
+    return line
+  }
+  index += 1
+  column += 1
+  if (index < line.length) {
+    const nextCode = line.charCodeAt(index)
+    if (nextCode === 32) {
+      index += 1
+    } else if (nextCode === 9) {
+      const tabWidth = 4 - (column % 4)
+      const remaining = tabWidth - 1
+      return (remaining > 0 ? " ".repeat(remaining) : "") + line.slice(index + 1)
+    }
+  }
+  return line.slice(index)
 }
 
-const extractFootnoteDefinitionBody = (raw: string): string => {
+const stripAncestorBlockquotes = (line: string, blockquoteDepth: number): string => {
+  let result = line
+  for (let depth = 0; depth < blockquoteDepth; depth += 1) {
+    result = stripOneBlockquotePrefix(result)
+  }
+  return result
+}
+
+const stripAncestorBlockquotesFromDefinitionRaw = (raw: string, blockquoteDepth: number): string => {
+  if (blockquoteDepth <= 0) return raw
+  const normalized = raw.replace(/\r\n?/g, "\n")
+  const lines = normalized.split("\n")
+  return [lines[0] ?? "", ...lines.slice(1).map((line) => stripAncestorBlockquotes(line, blockquoteDepth))].join(
+    "\n"
+  )
+}
+
+const dedentContinuationLine = (line: string): string => {
+  let index = 0
+  let column = 0
+  while (index < line.length && column < 4) {
+    const code = line.charCodeAt(index)
+    if (code === 32) {
+      column += 1
+      index += 1
+    } else if (code === 9) {
+      const tabAdvance = 4 - (column % 4)
+      if (column + tabAdvance > 4) {
+        return " ".repeat(column + tabAdvance - 4) + line.slice(index + 1)
+      }
+      column += tabAdvance
+      index += 1
+    } else {
+      break
+    }
+  }
+  return line.slice(index)
+}
+
+const extractFootnoteDefinitionBody = (raw: string, blockquoteDepth = 0): string => {
   const normalized = raw.replace(/\r\n?/g, "\n")
   const lines = normalized.split("\n")
   const firstLine = (lines[0] ?? "").replace(FOOTNOTE_LABEL_PREFIX_RE, "")
-  const restLines = lines.slice(1).map(dedentContinuationLine)
-  return [firstLine, ...restLines].join("\n").trim()
+  const restLines = lines
+    .slice(1)
+    .map((line) => dedentContinuationLine(stripAncestorBlockquotes(line, blockquoteDepth)))
+  const bodyLines = [firstLine, ...restLines]
+  let start = 0
+  while (start < bodyLines.length && bodyLines[start]!.trim() === "") {
+    start += 1
+  }
+  let end = bodyLines.length
+  while (end > start && bodyLines[end - 1]!.trim() === "") {
+    end -= 1
+  }
+  if (start >= end) return ""
+  const trimmed = bodyLines.slice(start, end)
+  trimmed[trimmed.length - 1] = trimmed[trimmed.length - 1]!.trimEnd()
+  return trimmed.join("\n")
 }
 
 const collectReferencedDefinitionIdentifiers = (definition: MarkdownAstNode) => {
@@ -158,16 +237,16 @@ export const createDocumentFootnoteModel = ({
   const references: ReferenceRecord[] = []
 
   for (const parsed of parsedSegments) {
-    visitNodes(parsed.tree, (node) => {
+    visitNodes(parsed.tree, (node, blockquoteDepth) => {
       if (node.type === "footnoteDefinition" && node.identifier && !footnoteDefinitions.has(node.identifier)) {
         const offsets = getOffsets(node)
         const raw = offsets ? parsed.segment.content.slice(offsets.start, offsets.end) : ""
-        footnoteDefinitions.set(node.identifier, { node, raw })
+        footnoteDefinitions.set(node.identifier, { node, raw, blockquoteDepth })
       }
       if (node.type === "definition" && node.identifier && !ordinaryDefinitions.has(node.identifier)) {
         const offsets = getOffsets(node)
         const raw = offsets ? parsed.segment.content.slice(offsets.start, offsets.end).trim() : ""
-        ordinaryDefinitions.set(node.identifier, { node, raw })
+        ordinaryDefinitions.set(node.identifier, { node, raw, blockquoteDepth })
       }
     })
   }
@@ -182,11 +261,11 @@ export const createDocumentFootnoteModel = ({
     if (parsedIndices.has(index) || !isMarkdownCapableSegment(segment)) return
     const { content } = segment
     if (!content.includes("]:")) return
-    visitNodes(parseMarkdownAst(content), (node) => {
+    visitNodes(parseMarkdownAst(content), (node, blockquoteDepth) => {
       if (node.type === "definition" && node.identifier && !ordinaryDefinitions.has(node.identifier)) {
         const offsets = getOffsets(node)
         const raw = offsets ? content.slice(offsets.start, offsets.end).trim() : ""
-        ordinaryDefinitions.set(node.identifier, { node, raw })
+        ordinaryDefinitions.set(node.identifier, { node, raw, blockquoteDepth })
         if (raw) externalOrdinaryDefTexts.push(raw)
       }
     })
@@ -194,12 +273,16 @@ export const createDocumentFootnoteModel = ({
   if (externalOrdinaryDefTexts.length > 0) {
     const suffix = externalOrdinaryDefTexts.join("\n\n")
     for (const [identifier, record] of footnoteDefinitions.entries()) {
-      const sourceText = record.raw
+      const sourceText = stripAncestorBlockquotesFromDefinitionRaw(record.raw, record.blockquoteDepth)
       if (!sourceText) continue
       const reparsed = parseMarkdownAst(`${sourceText}\n\n${suffix}`)
       visitNodes(reparsed, (node) => {
         if (node.type === "footnoteDefinition" && node.identifier === identifier) {
-          footnoteDefinitions.set(identifier, { node, raw: record.raw })
+          footnoteDefinitions.set(identifier, {
+            node,
+            raw: record.raw,
+            blockquoteDepth: record.blockquoteDepth,
+          })
         }
       })
     }
@@ -264,7 +347,7 @@ export const createDocumentFootnoteModel = ({
         identifier,
         number: footnotes.length + 1,
         content: appendReferencedDefinitions(
-          extractFootnoteDefinitionBody(definition.raw),
+          extractFootnoteDefinitionBody(definition.raw, definition.blockquoteDepth),
           definition.node,
           ordinaryDefinitions
         ),

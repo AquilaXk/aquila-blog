@@ -30,6 +30,18 @@ export type QueryEntry = {
   isRefetchError: boolean
 }
 
+export type FetchHandle = {
+  seq: number
+  signal: AbortSignal
+  isCurrent: () => boolean
+  finish: () => void
+}
+
+type ActiveFetchSlot = {
+  seq: number
+  controller: AbortController
+}
+
 export const DEFAULT_PENDING_ENTRY: QueryEntry = Object.freeze({
   status: "pending",
   data: undefined,
@@ -56,6 +68,54 @@ const canonicalizeValue = (value: unknown): unknown => {
 
 export const hashQueryKey = (key: QueryKey): string => JSON.stringify(canonicalizeValue(key))
 
+const partialMatchValue = (candidate: unknown, target: unknown): boolean => {
+  if (candidate === target) return true
+  if (
+    candidate === null ||
+    target === null ||
+    typeof candidate !== "object" ||
+    typeof target !== "object"
+  ) {
+    return false
+  }
+  const candidateIsArray = Array.isArray(candidate)
+  const targetIsArray = Array.isArray(target)
+  if (candidateIsArray !== targetIsArray) return false
+  if (targetIsArray) {
+    const candidateArr = candidate as unknown[]
+    const targetArr = target as unknown[]
+    if (targetArr.length > candidateArr.length) return false
+    for (let i = 0; i < targetArr.length; i += 1) {
+      if (!partialMatchValue(candidateArr[i], targetArr[i])) return false
+    }
+    return true
+  }
+  const candidateObj = candidate as Record<string, unknown>
+  const targetObj = target as Record<string, unknown>
+  for (const key of Object.keys(targetObj)) {
+    if (!Object.prototype.hasOwnProperty.call(candidateObj, key)) return false
+    if (!partialMatchValue(candidateObj[key], targetObj[key])) return false
+  }
+  return true
+}
+
+const matchesQueryKeyFilter = (
+  candidateKeyHash: string,
+  targetKey: QueryKey,
+  targetHash: string,
+  exact: boolean
+): boolean => {
+  if (exact) return candidateKeyHash === targetHash
+  if (candidateKeyHash === targetHash) return true
+  try {
+    const parsedCandidate: unknown = JSON.parse(candidateKeyHash)
+    const canonicalTarget = canonicalizeValue(targetKey)
+    return partialMatchValue(parsedCandidate, canonicalTarget)
+  } catch {
+    return false
+  }
+}
+
 export type QueryClientOptions = {
   defaultOptions?: {
     queries?: {
@@ -72,6 +132,8 @@ export class QueryClient {
   private readonly entries = new Map<string, QueryEntry>()
   private readonly listeners = new Map<string, Set<() => void>>()
   private readonly activeRefetchers = new Map<string, Set<() => Promise<unknown>>>()
+  private readonly activeFetches = new Map<string, ActiveFetchSlot>()
+  private fetchSeqCounter = 0
 
   constructor(_options?: QueryClientOptions) {
     // Options accepted for structural compatibility with static query defaults.
@@ -85,6 +147,13 @@ export class QueryClient {
     }
   }
 
+  private cancelActiveFetch(keyHash: string): void {
+    const active = this.activeFetches.get(keyHash)
+    if (!active) return
+    this.activeFetches.delete(keyHash)
+    active.controller.abort()
+  }
+
   getEntry(keyHash: string): QueryEntry {
     return this.entries.get(keyHash) ?? DEFAULT_PENDING_ENTRY
   }
@@ -92,6 +161,50 @@ export class QueryClient {
   setEntry(keyHash: string, next: QueryEntry): void {
     this.entries.set(keyHash, next)
     this.emit(keyHash)
+  }
+
+  beginFetch(keyHash: string, externalSignal?: AbortSignal): FetchHandle {
+    this.cancelActiveFetch(keyHash)
+
+    const seq = ++this.fetchSeqCounter
+    const controller = new AbortController()
+    this.activeFetches.set(keyHash, { seq, controller })
+
+    const recoverIfCurrent = () => {
+      if (this.activeFetches.get(keyHash)?.seq !== seq) return
+      this.activeFetches.delete(keyHash)
+      const latest = this.entries.get(keyHash)
+      if (latest && (latest.isFetching || latest.isFetchingNextPage)) {
+        this.setEntry(keyHash, {
+          ...latest,
+          isFetching: false,
+          isFetchingNextPage: false,
+        })
+      }
+    }
+
+    const onExternalAbort = () => {
+      controller.abort()
+      recoverIfCurrent()
+    }
+
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        onExternalAbort()
+      } else {
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true })
+      }
+    }
+
+    return {
+      seq,
+      signal: controller.signal,
+      isCurrent: () => this.activeFetches.get(keyHash)?.seq === seq && !controller.signal.aborted,
+      finish: () => {
+        externalSignal?.removeEventListener("abort", onExternalAbort)
+        recoverIfCurrent()
+      },
+    }
   }
 
   subscribe(keyHash: string, listener: () => void): () => void {
@@ -131,6 +244,7 @@ export class QueryClient {
 
   setQueryData<T = unknown>(key: QueryKey, updater: T | ((prev: T | undefined) => T)): T {
     const keyHash = hashQueryKey(key)
+    this.cancelActiveFetch(keyHash)
     const prev = this.entries.get(keyHash)
     const nextData =
       typeof updater === "function"
@@ -154,15 +268,19 @@ export class QueryClient {
     refetchType?: "active" | "all" | "none"
   }): Promise<void> {
     if (options?.refetchType === "none") return
-    const targetHash = options?.queryKey ? hashQueryKey(options.queryKey) : null
-    const tasks: Promise<unknown>[] = []
+    const targetKey = options?.queryKey
+    const targetHash = targetKey ? hashQueryKey(targetKey) : null
+    const exact = options?.exact ?? false
+    const matchedRefetchers: Array<() => Promise<unknown>> = []
     for (const [keyHash, refetchers] of this.activeRefetchers.entries()) {
-      if (targetHash && keyHash !== targetHash) continue
+      if (targetKey && targetHash && !matchesQueryKeyFilter(keyHash, targetKey, targetHash, exact)) {
+        continue
+      }
       for (const refetch of refetchers) {
-        tasks.push(refetch().catch(() => undefined))
+        matchedRefetchers.push(refetch)
       }
     }
-    await Promise.all(tasks)
+    await Promise.all(matchedRefetchers.map((refetch) => refetch().catch(() => undefined)))
   }
 
   hydrate(state: unknown): void {
@@ -171,7 +289,9 @@ export class QueryClient {
     if (!Array.isArray(candidate.queries)) return
     for (const item of candidate.queries) {
       if (!item || typeof item.keyHash !== "string" || item.data === undefined) continue
-      if (this.entries.has(item.keyHash)) continue
+      const existing = this.entries.get(item.keyHash)
+      if (existing?.status === "success") continue
+      this.cancelActiveFetch(item.keyHash)
       this.entries.set(item.keyHash, {
         status: "success",
         data: item.data,
@@ -195,6 +315,11 @@ export class QueryClient {
   }
 
   clear(): void {
+    const slots = Array.from(this.activeFetches.values())
+    this.activeFetches.clear()
+    for (const slot of slots) {
+      slot.controller.abort()
+    }
     this.entries.clear()
     this.listeners.clear()
     this.activeRefetchers.clear()

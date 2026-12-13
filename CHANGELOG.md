@@ -2,7 +2,7 @@
 
 All notable changes to `AquilaLog (aquila-blog)` are documented in this file.
 
-## [0.1.0] - 2026-12-14
+## [1.1.0] - 2026-12-14
 
 ### Highlights
 
@@ -18,4 +18,4 @@ Notion 데이터베이스와 전용 `프로필` 페이지를 단일 CMS 소스�
 - **자체 분할 BM25 역색인 및 한글 초성 검색**: `public/search-chunks/inverted-index.json`과 한글 초성·자모 검색으로 즉시 검색을 지원한다.
 - **SEO·피드·아카이브·품질 게이트**: 빌드 타임 정적 `1200x630` OG PNG, 정적 태그 아카이브(`/tags`, `/tags/[tag]`) 및 태그별 RSS, `unified` 기반 `rss.xml`·`feed.json`·`llms.txt`·글별 원문 `.md`, 정적 내보내기 무결성 검증(`yarn check:export-integrity`), 번들 예산·디자인 색상·리팩터 경계·보안 스캔 CI 게이트를 포함한다.
 
-[0.1.0]: https://github.com/AquilaXk/aquila-blog/releases/tag/v0.1.0
+[1.1.0]: https://github.com/AquilaXk/aquila-blog/releases/tag/v1.1.0

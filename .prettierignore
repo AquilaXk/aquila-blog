@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+.cache/
+public/
+content/
+coverage/
+playwright-report/
+test-results/
+storybook-static/
+.storybook-home/
+yarn.lock

@@ -1,0 +1,15 @@
+name: "CodeQL config"
+
+paths-ignore:
+  - "out"
+  - "out/**"
+  - ".next"
+  - ".next/**"
+  - "storybook-static"
+  - "storybook-static/**"
+  - "coverage"
+  - "coverage/**"
+  - "test-results"
+  - "test-results/**"
+  - "playwright-report"
+  - "playwright-report/**"

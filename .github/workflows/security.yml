@@ -1,0 +1,105 @@
+name: Web Security
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "CHANGELOG.md"
+      - "TODO.md"
+      - "SECURITY.md"
+      - "THIRD_PARTY_NOTICES.md"
+      - "docs/**"
+  schedule:
+    - cron: "23 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  codeql-javascript-typescript:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: github/codeql-action/init@256d634097be96e792d6764f9edaefc4320557b1 # v4
+        with:
+          languages: javascript-typescript
+          queries: security-extended,security-and-quality
+          config-file: ./.github/codeql/codeql-config.yml
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "20"
+          cache: yarn
+          cache-dependency-path: yarn.lock
+      - run: yarn install --frozen-lockfile
+      - name: Analyze trusted context
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+        uses: github/codeql-action/analyze@256d634097be96e792d6764f9edaefc4320557b1 # v4
+      - name: Analyze without upload for fork PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true
+        uses: github/codeql-action/analyze@256d634097be96e792d6764f9edaefc4320557b1 # v4
+        with:
+          upload: never
+
+  lockfile-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "20"
+      - name: Validate Web vulnerability exceptions
+        run: |
+          node scripts/security/check-web-vulnerability-exceptions.mjs
+          node --test scripts/security/check-web-vulnerability-exceptions.test.mjs
+          node --test scripts/security/summarize-trivy-report.test.mjs
+      - name: Install OSV Scanner
+        env:
+          OSV_SCANNER_VERSION: "v2.7.1"
+          OSV_SCANNER_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o /tmp/osv-scanner \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          printf '%s  %s\n' "${OSV_SCANNER_SHA256}" /tmp/osv-scanner | sha256sum --check -
+          chmod +x /tmp/osv-scanner
+          sudo mv /tmp/osv-scanner /usr/local/bin/osv-scanner
+      - name: Scan yarn.lock with OSV
+        run: osv-scanner scan -L yarn.lock --config osv-scanner.toml
+      - name: Install Trivy
+        if: ${{ !cancelled() }}
+        env:
+          TRIVY_VERSION: "0.77.0"
+          TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o /tmp/trivy.tgz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          printf '%s  %s\n' "${TRIVY_SHA256}" /tmp/trivy.tgz | sha256sum --check -
+          tar -xzf /tmp/trivy.tgz -C /tmp trivy
+          sudo mv /tmp/trivy /usr/local/bin/trivy
+      - name: Scan yarn.lock with Trivy
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          set +e
+          trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --list-all-pkgs \
+            --ignorefile .trivyignore.yaml --format json \
+            --output "${RUNNER_TEMP}/trivy-web-lockfile.json" yarn.lock
+          trivy_status=$?
+          set -e
+          node scripts/security/summarize-trivy-report.mjs "${RUNNER_TEMP}/trivy-web-lockfile.json"
+          exit "${trivy_status}"

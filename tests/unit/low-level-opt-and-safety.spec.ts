@@ -1,0 +1,396 @@
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+import { expect, test } from "@playwright/test"
+import { parseRetryAfterMs } from "@shared/utils"
+import { isUnicodeWhitespaceCode } from "../../src/libs/markdown/asciiScannerTable"
+import {
+  CodeLineBitset,
+  EMPTY_CODE_LINE_BITSET,
+  parseCodeLineBitset,
+} from "../../src/libs/markdown/codeBlockMetaScanner"
+import { createDocumentFootnoteModel } from "../../src/libs/markdown/renderingFootnoteModel"
+import { extractPlainTextFromHtmlFragment } from "../../src/libs/markdown/renderingHtmlModel"
+import {
+  ipv4ToNumber,
+  isPrivateIpv4Number,
+  isPublicExternalHostname,
+} from "../../src/libs/network/publicHostSafety"
+import { QueryClient, hashQueryKey } from "../../src/libs/react-query/store"
+import { createStaticInvertedIndex } from "../../src/libs/staticContent/staticInvertedIndex"
+
+const REPO_ROOT = process.cwd()
+
+const importScript = async <T = Record<string, unknown>>(relPath: string): Promise<T> =>
+  (await Function("u", "return import(u)")(pathToFileURL(path.join(REPO_ROOT, relPath)).href)) as T
+
+test.describe("low-level optimizations and fail-closed safety edge cases", () => {
+  test("CodeLineBitset handles MAX_HIGHLIGHT_LINE(16384), dynamic growth, reversed ranges, and empty singleton immutability", () => {
+    const bitset = new CodeLineBitset()
+    bitset.add(1)
+    bitset.add(32)
+    bitset.add(33)
+    bitset.add(16384)
+    bitset.add(0)
+    bitset.add(-5)
+    bitset.add(16385)
+    bitset.add(Number.NaN)
+    bitset.add(1.5)
+    bitset.addRange(Number.NaN, 5)
+
+    expect(bitset.size).toBe(4)
+    expect(bitset.has(1)).toBe(true)
+    expect(bitset.has(32)).toBe(true)
+    expect(bitset.has(33)).toBe(true)
+    expect(bitset.has(16384)).toBe(true)
+    expect(bitset.has(0)).toBe(false)
+    expect(bitset.has(16385)).toBe(false)
+    expect(bitset.has(Number.NaN)).toBe(false)
+    expect(bitset.has(1.5)).toBe(false)
+    expect([...bitset.toSet()].sort((a, b) => a - b)).toEqual([1, 32, 33, 16384])
+
+    const dangling = parseCodeLineBitset("10-, 5")
+    expect([...dangling.toSet()]).toEqual([5])
+
+    const reversed = parseCodeLineBitset("10-5, 16384-16382")
+    expect(reversed.size).toBe(9)
+    expect(reversed.has(5)).toBe(true)
+    expect(reversed.has(10)).toBe(true)
+    expect(reversed.has(16382)).toBe(true)
+    expect(reversed.has(16384)).toBe(true)
+
+    const empty = parseCodeLineBitset("")
+    expect(empty).toBe(EMPTY_CODE_LINE_BITSET)
+    expect(empty.size).toBe(0)
+    expect(() => empty.add(1)).toThrow(/immutable/i)
+    expect(empty.size).toBe(0)
+    expect(empty.has(1)).toBe(false)
+  })
+
+  test("extractPlainTextFromHtmlFragment rejects UTF-16 surrogates and null code point entities", () => {
+    expect(extractPlainTextFromHtmlFragment("&#x41;&#66;")).toBe("AB")
+    expect(extractPlainTextFromHtmlFragment("&#0;")).toBe("&#0;")
+    expect(extractPlainTextFromHtmlFragment("&#xd800;")).toBe("&#xd800;")
+    expect(extractPlainTextFromHtmlFragment("&#57343;")).toBe("&#57343;")
+    expect(extractPlainTextFromHtmlFragment("&#x110000;")).toBe("&#x110000;")
+  })
+
+  test("isUnicodeWhitespaceCode matches JS regex /\\s/ across ASCII and Unicode whitespace boundaries", () => {
+    const samples = [
+      0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0x21, 0x41,
+      0x85, 0xa0, 0x1680, 0x2000, 0x200a, 0x200b, 0x2028, 0x2029,
+      0x202f, 0x205f, 0x3000, 0xfeff, 0xac00,
+    ]
+    for (const cp of samples) {
+      expect(isUnicodeWhitespaceCode(cp)).toBe(/^\s$/u.test(String.fromCodePoint(cp)))
+    }
+  })
+
+  test("ipv4ToNumber and isPrivateIpv4Number LUT classify boundary CIDRs and reject malformed IPv4", () => {
+    const privateCases = [
+      "0.0.0.0",
+      "10.0.0.1",
+      "100.64.0.1",
+      "100.127.255.254",
+      "127.0.0.1",
+      "169.254.169.254",
+      "172.16.0.1",
+      "172.31.255.255",
+      "192.0.2.1",
+      "192.168.0.1",
+      "198.18.0.1",
+      "198.19.255.254",
+      "224.0.0.1",
+      "240.0.0.1",
+      "255.255.255.255",
+    ]
+    for (const ip of privateCases) {
+      const num = ipv4ToNumber(ip)
+      expect(num).not.toBeNull()
+      expect(isPrivateIpv4Number(num!)).toBe(true)
+    }
+
+    const publicCases = [
+      "1.1.1.1",
+      "8.8.8.8",
+      "100.63.255.255",
+      "100.128.0.0",
+      "172.15.255.255",
+      "172.32.0.0",
+      "192.167.255.255",
+      "198.17.255.255",
+      "198.20.0.0",
+      "223.255.255.255",
+    ]
+    for (const ip of publicCases) {
+      const num = ipv4ToNumber(ip)
+      expect(num).not.toBeNull()
+      expect(isPrivateIpv4Number(num!)).toBe(false)
+    }
+
+    for (const invalid of [
+      "",
+      "1.2.3",
+      "1.2.3.4.5",
+      "256.0.0.1",
+      "01.2.3.4",
+      "1.2.3.-1",
+      "1.2.3.4.",
+      "\x008.8.8.8",
+      "8.8.8.8\x00",
+      "\x018.8.8.8",
+    ]) {
+      expect(ipv4ToNumber(invalid)).toBeNull()
+    }
+    expect(isPublicExternalHostname("\x008.8.8.8")).toBe(false)
+    expect(isPublicExternalHostname("example.com..")).toBe(false)
+    expect(isPublicExternalHostname("example.com")).toBe(true)
+    expect(parseRetryAfterMs("   ")).toBeNull()
+    expect(parseRetryAfterMs("2")).toBe(2000)
+  })
+
+  test("QueryClient.invalidateQueries matches partial and exact keys with cached parsed keys", async () => {
+    const client = new QueryClient()
+    let callsA = 0
+    let callsB = 0
+
+    const keyA = ["posts", { tag: "tech", page: 1 }]
+    const keyB = ["profile", "main"]
+    client.setQueryData(keyA, "a")
+    client.setQueryData(keyB, "b")
+
+    const unsubA = client.registerRefetcher(hashQueryKey(keyA), async () => {
+      callsA += 1
+      return "a2"
+    })
+    const unsubB = client.registerRefetcher(hashQueryKey(keyB), async () => {
+      callsB += 1
+      return "b2"
+    })
+
+    await client.invalidateQueries({ queryKey: ["posts", { tag: "tech" }] })
+    expect(callsA).toBe(1)
+    expect(callsB).toBe(0)
+
+    await client.invalidateQueries({ queryKey: ["posts", { tag: "tech" }], exact: true })
+    expect(callsA).toBe(1)
+
+    await client.invalidateQueries({ queryKey: keyA, exact: true })
+    expect(callsA).toBe(2)
+    expect(callsB).toBe(0)
+
+    // Non-finite numbers and JSON-omitted object values stay parity-aligned with JSON.parse(keyHash).
+    let callsC = 0
+    const keyC = ["special", Number.NaN, { a: 1, ignored: () => {} }] as const
+    client.setQueryData(keyC, "c")
+    const unsubC = client.registerRefetcher(hashQueryKey(keyC), async () => {
+      callsC += 1
+      return "c2"
+    })
+    await client.invalidateQueries({ queryKey: ["special", Number.NaN, { a: 1 }] })
+    expect(callsC).toBe(1)
+
+    unsubA()
+    unsubB()
+    unsubC()
+  })
+
+  test("createStaticInvertedIndex preserves fractional tf and fieldLengths without Uint32 truncation", () => {
+    const idx = createStaticInvertedIndex({
+      v: 1,
+      fields: ["title"],
+      docIds: ["doc-1", "doc-2"],
+      fieldLengths: [[1.5, 2.5]],
+      avgFieldLengths: [2],
+      terms: ["alpha"],
+      postings: [[0, 0, 0.5]],
+    })
+    expect(idx).not.toBeNull()
+    const hits = idx!.search("alpha")
+    expect(hits).toHaveLength(1)
+    expect(hits[0]!.id).toBe("doc-1")
+    expect(hits[0]!.score).toBeGreaterThan(0)
+  })
+
+  test("createDocumentFootnoteModel does not rewind cursor on nested footnote definitions", () => {
+    const md = "Body[^a]\n\n[^a]: outer\n\n    [^b]: inner\n\nAfter paragraph"
+    const model = createDocumentFootnoteModel({
+      source: md,
+      segments: [{ type: "markdown", content: md }],
+    })
+    const firstContent = model.segments[0]?.type === "markdown" ? model.segments[0].content : ""
+    expect(firstContent).toContain("After paragraph")
+    expect(firstContent).not.toContain("outer")
+    expect(firstContent).not.toContain("inner")
+  })
+
+  test("probeImageHeaderDimensions pre-validates PNG/GIF/WebP/JPEG headers fail-closed before sharp", async () => {
+    const { probeImageHeaderDimensions, computeStaticImageMetadataFromBuffer } = await importScript<{
+      probeImageHeaderDimensions: (buf: Buffer) => { ok: boolean; width?: number; height?: number; reason?: string }
+      computeStaticImageMetadataFromBuffer: (buf: Buffer) => Promise<unknown>
+    }>("scripts/notion/image-lqip.mjs")
+
+    // Forged PNG header claiming 20000 x 20000 pixels (400MP > 100MP budget)
+    const oversizedPng = Buffer.alloc(32)
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(oversizedPng, 0)
+    oversizedPng.writeUInt32BE(13, 8)
+    oversizedPng.write("IHDR", 12, "ascii")
+    oversizedPng.writeUInt32BE(20_000, 16)
+    oversizedPng.writeUInt32BE(20_000, 20)
+    expect(probeImageHeaderDimensions(oversizedPng).ok).toBe(false)
+    expect(await computeStaticImageMetadataFromBuffer(oversizedPng)).toBeNull()
+
+    // Valid GIF89a header (640 x 480)
+    const gifHeader = Buffer.alloc(14)
+    gifHeader.write("GIF89a", 0, "ascii")
+    gifHeader.writeUInt16LE(640, 6)
+    gifHeader.writeUInt16LE(480, 8)
+    expect(probeImageHeaderDimensions(gifHeader)).toEqual({ ok: true, width: 640, height: 480 })
+
+    // Forged WebP VP8X claiming 20000 x 10000
+    const oversizedWebp = Buffer.alloc(30)
+    oversizedWebp.write("RIFF", 0, "ascii")
+    oversizedWebp.writeUInt32LE(22, 4)
+    oversizedWebp.write("WEBP", 8, "ascii")
+    oversizedWebp.write("VP8X", 12, "ascii")
+    oversizedWebp.writeUInt32LE(10, 16)
+    // width - 1 = 19999 = 0x004e1f (little-endian 24-bit)
+    oversizedWebp[24] = 0x1f
+    oversizedWebp[25] = 0x4e
+    oversizedWebp[26] = 0x00
+    // height - 1 = 9999 = 0x00270f
+    oversizedWebp[27] = 0x0f
+    oversizedWebp[28] = 0x27
+    oversizedWebp[29] = 0x00
+    expect(probeImageHeaderDimensions(oversizedWebp).ok).toBe(false)
+
+    // Valid minimal 25-byte WebP VP8L lossless header (16 x 12)
+    const minimalVp8l = Buffer.alloc(25)
+    minimalVp8l.write("RIFF", 0, "ascii")
+    minimalVp8l.writeUInt32LE(17, 4)
+    minimalVp8l.write("WEBP", 8, "ascii")
+    minimalVp8l.write("VP8L", 12, "ascii")
+    minimalVp8l.writeUInt32LE(5, 16)
+    minimalVp8l[20] = 0x2f
+    const packedBits = (16 - 1) | ((12 - 1) << 14)
+    minimalVp8l.writeUInt32LE(packedBits >>> 0, 21)
+    expect(probeImageHeaderDimensions(minimalVp8l)).toEqual({ ok: true, width: 16, height: 12 })
+
+    // Corrupt JPEG missing 0xFF marker prefix after SOI must fail closed
+    const corruptJpeg = Buffer.from([0xff, 0xd8, 0x00, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x10, 0x00, 0x10, 0x01, 0x01, 0x11, 0x00])
+    expect(probeImageHeaderDimensions(corruptJpeg).ok).toBe(false)
+
+    // Non-image junk buffer
+    expect(probeImageHeaderDimensions(Buffer.from("not an image at all")).ok).toBe(false)
+  })
+
+  test("evaluateStaticExportIntegrity skips HTML comments containing broken tags", async () => {
+    const { evaluateStaticExportIntegrity } = await importScript<{
+      evaluateStaticExportIntegrity: (opts: { outDir: string; siteOrigin: string }) => {
+        ok: boolean
+        brokenLinks: string[]
+        brokenAnchors: string[]
+        brokenAssets: string[]
+        orphanAssets: string[]
+      }
+    }>("scripts/check-static-export-integrity.mjs")
+
+    const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), "aq-export-comment-"))
+    try {
+      fs.writeFileSync(
+        path.join(tmpOut, "index.html"),
+        [
+          "<!doctype html><html><head></head><body>",
+          '<!-- <a href="/does-not-exist">broken</a> <img src="/missing.png" /> -->',
+          '<h1 id="real-heading">Hello</h1>',
+          '<a href="#real-heading">Jump</a>',
+          "</body></html>",
+        ].join("\n"),
+        "utf8"
+      )
+      const result = evaluateStaticExportIntegrity({
+        outDir: tmpOut,
+        siteOrigin: "https://www.aquilaxk.site",
+      })
+      expect(result.ok).toBe(true)
+      expect(result.brokenLinks).toEqual([])
+      expect(result.brokenAnchors).toEqual([])
+      expect(result.brokenAssets).toEqual([])
+      expect(result.orphanAssets).toEqual([])
+    } finally {
+      fs.rmSync(tmpOut, { recursive: true, force: true })
+    }
+  })
+
+  test("generateStaticOgImages reuses SHA-256 content cache on unchanged inputs and regenerates on change", async () => {
+    const { generateStaticOgImages } = await importScript<{
+      generateStaticOgImages: (opts: Record<string, unknown>) => Promise<{
+        count: number
+        cacheHits: number
+        rendered: number
+        totalBytes: number
+      }>
+    }>("scripts/notion/generate-og-images.mjs")
+
+    const tmpPublic = fs.mkdtempSync(path.join(os.tmpdir(), "aq-og-cache-"))
+    try {
+      const post = {
+        id: "1",
+        slug: "cache-test-post",
+        title: "OG Cache Title",
+        summary: "Summary text",
+        listed: true,
+        tags: ["Tech"],
+        category: ["Dev"],
+        publishedAt: "2026-12-01T00:00:00.000Z",
+      }
+      const profile = { blogTitle: "AquilaLog", homeIntroDescription: "Desc" }
+
+      const first = await generateStaticOgImages({
+        posts: [post],
+        profile,
+        publicDir: tmpPublic,
+        siteUrl: "https://www.aquilaxk.site",
+      })
+      expect(first.count).toBe(2)
+      expect(first.rendered).toBe(2)
+      expect(first.cacheHits).toBe(0)
+
+      const second = await generateStaticOgImages({
+        posts: [post],
+        profile,
+        publicDir: tmpPublic,
+        siteUrl: "https://www.aquilaxk.site",
+      })
+      expect(second.count).toBe(2)
+      expect(second.cacheHits).toBe(2)
+      expect(second.rendered).toBe(0)
+
+      const third = await generateStaticOgImages({
+        posts: [{ ...post, title: "Updated OG Title" }],
+        profile,
+        publicDir: tmpPublic,
+        siteUrl: "https://www.aquilaxk.site",
+      })
+      expect(third.count).toBe(2)
+      expect(third.cacheHits).toBe(1)
+      expect(third.rendered).toBe(1)
+      expect(fs.existsSync(path.join(tmpPublic, ".og-images-cache.json"))).toBe(true)
+      expect(fs.existsSync(path.join(path.dirname(tmpPublic), ".og-images-cache.json"))).toBe(false)
+    } finally {
+      fs.rmSync(tmpPublic, { recursive: true, force: true })
+    }
+  })
+
+  test("PostDetail imports StaticPostHtmlRenderer statically so SSG never emits a loading skeleton", () => {
+    const postDetailSource = fs.readFileSync(
+      path.join(REPO_ROOT, "src/routes/Detail/PostDetail/index.tsx"),
+      "utf8"
+    )
+    expect(postDetailSource).toMatch(
+      /import\s+StaticPostHtmlRenderer\s+from\s+"src\/libs\/markdown\/StaticPostHtmlRenderer"/
+    )
+    expect(postDetailSource).not.toContain('import("src/libs/markdown/StaticPostHtmlRenderer")')
+  })
+})

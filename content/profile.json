@@ -1,0 +1,79 @@
+{
+  "username": "aquila",
+  "name": "aquila",
+  "nickname": "aquila",
+  "modifiedAt": "2026-11-22T11:51:52.254152Z",
+  "profileImageUrl": "/post-images/23cb2f9b-f301-4c8e-9be2-9974e4b8d66d.jpg",
+  "profileRole": "Backend Developer",
+  "profileBio": "서버가 '펑' 터지기 전에\n멘탈이 먼저 '펑' 터지는 주니어의 기록",
+  "aboutHeadline": "",
+  "aboutRole": "Backend Developer",
+  "aboutBio": "안녕하세요, 백엔드 개발자 아퀼라입니다.\nJava, Kotlin, Spring Boot를 기반으로 견고한 시스템을 설계합니다.\n새로운 기술을 만날 때 '어떻게'보다 '왜'를 먼저 질문하며, 최선의 선택을 위해 선택지 간의 트레이드오프를 치열하게 고민하고 결정합니다. \n블로그에는 기술의 본질을 파고드는 과정을 기록하고 있습니다.",
+  "aboutSections": [
+    {
+      "id": "legacy-1",
+      "title": "이력",
+      "items": [
+        "ADsP [2025.09.05]",
+        "정보처리기사 [2025.09.12]",
+        "독학사 컴퓨터공학 [2026.02.25]",
+        "SQLD [2026.03.27]"
+      ],
+      "dividerBefore": false
+    }
+  ],
+  "aboutProjectSectionTitle": "프로젝트",
+  "aboutProjects": [
+    {
+      "id": "project-1",
+      "name": "고구마마켓",
+      "summary": "거래 흐름과 상태 전이를 직접 설계하며 커머스 도메인 감각을 다진 프로젝트입니다.",
+      "role": "Backend · 도메인 설계",
+      "href": "",
+      "linkLabel": ""
+    },
+    {
+      "id": "project-2",
+      "name": "마음-온",
+      "summary": "사용자 감정 기록 흐름을 다루며 서비스 구조와 데이터 설계를 다듬은 프로젝트입니다.",
+      "role": "Backend · API 설계",
+      "href": "",
+      "linkLabel": ""
+    },
+    {
+      "id": "project-3",
+      "name": "aquila-blog",
+      "summary": "글쓰기, 공개 렌더링, 운영 배포까지 직접 관리하는 개인 기술 블로그입니다.",
+      "role": "Full-stack · Editor/SSR/Deploy",
+      "href": "https://github.com/AquilaXk/aquila-blog",
+      "linkLabel": "aquila-blog"
+    },
+    {
+      "id": "project-4",
+      "name": "aquila-bank",
+      "summary": "금융 도메인을 가정하고 계좌/거래 흐름을 모델링한 학습 프로젝트입니다.",
+      "role": "Backend · Transaction Flow",
+      "href": "https://github.com/AquilaXk/aquila-bank",
+      "linkLabel": "링크 보기"
+    }
+  ],
+  "blogTitle": "AquilaLog",
+  "homeIntroTitle": "비밀스러운 IT 공작소",
+  "homeIntroDescription": "비밀스러운 지식들을 탐구하는데 목적을 두고 있습니다",
+  "blogDesign": "legacy",
+  "legacyBlogScheme": "light",
+  "serviceLinks": [
+    {
+      "icon": "service",
+      "label": "aquila-blog",
+      "href": "https://github.com/AquilaXk/aquila-blog"
+    }
+  ],
+  "contactLinks": [
+    {
+      "icon": "github",
+      "label": "GitHub",
+      "href": "https://github.com/AquilaXk"
+    }
+  ]
+}

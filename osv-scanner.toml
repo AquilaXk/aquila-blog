@@ -1,0 +1,2 @@
+# Web OSV Scanner vulnerability exceptions only.
+# Every temporary [[IgnoredVulns]] entry must include `id`, `ignoreUntil` (unquoted YYYY-MM-DD or RFC3339), and `reason`.

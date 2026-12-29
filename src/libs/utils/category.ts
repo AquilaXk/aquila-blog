@@ -1,3 +1,4 @@
+import { KO_COLLATOR } from "@shared/utils"
 import { DEFAULT_CATEGORY } from "src/constants"
 
 const CATEGORY_STORAGE_SEPARATOR = "::"
@@ -141,8 +142,6 @@ export const splitCategoryDisplay = (value: string): ParsedCategoryDisplay => {
   categoryDisplayCache.set(value, parsed)
   return parsed
 }
-
-const KO_COLLATOR = new Intl.Collator("ko")
 
 export const normalizeCategoryValue = (value: string) => splitCategoryDisplay(value).value
 

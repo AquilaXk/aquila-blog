@@ -34,8 +34,8 @@ export const MobileMenuPanel = styled.div`
 
   .mobileNavClose {
     position: fixed;
-    top: 1.75rem;
-    right: 1rem;
+    top: calc(1.75rem + env(safe-area-inset-top, 0px));
+    right: max(1rem, env(safe-area-inset-right, 0px));
     z-index: ${zIndexes.mobileNavOverlay + 2};
     display: inline-flex;
     align-items: center;

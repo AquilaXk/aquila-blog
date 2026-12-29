@@ -27,6 +27,7 @@ type Props = {
   news: CompanyNewsItem[]
   surfaceUrl: string
   showSurfaceHeader?: boolean
+  language?: "ko" | "en"
 }
 
 const NEWS_SECTION_ID = "news"
@@ -79,8 +80,14 @@ const FooterWordmarkBannerText: React.FC = () => (
 const visibleNavItems = (hasNews: boolean) =>
   NAV_ITEMS.filter((item) => item.id !== NEWS_SECTION_ID || hasNews)
 
-const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl, showSurfaceHeader = true }) => {
+const CompanyPageView: React.FC<Props> = ({
+  news,
+  surfaceUrl,
+  showSurfaceHeader = true,
+  language = "ko",
+}) => {
   const surfaceRef = useCompanySurfaceMotion<HTMLDivElement>()
+  const isEn = language === "en"
 
   return (
     <S.CompanySurface ref={surfaceRef}>
@@ -107,6 +114,42 @@ const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl, showSurfaceHeader 
       ) : null}
 
       <main id="main-content" tabIndex={-1}>
+        {isEn ? (
+          <div
+            role="note"
+            data-ui="surface-language-notice"
+            style={{
+              maxWidth: "74rem",
+              margin: "0.75rem auto 0",
+              padding: "0.625rem 1.25rem",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "0.5rem 1rem",
+              borderRadius: "0.5rem",
+              border: "1px solid var(--aq-border)",
+              background: "var(--aq-surface-subtle)",
+              color: "var(--aq-text-secondary)",
+              fontSize: "0.875rem",
+            }}
+          >
+            <span>
+              <strong style={{ marginRight: "0.5rem", color: "var(--aq-text)" }}>KR</strong>
+              This showcase page is currently provided in Korean.
+            </span>
+            <a
+              href={BLOG_HOME_URL}
+              style={{
+                color: "var(--aq-accent-link, var(--aq-accent))",
+                fontWeight: 600,
+                textDecoration: "none",
+              }}
+            >
+              Back to AquilaLog →
+            </a>
+          </div>
+        ) : null}
         <S.GridBand>
           <S.GridContainer $flush>
             <S.HeroWash>

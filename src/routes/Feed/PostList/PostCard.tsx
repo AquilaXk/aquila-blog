@@ -251,7 +251,7 @@ const StyledWrapper = styled.div`
     display: inline-flex;
     align-items: center;
     padding: 0.08rem 0.5rem;
-    border-radius: 9999px;
+    border-radius: 0.375rem;
     border: 1px solid var(--aq-border);
     background: var(--aq-surface-subtle);
     color: var(--aq-accent-link, var(--aq-accent));
@@ -355,10 +355,10 @@ const StyledWrapper = styled.div`
     display: inline-flex;
     align-items: center;
     padding: 0.125rem 0.5rem;
-    border-radius: 9999px;
+    border-radius: 0.375rem;
     border: 1px solid var(--aq-border);
     background: var(--aq-surface-subtle);
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     line-height: 1.25rem;
     font-weight: 500;
     color: var(--aq-text-secondary);

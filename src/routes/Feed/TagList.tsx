@@ -515,7 +515,7 @@ const StyledWrapper = styled.div`
     padding: 0.25rem 0.65rem;
     border-radius: 0.25rem;
     color: var(--aq-accent-link, var(--aq-accent));
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 600;
     text-decoration: none;
 

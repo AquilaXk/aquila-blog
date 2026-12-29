@@ -51,8 +51,8 @@ test.describe("Callout rendering, nesting, Notion round-trip, and feed parity", 
     expect(html).toContain('<aside class="aq-callout aq-callout-box aq-admonition aq-admonition-tip" data-callout="tip" data-has-title="true" aria-label="굵은 마커 팁">')
     expect(html).toContain('<strong class="aq-callout-title">굵은 마커 팁</strong>')
     expect(html).toContain('<aside class="aq-callout aq-callout-box aq-admonition aq-admonition-warning" data-callout="warning" data-has-title="true" aria-label="마커만 굵게">')
-    expect(html).toContain('<aside class="aq-callout aq-callout-box aq-admonition aq-admonition-info" data-callout="info" data-has-title="true" aria-label="배경 메모">')
-    expect(html).toContain('<strong class="aq-callout-title">배경 메모</strong>')
+    expect(html).toContain('<aside class="aq-callout aq-callout-box aq-admonition aq-admonition-info" data-callout="info" data-has-title="true" data-i18n-key="calloutTitleInfo" aria-label="배경 메모">')
+    expect(html).toContain('<strong class="aq-callout-title" data-i18n-key="calloutTitleInfo">배경 메모</strong>')
     expect(html).toContain('<details class="aq-callout aq-callout-box aq-admonition aq-admonition-danger" data-callout="danger" data-callout-foldable="true">')
     expect(html).not.toContain('data-callout="danger" data-callout-foldable="true" open')
 

@@ -1,6 +1,7 @@
 import {
   toSafeInt as _toSafeInt,
   compareCodeUnits as _compareCodeUnits,
+  KO_COLLATOR as _KO_COLLATOR,
   toStableTimestamp as _toStableTimestamp,
   escapeHtmlText as _escapeHtmlText,
   escapeHtmlAttr as _escapeHtmlAttr,
@@ -53,7 +54,9 @@ import {
   CALLOUT_KIND_TO_NOTION as _CALLOUT_KIND_TO_NOTION,
   CALLOUT_KIND_TO_LABEL_KO as _CALLOUT_KIND_TO_LABEL_KO,
   stripOuterBoldDelimiters as _stripOuterBoldDelimiters,
+  parseRawCalloutTokenHeader as _parseRawCalloutTokenHeader,
   parseExplicitCalloutTokenHeader as _parseExplicitCalloutTokenHeader,
+  matchLegacyCalloutEmoji as _matchLegacyCalloutEmoji,
   parseCalloutHeaderLine as _parseCalloutHeaderLine,
   parseCalloutDirectiveOpening as _parseCalloutDirectiveOpening,
   extractPromotedCalloutTitle as _extractPromotedCalloutTitle,
@@ -68,9 +71,22 @@ import {
   GITHUB_MERMAID_LIGHT_THEME_VARIABLES as _GITHUB_MERMAID_LIGHT_THEME_VARIABLES,
   MERMAID_FORBIDDEN_TAGS as _MERMAID_FORBIDDEN_TAGS,
 } from "./mermaidShared.mjs"
+import {
+  INVERTED_FIELDS as _INVERTED_FIELDS,
+  tokenizeInvertedText as _tokenizeInvertedText,
+} from "./invertedIndex.mjs"
+import {
+  PROFILE_LINK_ICON_NAMES as _PROFILE_LINK_ICON_NAMES,
+  BARE_URL_TEXT_RE as _BARE_URL_TEXT_RE,
+  isBlockedLinkProtocol as _isBlockedLinkProtocol,
+  isKnownProfileLinkIcon as _isKnownProfileLinkIcon,
+  normalizeSafeProfileLinkHref as _normalizeSafeProfileLinkHref,
+  normalizeLinkIcon as _normalizeLinkIcon,
+} from "./profileLinkPolicy.mjs"
 
 export const toSafeInt = _toSafeInt
 export const compareCodeUnits = _compareCodeUnits
+export const KO_COLLATOR = _KO_COLLATOR
 export const toStableTimestamp = _toStableTimestamp
 export const escapeHtmlText = _escapeHtmlText
 export const escapeHtmlAttr = _escapeHtmlAttr
@@ -117,7 +133,9 @@ export const CALLOUT_EMOJI_TO_KIND = _CALLOUT_EMOJI_TO_KIND
 export const CALLOUT_KIND_TO_NOTION = _CALLOUT_KIND_TO_NOTION
 export const CALLOUT_KIND_TO_LABEL_KO = _CALLOUT_KIND_TO_LABEL_KO
 export const stripOuterBoldDelimiters = _stripOuterBoldDelimiters
+export const parseRawCalloutTokenHeader = _parseRawCalloutTokenHeader
 export const parseExplicitCalloutTokenHeader = _parseExplicitCalloutTokenHeader
+export const matchLegacyCalloutEmoji = _matchLegacyCalloutEmoji
 export const parseCalloutHeaderLine = _parseCalloutHeaderLine
 export const parseCalloutDirectiveOpening = _parseCalloutDirectiveOpening
 export const extractPromotedCalloutTitle = _extractPromotedCalloutTitle
@@ -131,3 +149,13 @@ export const MERMAID_SOURCE_PATTERN = _MERMAID_SOURCE_PATTERN
 export const GITHUB_MERMAID_DARK_THEME_VARIABLES = _GITHUB_MERMAID_DARK_THEME_VARIABLES
 export const GITHUB_MERMAID_LIGHT_THEME_VARIABLES = _GITHUB_MERMAID_LIGHT_THEME_VARIABLES
 export const MERMAID_FORBIDDEN_TAGS = _MERMAID_FORBIDDEN_TAGS
+
+export const INVERTED_FIELDS = _INVERTED_FIELDS
+export const tokenizeInvertedText = _tokenizeInvertedText
+
+export const PROFILE_LINK_ICON_NAMES = _PROFILE_LINK_ICON_NAMES
+export const BARE_URL_TEXT_RE = _BARE_URL_TEXT_RE
+export const isBlockedLinkProtocol = _isBlockedLinkProtocol
+export const isKnownProfileLinkIcon = _isKnownProfileLinkIcon
+export const normalizeSafeProfileLinkHref = _normalizeSafeProfileLinkHref
+export const normalizeLinkIcon = _normalizeLinkIcon

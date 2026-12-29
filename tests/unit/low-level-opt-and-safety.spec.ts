@@ -3,7 +3,16 @@ import os from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { expect, test } from "@playwright/test"
-import { parseRetryAfterMs } from "@shared/utils"
+import {
+  KO_COLLATOR,
+  decomposeHangulJamo,
+  extractHangulChoseong,
+  isChoseongOnlyToken,
+  normalizeSafeProfileLinkHref,
+  parseRetryAfterMs,
+  tokenizeInvertedText,
+} from "@shared/utils"
+import { getRenderableProfileLinkHref } from "../../src/constants/profileCardLinks"
 import { isUnicodeWhitespaceCode } from "../../src/libs/markdown/asciiScannerTable"
 import {
   CodeLineBitset,
@@ -392,5 +401,68 @@ test.describe("low-level optimizations and fail-closed safety edge cases", () =>
       /import\s+StaticPostHtmlRenderer\s+from\s+"src\/libs\/markdown\/StaticPostHtmlRenderer"/
     )
     expect(postDetailSource).not.toContain('import("src/libs/markdown/StaticPostHtmlRenderer")')
+  })
+
+  test("L1 hangul fast-paths match NFC/conjoining behavior across ASCII, long strings, and jamo tokens", () => {
+    // Pure ASCII fast-path
+    expect(extractHangulChoseong("Spring Boot 4.1")).toBe("Spring Boot 4.1")
+    expect(decomposeHangulJamo("spring boot 4.1")).toBe("spring boot 4.1")
+    expect(decomposeHangulJamo("Spring Boot 4.1")).toBe("spring boot 4.1")
+
+    // Precomposed Hangul + mixed ASCII (short & > 4096 chunk boundary)
+    expect(extractHangulChoseong("한글 Test ㄱㄴ")).toBe("ㅎㄱ Test ㄱㄴ")
+    expect(decomposeHangulJamo("A한글Z")).toBe("aㅎㅏㄴㄱㅡㄹz")
+
+    const longHangul = "한글테스트".repeat(1200) // 6000 chars > 4096 chunk size
+    const longChoseong = extractHangulChoseong(longHangul)
+    expect(longChoseong.length).toBe(longHangul.length)
+    expect(longChoseong.startsWith("ㅎㄱㅌㅅㅌ")).toBe(true)
+    expect(longChoseong.endsWith("ㅎㄱㅌㅅㅌ")).toBe(true)
+
+    const longDecomposed = decomposeHangulJamo(longHangul)
+    expect(longDecomposed.startsWith("ㅎㅏㄴㄱㅡㄹㅌㅔㅅㅡㅌㅡ")).toBe(true)
+
+    // NFD decomposed Hangul & standalone conjoining Jamo fallback
+    const nfdHangul = "한글".normalize("NFD")
+    expect(extractHangulChoseong(nfdHangul)).toBe("ㅎㄱ")
+    expect(decomposeHangulJamo(nfdHangul)).toBe("ㅎㅏㄴㄱㅡㄹ")
+    expect(extractHangulChoseong("\u1100\u1102")).toBe("ㄱㄴ")
+
+    // isChoseongOnlyToken zero-allocation charCode scan
+    expect(isChoseongOnlyToken("ㅎㄱ")).toBe(true)
+    expect(isChoseongOnlyToken("\u1100\u1102")).toBe(true)
+    expect(isChoseongOnlyToken("\u11a8\u111a\u1121")).toBe(true)
+    expect(isChoseongOnlyToken("ㅏ")).toBe(false)
+    expect(isChoseongOnlyToken("ㅎㅏ")).toBe(false)
+    expect(isChoseongOnlyToken("한")).toBe(false)
+    expect(isChoseongOnlyToken("")).toBe(false)
+
+    // Shared Korean collator
+    expect(KO_COLLATOR.compare("가나다", "나다라")).toBeLessThan(0)
+  })
+
+  test("A-1/L3 inverted tokenizer normalizes jamo, strips Cf/VS without stripping Mn, and profile link policy rejects empty hostnames", () => {
+    // Conjoining Jamo + ZWSP/BOM/VS16 stripping
+    expect(tokenizeInvertedText("스프\u200B링\uFEFF \u1100\u1102 ☁\uFE0F")).toEqual([
+      "스프링",
+      "ㄱㄴ",
+    ])
+    // Combining acute accent (NFD e + U+0301 -> NFC é) is preserved (\p{Mn} not stripped)
+    expect(tokenizeInvertedText("cafe\u0301")).toEqual(["café"])
+    // Token length cap at 64
+    const longTok = "a".repeat(80)
+    expect(tokenizeInvertedText(longTok)).toEqual(["a".repeat(64)])
+
+    // Unified profile link policy rejects empty-hostname http(s) and dangerous schemes identically
+    expect(normalizeSafeProfileLinkHref("service", "https://")).toBeNull()
+    expect(getRenderableProfileLinkHref("service", "https://")).toBeNull()
+    expect(getRenderableProfileLinkHref("service", "http:///only-path")).toBe("http://only-path/")
+    expect(getRenderableProfileLinkHref("service", "javascript:alert(1)")).toBeNull()
+    expect(getRenderableProfileLinkHref("contact", "user@example.com")).toBe(
+      "mailto:user@example.com"
+    )
+    expect(getRenderableProfileLinkHref("service", "user@example.com")).toBe(
+      "https://user@example.com/"
+    )
   })
 })

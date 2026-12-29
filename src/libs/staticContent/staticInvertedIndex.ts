@@ -2,7 +2,9 @@
  * Cleanroom static inverted index with sorted-term binary-search prefix lookup
  * and field-boosted BM25 scoring.
  */
-import { normalizeHangulJamoToCompat } from "./hangulSearch"
+import { INVERTED_FIELDS, tokenizeInvertedText } from "@shared/utils"
+
+export { INVERTED_FIELDS, tokenizeInvertedText }
 
 export type InvertedIndexLike = {
   search: (
@@ -46,21 +48,6 @@ const BM25_K1 = 1.2
 const BM25_B = 0.7
 const EXACT_MATCH_WEIGHT = 1.0
 const PREFIX_MATCH_WEIGHT = 0.85
-
-const TOKEN_SPLIT_RE = /[\s\p{P}\p{S}]+/u
-
-export const tokenizeInvertedText = (raw: string): string[] => {
-  const normalized = normalizeHangulJamoToCompat(String(raw || "").normalize("NFC"))
-    .trim()
-    .toLowerCase()
-  if (!normalized) return []
-  const out: string[] = []
-  for (const part of normalized.split(TOKEN_SPLIT_RE)) {
-    if (!part) continue
-    out.push(part.length > 64 ? part.slice(0, 64) : part)
-  }
-  return out
-}
 
 const lowerBound = (sortedTerms: readonly string[], target: string): number => {
   let lo = 0

@@ -7,6 +7,8 @@ export const toSafeInt = (value, fallback) => {
 
 export const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
+export const KO_COLLATOR = /*#__PURE__*/ new Intl.Collator("ko")
+
 export const toStableTimestamp = (value) => {
   if (typeof value !== "string" || !value.trim()) return 0
   const parsed = Date.parse(value)

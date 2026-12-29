@@ -1,111 +1,92 @@
-import { stripOuterBoldDelimiters } from "@shared/utils"
+import {
+  CALLOUT_EMOJI_TO_KIND,
+  CALLOUT_TOKEN_TO_KIND,
+  matchLegacyCalloutEmoji,
+  parseCalloutHeaderLine,
+  parseRawCalloutTokenHeader,
+} from "@shared/utils"
 
-export const calloutRegistry = {
-  tip: {
-    blockquoteToken: "TIP",
-    aliases: ["HINT"],
-    marker: "T",
-    legacyEmoji: ["💡", "✨"],
-  },
-  info: {
-    blockquoteToken: "INFO",
-    aliases: ["NOTE"],
-    marker: "i",
-    legacyEmoji: ["ℹ️", "ℹ"],
-  },
-  warning: {
-    blockquoteToken: "WARNING",
-    aliases: ["ATTENTION", "MISSING"],
-    marker: "!",
-    legacyEmoji: ["⚠️", "⚠", "❗"],
-  },
-  danger: {
-    blockquoteToken: "DANGER",
-    aliases: ["CAUTION", "ERROR", "BUG", "FAILURE", "FAIL"],
-    marker: "!",
-    legacyEmoji: ["🚨", "⛔"],
-  },
-  outline: {
-    blockquoteToken: "OUTLINE",
-    aliases: [],
-    marker: "≡",
-    legacyEmoji: ["📋", "📝", "📌", "🗒️", "🗒"],
-  },
-  example: {
-    blockquoteToken: "EXAMPLE",
-    aliases: [],
-    marker: "✓",
-    legacyEmoji: ["✅", "✔️", "✔", "☑️", "☑"],
-  },
-  summary: {
-    blockquoteToken: "SUMMARY",
-    aliases: ["ABSTRACT", "TLDR"],
-    marker: "§",
-    legacyEmoji: ["📚", "🧾"],
-  },
-  important: {
-    blockquoteToken: "IMPORTANT",
-    aliases: [],
-    marker: "!",
-    legacyEmoji: [],
-  },
-  success: {
-    blockquoteToken: "SUCCESS",
-    aliases: ["CHECK", "DONE"],
-    marker: "✓",
-    legacyEmoji: [],
-  },
-  question: {
-    blockquoteToken: "QUESTION",
-    aliases: ["HELP", "FAQ", "TODO"],
-    marker: "?",
-    legacyEmoji: [],
-  },
-  quote: {
-    blockquoteToken: "QUOTE",
-    aliases: ["CITE"],
-    marker: "”",
-    legacyEmoji: [],
-  },
+const CALLOUT_RENDER_META = {
+  tip: { blockquoteToken: "TIP", marker: "T" },
+  info: { blockquoteToken: "INFO", marker: "i" },
+  warning: { blockquoteToken: "WARNING", marker: "!" },
+  danger: { blockquoteToken: "DANGER", marker: "!" },
+  outline: { blockquoteToken: "OUTLINE", marker: "≡" },
+  example: { blockquoteToken: "EXAMPLE", marker: "✓" },
+  summary: { blockquoteToken: "SUMMARY", marker: "§" },
+  important: { blockquoteToken: "IMPORTANT", marker: "!" },
+  success: { blockquoteToken: "SUCCESS", marker: "✓" },
+  question: { blockquoteToken: "QUESTION", marker: "?" },
+  quote: { blockquoteToken: "QUOTE", marker: "”" },
 } as const
 
-export type CalloutKind = keyof typeof calloutRegistry
+export type CalloutKind = keyof typeof CALLOUT_RENDER_META
 
-export const calloutKinds = Object.keys(calloutRegistry) as CalloutKind[]
+export type CalloutRegistryEntry = Readonly<{
+  blockquoteToken: string
+  aliases: readonly string[]
+  marker: string
+  legacyEmoji: readonly string[]
+}>
+
+export const calloutKinds = Object.keys(CALLOUT_RENDER_META) as CalloutKind[]
+
+const buildCalloutRegistry = (): Readonly<Record<CalloutKind, CalloutRegistryEntry>> => {
+  const aliasesByKind: Record<string, string[]> = {}
+  const emojiByKind: Record<string, string[]> = {}
+  for (const kind of calloutKinds) {
+    aliasesByKind[kind] = []
+    emojiByKind[kind] = []
+  }
+  for (const [token, kind] of Object.entries(CALLOUT_TOKEN_TO_KIND)) {
+    const meta = CALLOUT_RENDER_META[kind as CalloutKind]
+    if (meta && token !== meta.blockquoteToken) {
+      aliasesByKind[kind]!.push(token)
+    }
+  }
+  for (const [emoji, kind] of Object.entries(CALLOUT_EMOJI_TO_KIND)) {
+    if (emojiByKind[kind]) {
+      emojiByKind[kind]!.push(emoji)
+    }
+  }
+
+  const registry = {} as Record<CalloutKind, CalloutRegistryEntry>
+  for (const kind of calloutKinds) {
+    const meta = CALLOUT_RENDER_META[kind]
+    registry[kind] = Object.freeze({
+      blockquoteToken: meta.blockquoteToken,
+      aliases: Object.freeze(aliasesByKind[kind]!),
+      marker: meta.marker,
+      legacyEmoji: Object.freeze(emojiByKind[kind]!),
+    })
+  }
+  return Object.freeze(registry)
+}
+
+export const calloutRegistry = buildCalloutRegistry()
+
 export const defaultCalloutKind = "tip" as const
 export const defaultCalloutBlockquoteToken = calloutRegistry[defaultCalloutKind].blockquoteToken
 
-export const getCallout = (kind: CalloutKind) => calloutRegistry[kind]
+export const getCallout = (kind: CalloutKind): CalloutRegistryEntry => calloutRegistry[kind]
 
-type ResolvedCallout = { kind: CalloutKind; callout: (typeof calloutRegistry)[CalloutKind] }
+type ResolvedCallout = { kind: CalloutKind; callout: CalloutRegistryEntry }
 type ResolvedLegacyEmojiCallout = ResolvedCallout & { emoji: string }
 
-const calloutByBlockquoteToken = new Map<string, ResolvedCallout>(
-  calloutKinds.flatMap((kind) => {
-    const callout = getCallout(kind)
-    return [callout.blockquoteToken, ...callout.aliases].map(
-      (token): [string, ResolvedCallout] => [token, { kind, callout }]
-    )
-  })
-)
+export const resolveCalloutBlockquote = (token: string): ResolvedCallout | undefined => {
+  const upper = token.toUpperCase()
+  if (!Object.hasOwn(CALLOUT_TOKEN_TO_KIND, upper)) return undefined
+  const kind = CALLOUT_TOKEN_TO_KIND[upper] as CalloutKind
+  return { kind, callout: calloutRegistry[kind] }
+}
 
-const LEGACY_EMOJI_ENTRIES: ReadonlyArray<readonly [string, ResolvedLegacyEmojiCallout]> = calloutKinds
-  .flatMap((kind) => {
-    const callout = getCallout(kind)
-    return callout.legacyEmoji.map(
-      (emoji): readonly [string, ResolvedLegacyEmojiCallout] => [emoji, { kind, callout, emoji }]
-    )
-  })
-  .sort((a, b) => b[0].length - a[0].length)
-
-export const resolveCalloutBlockquote = (token: string) => calloutByBlockquoteToken.get(token.toUpperCase())
-
-export const resolveCalloutLegacyEmoji = (line: string) => {
-  if (!line || (line.codePointAt(0) ?? 0) < 0x80) return undefined
-  for (const [emoji, entry] of LEGACY_EMOJI_ENTRIES) {
-    if (line === emoji || line.startsWith(`${emoji} `)) return entry
-  }
-  return undefined
+export const resolveCalloutLegacyEmoji = (
+  line: string
+): ResolvedLegacyEmojiCallout | undefined => {
+  const matched = matchLegacyCalloutEmoji(line)
+  if (!matched) return undefined
+  const kind = matched.kind as CalloutKind
+  return { kind, callout: calloutRegistry[kind], emoji: matched.emoji }
 }
 
 export type ParsedBlockquoteCalloutToken = {
@@ -115,104 +96,25 @@ export type ParsedBlockquoteCalloutToken = {
   defaultCollapsed: boolean
 }
 
-const isAsciiCalloutToken = (token: string): boolean => {
-  if (token.length === 0) return false
-  for (let index = 0; index < token.length; index += 1) {
-    const code = token.codePointAt(index) ?? -1
-    const isUpper = code >= 65 && code <= 90
-    const isLower = code >= 97 && code <= 122
-    const isDigit = code >= 48 && code <= 57
-    const isDashOrUnderscore = code === 45 || code === 95
-    if (!isUpper && !isLower && !isDigit && !isDashOrUnderscore) {
-      return false
-    }
-  }
-  return true
-}
-
-const WRAPPED_TOKEN_ONLY_RE = /^(\*\*|__)\s*(\[![^\]]+\][+-]?)\s*\1(?:\s+(.*))?$/
-const WRAPPED_WHOLE_LINE_RE = /^(\*\*|__)\s*(\[![^\]]+\][+-]?(?:\s+.*?)?)\s*\1$/
-
-const unwrapStyledCalloutHeaderLine = (line: string): string => {
-  const tokenOnly = WRAPPED_TOKEN_ONLY_RE.exec(line)
-  if (tokenOnly) {
-    const marker = tokenOnly[2] ?? ""
-    const rest = stripOuterBoldDelimiters(tokenOnly[3] ?? "")
-    return rest ? `${marker} ${rest}` : marker
-  }
-  const wholeLine = WRAPPED_WHOLE_LINE_RE.exec(line)
-  if (wholeLine) {
-    const marker = wholeLine[1] ?? ""
-    const inner = (wholeLine[2] ?? "").trim()
-    if (!marker || !inner.includes(marker)) {
-      return inner
-    }
-  }
-  return line
-}
-
-export const parseBlockquoteCalloutToken = (raw: string): ParsedBlockquoteCalloutToken | null => {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-
-  const line = trimmed.startsWith("[!") ? trimmed : unwrapStyledCalloutHeaderLine(trimmed)
-  if (!line.startsWith("[!")) return null
-
-  const match = /^\[!([^\]]+)\]([+-])?/.exec(line)
-  if (!match) return null
-
-  const token = match[1] || ""
-  if (!isAsciiCalloutToken(token)) return null
-
-  const afterToken = line.slice(match[0].length)
-  if (afterToken.length > 0 && !/^\s/.test(afterToken)) return null
-
-  const foldModifier = match[2]
-  const foldable = foldModifier === "+" || foldModifier === "-"
-  const defaultCollapsed = foldModifier === "-"
-
-  return {
-    token,
-    title: stripOuterBoldDelimiters(afterToken),
-    foldable,
-    defaultCollapsed,
-  }
-}
+export const parseBlockquoteCalloutToken = (raw: string): ParsedBlockquoteCalloutToken | null =>
+  parseRawCalloutTokenHeader(raw)
 
 export const resolveCalloutHeaderLine = (
   raw: string,
   options?: { allowLegacyEmoji?: boolean }
 ) => {
-  const line = raw.trim()
-  if (!line) return null
-
-  const blockquoteToken = parseBlockquoteCalloutToken(line)
-  if (blockquoteToken) {
-    const blockquoteCallout = resolveCalloutBlockquote(blockquoteToken.token)
-    if (!blockquoteCallout) return null
-    return {
-      kind: blockquoteCallout.kind,
-      title: blockquoteToken.title,
-      emoji: blockquoteCallout.callout.marker,
-      ...(blockquoteToken.foldable
-        ? {
-            foldable: true,
-            defaultCollapsed: blockquoteToken.defaultCollapsed,
-          }
-        : {}),
-    }
-  }
-
-  if (options?.allowLegacyEmoji !== true) return null
-
-  const unbracketed = line.replace(/^\[([^\s\]]+)\](?=\s|$)/, "$1")
-  const legacyMatch = resolveCalloutLegacyEmoji(unbracketed)
-  if (!legacyMatch) return null
-  const inlineTitle = unbracketed.slice(legacyMatch.emoji.length).trim()
+  const parsed = parseCalloutHeaderLine(raw, options)
+  if (!parsed) return null
+  const kind = parsed.kind as CalloutKind
   return {
-    kind: legacyMatch.kind,
-    title: inlineTitle,
-    emoji: legacyMatch.callout.marker,
+    kind,
+    title: parsed.title,
+    emoji: calloutRegistry[kind].marker,
+    ...(parsed.foldable
+      ? {
+          foldable: true,
+          defaultCollapsed: parsed.defaultCollapsed,
+        }
+      : {}),
   }
 }
-

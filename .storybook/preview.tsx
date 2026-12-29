@@ -1,6 +1,6 @@
 import type { Preview } from "@storybook/react"
 import React from "react"
-import { ThemeProvider } from "src/layouts/RootLayout/ThemeProvider"
+import { ThemeProvider } from "src/styles/ThemeProvider"
 
 const preview: Preview = {
   globalTypes: {

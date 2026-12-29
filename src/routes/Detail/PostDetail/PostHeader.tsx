@@ -301,12 +301,6 @@ const PostHeader: React.FC<Props> = (props) => {
   const seriesName = typeof data.seriesName === "string" ? data.seriesName.trim() : ""
   const hasPublicSeriesAnchor = Boolean(seriesName && data.listed !== false)
   const rawDate = data.publishedAt || data.createdAt || data.date?.start_date || data.createdTime || ""
-  const hasHeaderReadingTime = Boolean(showReadingTime && readingMinutes && readingMinutes > 0)
-  const headerReadingMinutes = Math.max(1, readingMinutes ?? 1)
-  const headerReadingTimeCopy =
-    language === "en"
-      ? `${headerReadingMinutes}${t("postReadingMinutes")}`
-      : `약 ${headerReadingMinutes}${t("postReadingMinutes")}`
 
   return (
     <StyledWrapper>
@@ -365,17 +359,11 @@ const PostHeader: React.FC<Props> = (props) => {
           ))}
         </div>
       ) : null}
-      {vm.publishedAt || hasHeaderReadingTime ? (
+      {vm.publishedAt ? (
         <dl className="headerDateList">
           <dt className="srOnly">{t("metaDate")}</dt>
           <dd className="headerDate">
-            {vm.publishedAt ? <time dateTime={rawDate}>{vm.publishedAt}</time> : null}
-            {hasHeaderReadingTime ? (
-              <span className="headerReadingTime" data-ui="header-reading-time">
-                {vm.publishedAt ? " · " : ""}
-                {headerReadingTimeCopy}
-              </span>
-            ) : null}
+            <time dateTime={rawDate}>{vm.publishedAt}</time>
             {vm.modifiedAt ? (
               <span className="headerModified">
                 {" · "}

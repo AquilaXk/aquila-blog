@@ -125,8 +125,7 @@ export const StyledWrapper = styled.header`
     }
   }
 
-  .headerModified,
-  .headerReadingTime {
+  .headerModified {
     font-size: 0.875rem;
     white-space: nowrap;
   }

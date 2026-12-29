@@ -108,17 +108,6 @@ const PostCard: React.FC<Props> = ({
 
   const displaySummary =
     (searchQuery && "matchedSnippet" in data && data.matchedSnippet) || data.summary
-  const readingMinutes =
-    typeof data.readingMinutes === "number" &&
-    Number.isFinite(data.readingMinutes) &&
-    data.readingMinutes > 0
-      ? Math.max(1, Math.trunc(data.readingMinutes))
-      : null
-  const readingMinutesCopy = readingMinutes
-    ? isEn
-      ? `${readingMinutes}${t("postReadingMinutes")}`
-      : `약 ${readingMinutes}${t("postReadingMinutes")}`
-    : ""
   const seriesName = typeof data.seriesName === "string" ? data.seriesName.trim() : ""
   const canLinkSeries = Boolean(seriesName && data.listed !== false)
 
@@ -129,12 +118,6 @@ const PostCard: React.FC<Props> = ({
           <dt className="srOnly">{t("metaDate")}</dt>
           <dd className="publishedDate meta">
             {createdAtText ? <time dateTime={rawDate}>{createdAtText}</time> : null}
-            {readingMinutesCopy ? (
-              <>
-                {createdAtText ? <span className="metaSep" aria-hidden="true">·</span> : null}
-                <span className="readingTime">{readingMinutesCopy}</span>
-              </>
-            ) : null}
             {seriesName ? (
               canLinkSeries ? (
                 <Link
@@ -237,14 +220,6 @@ const StyledWrapper = styled.div`
     font-weight: 500;
     color: var(--aq-muted);
     font-variant-numeric: tabular-nums;
-  }
-
-  .metaSep {
-    color: var(--aq-subtle);
-  }
-
-  .readingTime {
-    white-space: nowrap;
   }
 
   .seriesBadge {

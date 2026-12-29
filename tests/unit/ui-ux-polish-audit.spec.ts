@@ -46,7 +46,7 @@ test.describe("Phase B UI/UX & Accessibility Polish (UX-1..UX-8)", () => {
     expect(feedExplorerStyles).toContain("border: 1px solid var(--aq-border-strong);")
   })
 
-  test("UX-2 & UX-3: header Topics routes to /tags, desktop links use <nav>, PostHeader always shows reading time, sidebar has unique aria-label", () => {
+  test("UX-2 & UX-3: header Topics routes to /tags, desktop links use <nav>, PostHeader renders breadcrumb without duplicate header reading time, sidebar has unique aria-label", () => {
     const topicsEntry = primaryLinks.find(([id]) => id === "topics")
     expect(topicsEntry?.[2]).toBe("/tags")
 
@@ -60,8 +60,11 @@ test.describe("Phase B UI/UX & Accessibility Polish (UX-1..UX-8)", () => {
     expect(tagList).toContain("padding: 0.25rem 0.75rem;")
 
     const postHeader = readRepoFile("src/routes/Detail/PostDetail/PostHeader.tsx")
-    expect(postHeader).toContain('data-ui="header-reading-time"')
+    expect(postHeader).not.toContain('data-ui="header-reading-time"')
     expect(postHeader).toContain('className="headerBreadcrumb"')
+
+    const postCard = readRepoFile("src/routes/Feed/PostList/PostCard.tsx")
+    expect(postCard).not.toContain('className="readingTime"')
 
     const rails = readRepoFile("src/routes/Detail/PostDetail/PostDetailDesktopRails.tsx")
     expect(rails).toContain('className="postSidebar" aria-label={t("postSidebarAria")}')

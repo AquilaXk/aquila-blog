@@ -2,6 +2,27 @@
 
 All notable changes to `AquilaLog (aquila-blog)` are documented in this file.
 
+## [1.2.0] - 2026-12-29
+
+### Highlights
+
+정적 블로그 번들·HTML 페이로드 경량화, Fail-Closed 보안·CI·Notion 동기화 파이프라인 보강, AST 기반 레이어 DAG·순환 참조 가드 도입, WCAG 2.2 AA 접근성과 독자 UI/UX 개선을 반영한 릴리즈다.
+
+### Performance & Low-Level Optimization
+
+- **정적 마크다운 CSS 분리 및 SVG 경량화**: `MarkdownRendererRoot`의 Emotion CSS(54.7 KB)를 라우트 스코프 `.module.css`로 분리해 `/posts/[id]` First Load JS를 절감하고, 반복 인라인 아이콘 `<symbol>`/`<use>` 스프라이트화 및 Mermaid 공통 `<style>` 호이스팅(단독 SVG/PNG 내보내기 시 스타일 재주입 포함)으로 정적 산출물(`out/`)과 포스트 HTML 크기를 줄였다.
+- **검색·빌드 핫패스 최적화**: `packages/shared-utils`의 `hangul.mjs` 청크 디코딩·ASCII/NFC 빠른 경로·무할당 초성 판정, `staticSearchEngine.ts` `bodyCache` 재사용, `search-index.json`+`inverted-index.json` 병렬 프리페치, `unified().freeze()` 재사용, `sync-assets.mjs` 단일 `sharp` 파이프라인을 적용했다.
+
+### UI/UX & Accessibility
+
+- **접근성(WCAG 2.2 AA) · 탐색 IA**: `--aq-focus-ring`·`accentLink` 대비 상향, 입력 컨트롤 테두리 대비 강화, 헤더 `태그` 링크 `/tags` 정본화, 데스크톱 `<nav>`·사이드바 랜드마크 보강, 모바일 코드 블록 `touch-action: pan-x pan-y` 및 44px 터치 타겟을 적용했다.
+- **읽기·검색·발견성 개선**: 헤더 `검색 ⌘K` 필 승격, 빠른 검색 초성 하이라이트·최근 검색·인기 태그 칩·오프라인 안내, 포스트 브레드크럼·TOC 상단 승격·시리즈 내 이전/다음 이동·`원문 .md`·`JSON Feed`·`llms.txt` 노출, 이미지 라이트박스 `figcaption` 전달 및 LQIP 로드 완료 배경 해제, `/company` 경량 정적 리다이렉트 축소와 프로젝트·다운로드 페이지 영문 안내 배너·브레드크럼을 추가했다.
+
+### Architecture, Security, CI & DX
+
+- **보안·CI·Notion 동기화**: SSG 프리렌더 Mermaid SVG Fail-Closed 재검증(`sanitizeMermaidSvg.server.ts`), 외부 다운로드 DNS IP 핀닝(`network-safety.mjs`), `deploy-pages.yml` 최소 권한(`deploy` 잡 한정)·배포 전 검증 게이트·캐시 분리, `ci.yml` `out/` 아티팩트 재사용, Notion 동기화 2단계 원자 커밋 및 캐시 무효화를 적용했다.
+- **아키텍처·가드·DX**: 역색인 토크나이저(호환 자모 + `U+FE0F` 정화)·프로필 링크 정책·콜아웃 파서·`KO_COLLATOR`를 `@shared/utils`로 단일화하고 레이어 역참조·순환 참조 3건·죽은 코드·`HydrationBoundary` 렌더 변이·세션 복원 FSM을 정리했다. `check-refactor-boundaries.mjs`에 전 `src/` AST 레이어 DAG와 Tarjan SCC 순환 검사를 도입하고, 병렬 단위 테스트·고아 락 회수·`.env.local` 로드·`site.config.js` 검증·동적 E2E 스모크를 정비했다.
+
 ## [1.1.0] - 2026-12-14
 
 ### Highlights
@@ -18,4 +39,5 @@ Notion 데이터베이스와 전용 `프로필` 페이지를 단일 CMS 소스�
 - **자체 분할 BM25 역색인 및 한글 초성 검색**: `public/search-chunks/inverted-index.json`과 한글 초성·자모 검색으로 즉시 검색을 지원한다.
 - **SEO·피드·아카이브·품질 게이트**: 빌드 타임 정적 `1200x630` OG PNG, 정적 태그 아카이브(`/tags`, `/tags/[tag]`) 및 태그별 RSS, `unified` 기반 `rss.xml`·`feed.json`·`llms.txt`·글별 원문 `.md`, 정적 내보내기 무결성 검증(`yarn check:export-integrity`), 번들 예산·디자인 색상·리팩터 경계·보안 스캔 CI 게이트를 포함한다.
 
+[1.2.0]: https://github.com/AquilaXk/aquila-blog/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/AquilaXk/aquila-blog/releases/tag/v1.1.0

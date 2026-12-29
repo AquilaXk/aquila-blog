@@ -368,7 +368,7 @@ export const syncNotionPosts = async ({
   profilePath = CONTENT_PROFILE_PATH,
   publicImagesDir = PUBLIC_IMAGES_DIR,
   publicMediaDir = PUBLIC_MEDIA_DIR,
-  cachePath = DEFAULT_SYNC_CACHE_PATH,
+  cachePath = undefined,
   fetchImpl = fetch,
   dnsLookup = dns.lookup,
   notionClient = null,
@@ -379,6 +379,12 @@ export const syncNotionPosts = async ({
   pruneOrphanImages = true,
   unfurlBookmarks = true,
 } = {}) => {
+  const resolvedCachePath =
+    cachePath !== undefined
+      ? cachePath
+      : path.resolve(postsDir) === path.resolve(CONTENT_POSTS_DIR)
+        ? DEFAULT_SYNC_CACHE_PATH
+        : ""
   if (!token && !notionClient) {
     console.log("[notion-sync] NOTION_TOKEN is not set; using committed snapshot in content/posts/")
     return { synced: 0, skipped: true }
@@ -406,7 +412,7 @@ export const syncNotionPosts = async ({
       profilePageId: resolvedProfilePageId,
       profilePath,
       publicImagesDir,
-      cachePath,
+      cachePath: resolvedCachePath,
       fetchImpl,
       dnsLookup,
       notionClient: notion,
@@ -476,8 +482,8 @@ export const syncNotionPosts = async ({
         profileImageUrl: pendingProfileResult.profile.profileImageUrl || "/avatar.png",
       }
     : loadDefaultAuthor(profilePath)
-  const syncCache = loadSyncCache(cachePath)
-  const cachePostsDir = resolveCachePostsDir(cachePath)
+  const syncCache = loadSyncCache(resolvedCachePath)
+  const cachePostsDir = resolveCachePostsDir(resolvedCachePath)
   const nextCacheEntries = {}
   /** @type {Map<string, Promise<string | null>>} */
   const bookmarkUnfurlCache = new Map()
@@ -534,7 +540,7 @@ export const syncNotionPosts = async ({
     pruneOrphanImages,
   })
 
-  saveSyncCache(cachePath, { version: 1, pageLinkCatalogHash, entries: nextCacheEntries })
+  saveSyncCache(resolvedCachePath, { version: 1, pageLinkCatalogHash, entries: nextCacheEntries })
 
   console.log(
     `[notion-sync] synced ${processedResults.length} posts (cacheHits=${cacheHits}, scheduledSkipped=${scheduledSkipped}) into content/posts/`

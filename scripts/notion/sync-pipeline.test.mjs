@@ -506,3 +506,71 @@ test("DX-3: loadLocalEnvFiles applies .env.local > .env while preserving existin
   loadLocalEnvFiles(tmp, env2)
   assert.equal(env2.NOTION_TOKEN, "from-local")
 })
+
+test("SYNC-1: custom postsDir/profilePath without explicit cachePath does not write to default repo cache", async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sync-no-default-cache-"))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const postsDir = path.join(tmp, "posts")
+  const imagesDir = path.join(tmp, "images")
+  const mediaDir = path.join(tmp, "media")
+  const profilePath = path.join(tmp, "profile.json")
+  const defaultCachePath = path.join(REPO_ROOT, ".cache", "notion-sync", "cache.json")
+  const existedBefore = fs.existsSync(defaultCachePath)
+  const beforeContent = existedBefore ? fs.readFileSync(defaultCachePath, "utf8") : null
+
+  const mockNotion = {
+    dataSources: {
+      query: async () => ({
+        results: [
+          {
+            object: "page",
+            id: "cccccccc-cccc-cccc-cccc-cccccccccccc",
+            created_time: "2026-12-01T00:00:00.000Z",
+            last_edited_time: "2026-12-01T00:00:00.000Z",
+            properties: {
+              Title: { type: "title", title: rt("Isolated Post") },
+              Slug: { type: "rich_text", rich_text: rt("isolated-post") },
+            },
+          },
+        ],
+        has_more: false,
+        next_cursor: null,
+      }),
+    },
+    blocks: {
+      children: {
+        list: async () => ({ results: [paragraph("isolated")], has_more: false }),
+      },
+    },
+  }
+
+  const r1 = await syncNotionPosts({
+    notionClient: mockNotion,
+    dataSourceId: "ds-isolated",
+    profilePageId: "",
+    postsDir,
+    profilePath,
+    publicImagesDir: imagesDir,
+    publicMediaDir: mediaDir,
+    minIntervalMs: 0,
+    unfurlBookmarks: false,
+  })
+  const r2 = await syncNotionPosts({
+    notionClient: mockNotion,
+    dataSourceId: "ds-isolated",
+    profilePageId: "",
+    postsDir,
+    profilePath,
+    publicImagesDir: imagesDir,
+    publicMediaDir: mediaDir,
+    minIntervalMs: 0,
+    unfurlBookmarks: false,
+  })
+
+  assert.deepEqual(r1, { synced: 1, skipped: false })
+  assert.deepEqual(r2, { synced: 1, skipped: false })
+  assert.equal(fs.existsSync(defaultCachePath), existedBefore)
+  if (existedBefore) {
+    assert.equal(fs.readFileSync(defaultCachePath, "utf8"), beforeContent)
+  }
+})

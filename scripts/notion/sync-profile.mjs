@@ -114,7 +114,7 @@ export const syncNotionProfile = async ({
   profilePageId = process.env.NOTION_PROFILE_PAGE_ID?.trim() || DEFAULT_NOTION_PROFILE_PAGE_ID,
   profilePath = CONTENT_PROFILE_PATH,
   publicImagesDir = PUBLIC_IMAGES_DIR,
-  cachePath = DEFAULT_SYNC_CACHE_PATH,
+  cachePath = undefined,
   fetchImpl = fetch,
   dnsLookup = dns.lookup,
   notionClient = null,
@@ -125,6 +125,12 @@ export const syncNotionProfile = async ({
   retryBaseDelayMs = 500,
   commit = true,
 } = {}) => {
+  const resolvedCachePath =
+    cachePath !== undefined
+      ? cachePath
+      : path.resolve(profilePath) === path.resolve(CONTENT_PROFILE_PATH)
+        ? DEFAULT_SYNC_CACHE_PATH
+        : ""
   const normalizedPageId = normalizeNotionId(profilePageId)
   if (!normalizedPageId) {
     return { synced: false, skipped: true, reason: "no_profile_page_id" }
@@ -153,7 +159,7 @@ export const syncNotionProfile = async ({
   }
 
   const lastEditedTime = String(page.last_edited_time || "").trim()
-  const profileCachePath = resolveProfileCachePath(cachePath)
+  const profileCachePath = resolveProfileCachePath(resolvedCachePath)
   const cached = readProfileCache(profileCachePath)
 
   if (

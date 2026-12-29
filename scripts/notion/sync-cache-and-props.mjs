@@ -18,6 +18,101 @@ export const NOTION_SYNC_CONVERTER_VERSION = 2
 export const sha256Text = (text) =>
   crypto.createHash("sha256").update(String(text || ""), "utf8").digest("hex")
 
+export const writeFileAtomicUtf8 = (filePath, content) => {
+  const dir = path.dirname(filePath)
+  fs.mkdirSync(dir, { recursive: true })
+  const tmpPath = path.join(
+    dir,
+    `.${path.basename(filePath)}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`
+  )
+  try {
+    fs.writeFileSync(tmpPath, content, { encoding: "utf8", flag: "wx" })
+    fs.renameSync(tmpPath, filePath)
+  } catch (error) {
+    try {
+      fs.unlinkSync(tmpPath)
+    } catch {
+      // Ignore cleanup error if temp file was never created.
+    }
+    throw error
+  }
+}
+
+const parseEnvLine = (rawLine) => {
+  const trimmed = rawLine.trim()
+  if (!trimmed || trimmed.startsWith("#")) return null
+  const withoutExport = trimmed.startsWith("export ") ? trimmed.slice(7).trim() : trimmed
+  const eqIndex = withoutExport.indexOf("=")
+  if (eqIndex <= 0) return null
+  const key = withoutExport.slice(0, eqIndex).trim()
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return null
+
+  let value = withoutExport.slice(eqIndex + 1).trim()
+  if (
+    (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+    (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+  ) {
+    const quote = value[0]
+    value = value.slice(1, -1)
+    if (quote === '"') {
+      value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r").replace(/\\"/g, '"')
+    }
+  } else {
+    const commentIdx = value.search(/\s+#/)
+    if (commentIdx >= 0) value = value.slice(0, commentIdx).trimEnd()
+  }
+  return { key, value }
+}
+
+/**
+ * Loads `.env.local` then `.env` from `rootDir` into `targetEnv` without overwriting
+ * variables already present in the environment (precedence: process.env > .env.local > .env).
+ */
+export const loadLocalEnvFiles = (rootDir, targetEnv = process.env) => {
+  if (!rootDir || !targetEnv) return []
+  const loadedFiles = []
+  for (const filename of [".env.local", ".env"]) {
+    const filePath = path.join(rootDir, filename)
+    let raw
+    try {
+      raw = fs.readFileSync(filePath, "utf8")
+    } catch (error) {
+      if (error?.code === "ENOENT") continue
+      throw error
+    }
+    for (const line of raw.split(/\r?\n/)) {
+      const parsed = parseEnvLine(line)
+      if (!parsed) continue
+      if (Object.hasOwn(targetEnv, parsed.key) && targetEnv[parsed.key] !== undefined) continue
+      targetEnv[parsed.key] = parsed.value
+    }
+    loadedFiles.push(filePath)
+  }
+  return loadedFiles
+}
+
+export const computePageLinkCatalogHash = (pageLinkCatalog) => {
+  if (!(pageLinkCatalog instanceof Map) || pageLinkCatalog.size === 0) return ""
+  const canonical = Array.from(pageLinkCatalog.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, target]) => [id, String(target?.slug || ""), String(target?.title || "")])
+  return sha256Text(JSON.stringify(canonical))
+}
+
+export const hasExternalSyncedBlock = (blocks) => {
+  if (!Array.isArray(blocks)) return false
+  for (const block of blocks) {
+    if (!block || typeof block !== "object") continue
+    if (block.type === "synced_block" && normalizeNotionId(block.synced_block?.synced_from?.block_id)) {
+      return true
+    }
+    if (Array.isArray(block.children) && hasExternalSyncedBlock(block.children)) {
+      return true
+    }
+  }
+  return false
+}
+
 export const normalizeNotionId = (rawValue) => {
   const trimmed = String(rawValue || "").trim()
   if (!trimmed) return ""
@@ -200,8 +295,7 @@ export const loadSyncCache = (cachePath) => {
 
 export const saveSyncCache = (cachePath, cacheData) => {
   if (!cachePath) return
-  fs.mkdirSync(path.dirname(cachePath), { recursive: true })
-  fs.writeFileSync(cachePath, `${JSON.stringify(cacheData, null, 2)}\n`, "utf8")
+  writeFileAtomicUtf8(cachePath, `${JSON.stringify(cacheData, null, 2)}\n`)
 }
 
 export const resolveCachePostsDir = (cachePath) =>
@@ -268,12 +362,20 @@ export const readExistingCachedPostIfUnchanged = ({
   publicMediaDir,
   cacheEntry,
   defaultAuthor = null,
+  pageLinkCatalogHash = "",
 }) => {
   if (
     !lastEditedTime ||
     !cacheEntry ||
     cacheEntry.lastEditedTime !== lastEditedTime ||
-    cacheEntry.converterVersion !== NOTION_SYNC_CONVERTER_VERSION
+    cacheEntry.converterVersion !== NOTION_SYNC_CONVERTER_VERSION ||
+    cacheEntry.hasExternalSyncedBlock === true
+  ) {
+    return null
+  }
+  if (
+    pageLinkCatalogHash &&
+    String(cacheEntry.pageLinkCatalogHash || "") !== pageLinkCatalogHash
   ) {
     return null
   }
@@ -402,10 +504,10 @@ export const writeSyncedPostsAndPruneAssets = ({
   for (const item of processedResults) {
     writtenFiles.add(item.filename)
     if (!item.reused) {
-      fs.writeFileSync(path.join(postsDir, item.filename), item.fileContent, "utf8")
+      writeFileAtomicUtf8(path.join(postsDir, item.filename), item.fileContent)
     }
     if (cachePostsDir) {
-      fs.writeFileSync(path.join(cachePostsDir, item.filename), item.fileContent, "utf8")
+      writeFileAtomicUtf8(path.join(cachePostsDir, item.filename), item.fileContent)
     }
     const refs = collectReferencedAssetFilenames(item.fileContent)
     for (const img of refs.images) referencedImages.add(img)

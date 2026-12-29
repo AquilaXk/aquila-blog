@@ -192,9 +192,22 @@ export const formatBookmarkMetadataComment = (metadata) => {
   return line.length <= MAX_COMMENT_CHARS ? line : ""
 }
 
+/** @type {WeakMap<Function, Map<string, Promise<Record<string, string> | null>>>} */
+const inFlightBookmarkRequests = new WeakMap()
+
+const getInFlightMapForFetch = (fetchImpl) => {
+  let map = inFlightBookmarkRequests.get(fetchImpl)
+  if (!map) {
+    map = new Map()
+    inFlightBookmarkRequests.set(fetchImpl, map)
+  }
+  return map
+}
+
 /**
  * Fetches and unfurls bookmark OG metadata safely at build time.
- * Fails closed to `null` when disallowed, non-HTML, or over budget.
+ * Deduplicates concurrent in-flight requests for the same URL and fails closed to `null`
+ * when disallowed, non-HTML, or over budget.
  */
 export const unfurlBookmarkMetadata = async (
   rawUrl,
@@ -208,51 +221,70 @@ export const unfurlBookmarkMetadata = async (
     retryBaseDelayMs = 200,
   } = {}
 ) => {
-  const { response, finalUrl } = await fetchExternalWithSafetyAndRetry(rawUrl, {
-    fetchImpl,
-    dnsLookup,
-    timeoutMs,
-    maxRetries,
-    retryBaseDelayMs,
-    label: "bookmark",
-    headers: {
-      Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
-      "User-Agent": "AquilaLogBookmarkBot/1.0 (+https://www.aquilaxk.site)",
-    },
-  })
-
-  if (!response || !response.ok) {
-    throw new Error(`Bookmark fetch failed (${response?.status ?? "unknown"})`)
+  const dedupeKey = `${String(rawUrl || "").trim()}|${maxBytes}|${maxDecompressedBytes}|${timeoutMs}|${maxRetries}`
+  const inFlightMap = typeof fetchImpl === "function" ? getInFlightMapForFetch(fetchImpl) : null
+  if (inFlightMap?.has(dedupeKey)) {
+    return inFlightMap.get(dedupeKey)
   }
 
-  const contentType = (response.headers.get("content-type") || "").toLowerCase()
-  if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
-    return null
-  }
+  const task = (async () => {
+    const { response, finalUrl } = await fetchExternalWithSafetyAndRetry(rawUrl, {
+      fetchImpl,
+      dnsLookup,
+      timeoutMs,
+      maxRetries,
+      retryBaseDelayMs,
+      label: "bookmark",
+      headers: {
+        Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
+        "User-Agent": "AquilaLogBookmarkBot/1.0 (+https://www.aquilaxk.site)",
+      },
+    })
 
-  const rawBuffer = await readResponseWithByteCap(response, maxBytes, "Bookmark")
-  // Node fetch auto-decompresses when Content-Encoding is set on real HTTP responses,
-  // while custom/mock fetchImpl responses may return raw compressed bytes with Content-Encoding header.
-  const contentEncoding = (response.headers.get("content-encoding") || "").trim().toLowerCase()
-  let htmlBuffer = rawBuffer
-  if (contentEncoding && contentEncoding !== "identity") {
-    const looksGzip = rawBuffer.length >= 2 && rawBuffer[0] === 0x1f && rawBuffer[1] === 0x8b
-    const looksZlib = rawBuffer.length >= 2 && rawBuffer[0] === 0x78
-    const headPreview = rawBuffer.subarray(0, 128).toString("utf8")
-    const looksAlreadyPlainHtml = /^\s*(?:<!doctype\b|<html\b|<head\b|<meta\b|<title\b|<body\b|<!--)/i.test(
-      headPreview
-    )
-    const shouldDecompress =
-      (contentEncoding.includes("gzip") && looksGzip) ||
-      (contentEncoding === "deflate" && looksZlib) ||
-      (contentEncoding === "br" && !looksAlreadyPlainHtml)
-    if (shouldDecompress) {
-      htmlBuffer = decompressBookmarkPayload(rawBuffer, contentEncoding, maxDecompressedBytes)
-    } else if (rawBuffer.byteLength > maxDecompressedBytes) {
-      throw new Error(`Bookmark payload exceeds output budget (${rawBuffer.byteLength} > ${maxDecompressedBytes})`)
+    if (!response || !response.ok) {
+      throw new Error(`Bookmark fetch failed (${response?.status ?? "unknown"})`)
     }
+
+    const contentType = (response.headers.get("content-type") || "").toLowerCase()
+    if (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+      return null
+    }
+
+    const rawBuffer = await readResponseWithByteCap(response, maxBytes, "Bookmark")
+    // Node fetch auto-decompresses when Content-Encoding is set on real HTTP responses,
+    // while custom/mock fetchImpl responses may return raw compressed bytes with Content-Encoding header.
+    const contentEncoding = (response.headers.get("content-encoding") || "").trim().toLowerCase()
+    let htmlBuffer = rawBuffer
+    if (contentEncoding && contentEncoding !== "identity") {
+      const looksGzip = rawBuffer.length >= 2 && rawBuffer[0] === 0x1f && rawBuffer[1] === 0x8b
+      const looksZlib = rawBuffer.length >= 2 && rawBuffer[0] === 0x78
+      const headPreview = rawBuffer.subarray(0, 128).toString("utf8")
+      const looksAlreadyPlainHtml = /^\s*(?:<!doctype\b|<html\b|<head\b|<meta\b|<title\b|<body\b|<!--)/i.test(
+        headPreview
+      )
+      const shouldDecompress =
+        (contentEncoding.includes("gzip") && looksGzip) ||
+        (contentEncoding === "deflate" && looksZlib) ||
+        (contentEncoding === "br" && !looksAlreadyPlainHtml)
+      if (shouldDecompress) {
+        htmlBuffer = decompressBookmarkPayload(rawBuffer, contentEncoding, maxDecompressedBytes)
+      } else if (rawBuffer.byteLength > maxDecompressedBytes) {
+        throw new Error(`Bookmark payload exceeds output budget (${rawBuffer.byteLength} > ${maxDecompressedBytes})`)
+      }
+    }
+
+    const html = htmlBuffer.toString("utf8")
+    return parseHtmlBookmarkMetadata(html, finalUrl.toString())
+  })()
+
+  if (inFlightMap) {
+    inFlightMap.set(dedupeKey, task)
+    task.finally(() => {
+      if (inFlightMap.get(dedupeKey) === task) {
+        inFlightMap.delete(dedupeKey)
+      }
+    }).catch(() => {})
   }
 
-  const html = htmlBuffer.toString("utf8")
-  return parseHtmlBookmarkMetadata(html, finalUrl.toString())
+  return task
 }

@@ -455,8 +455,114 @@ const remarkFeedSafeInlineHtml = () => (tree) => {
   }
 }
 
+const rehypeFeedEnhance = () => (tree, file) => {
+  const normalizedSite = String(file?.data?.normalizedSite || "")
+  const prepared = String(file?.data?.prepared || "")
+
+  const walk = (node, inCodeOrPre, parentTag) => {
+    if (!Array.isArray(node.children)) return
+    const next = []
+    for (const child of node.children) {
+      if (COMPACT_LIST_TAGS.has(parentTag) && isBlankTextNode(child)) {
+        continue
+      }
+
+      if (child.type === "text" && typeof child.value === "string") {
+        if (inCodeOrPre) {
+          next.push(child)
+          continue
+        }
+        let val = child.value
+        if (SOFT_BREAK_PARENTS.has(parentTag) && val.includes("\n")) {
+          val = val.replace(/\s*\n\s*/g, " ")
+        }
+        next.push(...transformFeedInlineText(val, normalizedSite))
+        continue
+      }
+
+      if (child.type === "element") {
+        const tag = (child.tagName || "").toLowerCase()
+
+        if (tag === "blockquote") {
+          const converted = tryConvertFeedBlockquoteToCallout(child, prepared)
+          if (converted) {
+            walk(converted, false, "aside")
+            next.push(converted)
+            continue
+          }
+          walk(child, false, "blockquote")
+          next.push(child)
+          continue
+        }
+
+        if (tag === "pre") {
+          const codeChild = (child.children || []).find(
+            (sub) => sub.type === "element" && sub.tagName === "code"
+          )
+          if (codeChild && Array.isArray(codeChild.children)) {
+            const last = codeChild.children[codeChild.children.length - 1]
+            if (last?.type === "text" && typeof last.value === "string" && last.value.endsWith("\n")) {
+              last.value = last.value.slice(0, -1)
+            }
+          }
+          next.push(child)
+          continue
+        }
+
+        if (tag === "a") {
+          walk(child, false, "a")
+          const rawHref = typeof child.properties?.href === "string" ? child.properties.href : ""
+          const absUrl = toSafeFeedUrl(rawHref, normalizedSite, true)
+          if (!absUrl) {
+            next.push(...(child.children || []))
+          } else {
+            child.properties = { href: absUrl }
+            next.push(child)
+          }
+          continue
+        }
+
+        if (tag === "img") {
+          const rawSrc = typeof child.properties?.src === "string" ? child.properties.src : ""
+          const cleanSrc = rawSrc.split("#", 1)[0]
+          const absUrl = toSafeFeedUrl(cleanSrc, normalizedSite, false)
+          const alt = typeof child.properties?.alt === "string" ? child.properties.alt : ""
+          const title = typeof child.properties?.title === "string" ? child.properties.title : ""
+          if (!absUrl) {
+            if (alt) next.push({ type: "text", value: alt })
+          } else {
+            child.properties = {
+              src: absUrl,
+              alt,
+              ...(title ? { title } : {}),
+            }
+            next.push(child)
+          }
+          continue
+        }
+
+        walk(child, inCodeOrPre || tag === "code" || tag === "pre", tag)
+      }
+
+      next.push(child)
+    }
+    node.children = next
+  }
+
+  walk(tree, false, "root")
+}
+
+const feedMarkdownProcessor = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkFeedSafeInlineHtml)
+  .use(remarkRehype, { allowDangerousHtml: false })
+  .use(rehypeFeedEnhance)
+  .use(rehypeStringify, { allowDangerousHtml: false })
+  .freeze()
+
 /**
- * Renders a plain markdown chunk (without top-level custom `:::` directives) via unified/remark/rehype.
+ * Renders a plain markdown chunk (without top-level custom `:::` directives) via a frozen unified processor.
  * @param {string} chunk
  * @param {string} normalizedSite
  */
@@ -464,108 +570,10 @@ export const renderPlainMarkdownChunkToFeedHtml = (chunk, normalizedSite) => {
   const prepared = preprocessMarkdownChunk(chunk)
   if (!prepared.trim()) return ""
 
-  const rehypeFeedEnhance = () => (tree) => {
-    const walk = (node, inCodeOrPre, parentTag) => {
-      if (!Array.isArray(node.children)) return
-      const next = []
-      for (const child of node.children) {
-        if (COMPACT_LIST_TAGS.has(parentTag) && isBlankTextNode(child)) {
-          continue
-        }
-
-        if (child.type === "text" && typeof child.value === "string") {
-          if (inCodeOrPre) {
-            next.push(child)
-            continue
-          }
-          let val = child.value
-          if (SOFT_BREAK_PARENTS.has(parentTag) && val.includes("\n")) {
-            val = val.replace(/\s*\n\s*/g, " ")
-          }
-          next.push(...transformFeedInlineText(val, normalizedSite))
-          continue
-        }
-
-        if (child.type === "element") {
-          const tag = (child.tagName || "").toLowerCase()
-
-          if (tag === "blockquote") {
-            const converted = tryConvertFeedBlockquoteToCallout(child, prepared)
-            if (converted) {
-              walk(converted, false, "aside")
-              next.push(converted)
-              continue
-            }
-            walk(child, false, "blockquote")
-            next.push(child)
-            continue
-          }
-
-          if (tag === "pre") {
-            const codeChild = (child.children || []).find(
-              (sub) => sub.type === "element" && sub.tagName === "code"
-            )
-            if (codeChild && Array.isArray(codeChild.children)) {
-              const last = codeChild.children[codeChild.children.length - 1]
-              if (last?.type === "text" && typeof last.value === "string" && last.value.endsWith("\n")) {
-                last.value = last.value.slice(0, -1)
-              }
-            }
-            next.push(child)
-            continue
-          }
-
-          if (tag === "a") {
-            walk(child, false, "a")
-            const rawHref = typeof child.properties?.href === "string" ? child.properties.href : ""
-            const absUrl = toSafeFeedUrl(rawHref, normalizedSite, true)
-            if (!absUrl) {
-              next.push(...(child.children || []))
-            } else {
-              child.properties = { href: absUrl }
-              next.push(child)
-            }
-            continue
-          }
-
-          if (tag === "img") {
-            const rawSrc = typeof child.properties?.src === "string" ? child.properties.src : ""
-            const cleanSrc = rawSrc.split("#", 1)[0]
-            const absUrl = toSafeFeedUrl(cleanSrc, normalizedSite, false)
-            const alt = typeof child.properties?.alt === "string" ? child.properties.alt : ""
-            const title = typeof child.properties?.title === "string" ? child.properties.title : ""
-            if (!absUrl) {
-              if (alt) next.push({ type: "text", value: alt })
-            } else {
-              child.properties = {
-                src: absUrl,
-                alt,
-                ...(title ? { title } : {}),
-              }
-              next.push(child)
-            }
-            continue
-          }
-
-          walk(child, inCodeOrPre || tag === "code" || tag === "pre", tag)
-        }
-
-        next.push(child)
-      }
-      node.children = next
-    }
-
-    walk(tree, false, "root")
-  }
-
-  const file = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkFeedSafeInlineHtml)
-    .use(remarkRehype, { allowDangerousHtml: false })
-    .use(rehypeFeedEnhance)
-    .use(rehypeStringify, { allowDangerousHtml: false })
-    .processSync(prepared)
+  const file = feedMarkdownProcessor.processSync({
+    value: prepared,
+    data: { normalizedSite, prepared },
+  })
 
   return String(file).trim()
 }

@@ -6,13 +6,21 @@
  * When NOTION_TOKEN or profilePageId is unset, exits without modifying
  * `content/profile.json` so offline, PR, and fork builds always succeed.
  */
-import crypto from "node:crypto"
 import dns from "node:dns/promises"
 import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { extractNotionId } from "./notion-rest-client.mjs"
+import {
+  computeStaticImageMetadataFromBuffer,
+  MAX_IMAGE_FILE_BYTES,
+  readBoundedRegularFileBuffer,
+} from "./image-lqip.mjs"
+import { DEFAULT_FETCH_TIMEOUT_MS } from "./network-safety.mjs"
+import {
+  createNotionRestClient,
+  DEFAULT_NOTION_RETRY_OPTIONS,
+} from "./notion-rest-client.mjs"
 import {
   normalizeSafeProfileLinkHref,
   parseNotionProfilePage,
@@ -21,54 +29,34 @@ import {
   isSafeStaticImageFilename,
   normalizeFallbackProfileImageUrl,
 } from "./profile-link-policy.mjs"
+import { downloadImageToStaticDir, PUBLIC_IMAGES_DIR } from "./sync-assets.mjs"
 import {
-  computeStaticImageMetadataFromBuffer,
-  MAX_IMAGE_FILE_BYTES,
-  readBoundedRegularFileBuffer,
-} from "./image-lqip.mjs"
+  loadLocalEnvFiles,
+  normalizeNotionId,
+  NOTION_SYNC_CONVERTER_VERSION,
+  sha256Text,
+  writeFileAtomicUtf8,
+} from "./sync-cache-and-props.mjs"
+import { fetchBlockTree } from "./sync-notion-query.mjs"
 
 export { normalizeSafeProfileLinkHref, parseNotionProfilePage }
+
+const SCRIPT_PATH = fileURLToPath(import.meta.url)
+const SCRIPT_DIR = path.dirname(SCRIPT_PATH)
+const REPO_ROOT = path.resolve(SCRIPT_DIR, "../..")
+const CONTENT_PROFILE_PATH = path.join(REPO_ROOT, "content", "profile.json")
+const DEFAULT_SYNC_CACHE_PATH = path.join(REPO_ROOT, ".cache", "notion-sync", "cache.json")
+
+if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT_PATH) {
+  loadLocalEnvFiles(REPO_ROOT)
+}
 
 const require = createRequire(import.meta.url)
 const { CONFIG } = require("../../site.config.js")
 
-const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(SCRIPT_DIR, "../..")
-const CONTENT_PROFILE_PATH = path.join(REPO_ROOT, "content", "profile.json")
-const PUBLIC_IMAGES_DIR = path.join(REPO_ROOT, "public", "post-images")
-const DEFAULT_SYNC_CACHE_PATH = path.join(REPO_ROOT, ".cache", "notion-sync", "cache.json")
-
 export const DEFAULT_NOTION_PROFILE_PAGE_ID = CONFIG.notion.profilePageId || ""
 // 임의·조정 가능 값: 프로필 아바타 WebP 리사이즈 최대 가로 폭(px). 192px@4x 및 JSON-LD Person 대응.
 export const PROFILE_IMAGE_MAX_WIDTH = 800
-
-const normalizeNotionPageId = (raw) => {
-  const trimmed = String(raw || "").trim()
-  if (!trimmed) return ""
-  return extractNotionId(trimmed) || trimmed
-}
-
-const sha256Text = (text) => crypto.createHash("sha256").update(String(text || ""), "utf8").digest("hex")
-
-const writeFileAtomicUtf8 = (filePath, content) => {
-  const dir = path.dirname(filePath)
-  fs.mkdirSync(dir, { recursive: true })
-  const tmpPath = path.join(
-    dir,
-    `.${path.basename(filePath)}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`
-  )
-  try {
-    fs.writeFileSync(tmpPath, content, { encoding: "utf8", flag: "wx" })
-    fs.renameSync(tmpPath, filePath)
-  } catch (error) {
-    try {
-      fs.unlinkSync(tmpPath)
-    } catch {
-      // Ignore cleanup error if temp file was never created.
-    }
-    throw error
-  }
-}
 
 const loadExistingProfile = (profilePath) => {
   if (!profilePath) return null
@@ -98,6 +86,7 @@ const readProfileCache = (profileCachePath) => {
     if (
       parsed &&
       typeof parsed === "object" &&
+      parsed.converterVersion === NOTION_SYNC_CONVERTER_VERSION &&
       typeof parsed.pageId === "string" &&
       typeof parsed.lastEditedTime === "string" &&
       typeof parsed.profileJson === "string"
@@ -117,6 +106,8 @@ const saveProfileCache = (profileCachePath, entry) => {
 
 /**
  * Syncs a Notion profile page into `content/profile.json`.
+ * When `commit` is `false`, returns a `commit()` thunk so callers (such as `syncNotionPosts`)
+ * can execute a 2-phase atomic commit after all posts succeed.
  */
 export const syncNotionProfile = async ({
   token = process.env.NOTION_TOKEN?.trim() || "",
@@ -132,8 +123,9 @@ export const syncNotionProfile = async ({
   apiLimiter = null,
   now = new Date(),
   retryBaseDelayMs = 500,
+  commit = true,
 } = {}) => {
-  const normalizedPageId = normalizeNotionPageId(profilePageId)
+  const normalizedPageId = normalizeNotionId(profilePageId)
   if (!normalizedPageId) {
     return { synced: false, skipped: true, reason: "no_profile_page_id" }
   }
@@ -142,17 +134,18 @@ export const syncNotionProfile = async ({
     return { synced: false, skipped: true, reason: "no_token" }
   }
 
-  let syncPostsMod = null
-  const getSyncPostsMod = async () => {
-    if (!syncPostsMod) syncPostsMod = await import("./sync-posts.mjs")
-    return syncPostsMod
-  }
-
   const notion =
-    notionClient || (await getSyncPostsMod()).createNotionClient(token, { fetchImpl })
+    notionClient ||
+    createNotionRestClient(token, {
+      fetchImpl,
+      timeoutMs: DEFAULT_FETCH_TIMEOUT_MS,
+      retry: DEFAULT_NOTION_RETRY_OPTIONS,
+      limiter: apiLimiter,
+    })
+  const externalLimiter = notionClient ? apiLimiter : null
 
   const retrievePage = () => notion.pages.retrieve({ page_id: normalizedPageId })
-  const page = apiLimiter ? await apiLimiter.run(retrievePage) : await retrievePage()
+  const page = externalLimiter ? await externalLimiter.run(retrievePage) : await retrievePage()
 
   if (!page || page.archived || page.in_trash) {
     console.warn("[notion-profile] Notion profile page is archived or trashed; preserving content/profile.json")
@@ -166,7 +159,7 @@ export const syncNotionProfile = async ({
   if (
     cached &&
     lastEditedTime &&
-    normalizeNotionPageId(cached.pageId) === normalizedPageId &&
+    normalizeNotionId(cached.pageId) === normalizedPageId &&
     cached.lastEditedTime === lastEditedTime &&
     cached.contentHash === sha256Text(cached.profileJson)
   ) {
@@ -181,16 +174,28 @@ export const syncNotionProfile = async ({
           isExistingRegularFile(path.join(publicImagesDir, relName))
       }
       if (imageReady) {
-        let currentHash = ""
-        try {
-          currentHash = sha256Text(fs.readFileSync(profilePath, "utf8"))
-        } catch (error) {
-          if (error?.code !== "ENOENT") throw error
+        const commitCachedProfile = () => {
+          let currentHash = ""
+          try {
+            currentHash = sha256Text(fs.readFileSync(profilePath, "utf8"))
+          } catch (error) {
+            if (error?.code !== "ENOENT") throw error
+          }
+          if (currentHash !== cached.contentHash) {
+            writeFileAtomicUtf8(profilePath, cached.profileJson)
+          }
         }
-        if (currentHash !== cached.contentHash) {
-          writeFileAtomicUtf8(profilePath, cached.profileJson)
+        if (commit) {
+          commitCachedProfile()
+          return { synced: true, skipped: false, cacheHit: true, profile: cachedProfile }
         }
-        return { synced: true, skipped: false, cacheHit: true, profile: cachedProfile }
+        return {
+          synced: true,
+          skipped: false,
+          cacheHit: true,
+          profile: cachedProfile,
+          commit: commitCachedProfile,
+        }
       }
     } catch {
       // Cache unreadable; fall through to fresh fetch.
@@ -199,13 +204,13 @@ export const syncNotionProfile = async ({
 
   const blocks = fetchBlocks
     ? await fetchBlocks(normalizedPageId)
-    : await (await getSyncPostsMod()).fetchBlockTree(
+    : await fetchBlockTree(
         notion,
         normalizedPageId,
         { count: 0 },
         0,
         new Set([normalizedPageId]),
-        apiLimiter
+        externalLimiter
       )
 
   const existingProfile = loadExistingProfile(profilePath)
@@ -256,16 +261,14 @@ export const syncNotionProfile = async ({
     } else {
       const resolveDownloadedImage =
         downloadImage ||
-        (async (rawUrl) => {
-          const mod = await getSyncPostsMod()
-          return mod.downloadImageToStaticDir(rawUrl, {
+        ((rawUrl) =>
+          downloadImageToStaticDir(rawUrl, {
             publicImagesDir,
             fetchImpl,
             dnsLookup,
             retryBaseDelayMs,
             maxWidth: PROFILE_IMAGE_MAX_WIDTH,
-          })
-        })
+          }))
 
       const { url: resolvedUrl } = await resolveDownloadedImage(explicitImageUrl)
       if (!resolvedUrl) {
@@ -278,23 +281,31 @@ export const syncNotionProfile = async ({
   }
 
   const profileJson = `${JSON.stringify(profile, null, 2)}\n`
-  writeFileAtomicUtf8(profilePath, profileJson)
+  const commitFreshProfile = () => {
+    writeFileAtomicUtf8(profilePath, profileJson)
 
-  if (profileCachePath && lastEditedTime) {
-    saveProfileCache(profileCachePath, {
-      version: 1,
-      pageId: normalizedPageId,
-      lastEditedTime,
-      contentHash: sha256Text(profileJson),
-      profileJson,
-    })
+    if (profileCachePath && lastEditedTime) {
+      saveProfileCache(profileCachePath, {
+        version: 1,
+        converterVersion: NOTION_SYNC_CONVERTER_VERSION,
+        pageId: normalizedPageId,
+        lastEditedTime,
+        contentHash: sha256Text(profileJson),
+        profileJson,
+      })
+    }
+    console.log(`[notion-profile] synced profile from Notion page ${normalizedPageId} into content/profile.json`)
   }
 
-  console.log(`[notion-profile] synced profile from Notion page ${normalizedPageId} into content/profile.json`)
-  return { synced: true, skipped: false, cacheHit: false, profile }
+  if (commit) {
+    commitFreshProfile()
+    return { synced: true, skipped: false, cacheHit: false, profile }
+  }
+
+  return { synced: true, skipped: false, cacheHit: false, profile, commit: commitFreshProfile }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT_PATH) {
   syncNotionProfile().catch((error) => {
     console.error("[notion-profile] failed:", error)
     process.exit(1)

@@ -1,5 +1,6 @@
 /**
- * Asset download, WebP optimization, path safety, and orphan pruning helpers for Notion sync.
+ * Asset download, single-pipeline WebP optimization + LQIP generation, path safety,
+ * and orphan pruning helpers for Notion sync.
  */
 import crypto from "node:crypto"
 import dns from "node:dns/promises"
@@ -9,9 +10,12 @@ import { fileURLToPath } from "node:url"
 import sharp from "sharp"
 import {
   computeStaticImageMetadata,
-  computeStaticImageMetadataFromBuffer,
+  LQIP_MAX_HEIGHT,
+  LQIP_MAX_WIDTH,
+  MAX_IMAGE_DIMENSION_PX,
   MAX_IMAGE_FILE_BYTES,
   MAX_IMAGE_PIXELS,
+  probeImageHeaderDimensions,
 } from "./image-lqip.mjs"
 import {
   DEFAULT_RETRY_BASE_DELAY_MS,
@@ -27,9 +31,10 @@ export const PUBLIC_MEDIA_DIR = path.join(REPO_ROOT, "public", "post-media")
 
 // 근거·제약 고정 값: 비신뢰 미디어 파일 다운로드 상한이다.
 const MAX_MEDIA_FILE_BYTES = 25 * 1024 * 1024
-// 임의·조정 가능 값: 정적 WebP 리사이즈 최대 가로 폭(px) 및 품질.
+// 임의·조정 가능 값: 정적 WebP 리사이즈 최대 가로 폭(px) 및 품질, LQIP 품질.
 export const MAX_OPTIMIZED_IMAGE_WIDTH = 1600
 const OPTIMIZED_WEBP_QUALITY = 82
+const LQIP_WEBP_QUALITY = 25
 
 const MIME_TO_EXT = {
   "image/jpeg": ".jpg",
@@ -60,6 +65,15 @@ const MEDIA_MIME_TO_EXT = {
 
 const VALID_MEDIA_EXTS = new Set(Object.values(MEDIA_MIME_TO_EXT))
 
+const isValidImageDimensions = (width, height) =>
+  Number.isInteger(width) &&
+  Number.isInteger(height) &&
+  width > 0 &&
+  height > 0 &&
+  width <= MAX_IMAGE_DIMENSION_PX &&
+  height <= MAX_IMAGE_DIMENSION_PX &&
+  width * height <= MAX_IMAGE_PIXELS
+
 export const isSafeStaticPostImagePath = (basePath, publicImagesDir = PUBLIC_IMAGES_DIR) => {
   if (typeof basePath !== "string" || !basePath.startsWith("/post-images/")) return false
   if (/[\x00-\x1f\x7f\\]/.test(basePath)) return false
@@ -85,18 +99,18 @@ export const isSafeStaticPostMediaPath = (basePath, publicMediaDir = PUBLIC_MEDI
 }
 
 /**
- * Strips EXIF metadata and converts static images to WebP (resizing > 1600px wide).
- * Preserves animated images (GIF/animated WebP with pages > 1) as-is.
+ * Strips EXIF metadata and converts static images to WebP (resizing > 1600px wide)
+ * using a single `sharp` pipeline. Preserves animated images (pages > 1) as-is.
  */
 export const optimizeDownloadedImageBuffer = async (
   buffer,
   { contentType = "", urlExt = "", maxWidth = MAX_OPTIMIZED_IMAGE_WIDTH } = {}
 ) => {
-  const probe = sharp(buffer, {
+  const pipeline = sharp(buffer, {
     limitInputPixels: MAX_IMAGE_PIXELS,
     failOn: "error",
   })
-  const inputMeta = await probe.metadata()
+  const inputMeta = await pipeline.metadata()
   const isAnimated = typeof inputMeta.pages === "number" && inputMeta.pages > 1
 
   if (isAnimated) {
@@ -105,10 +119,7 @@ export const optimizeDownloadedImageBuffer = async (
   }
 
   // `.rotate()` applies EXIF orientation and strips EXIF/IPTC/XMP metadata by default.
-  const optimized = await sharp(buffer, {
-    limitInputPixels: MAX_IMAGE_PIXELS,
-    failOn: "error",
-  })
+  const optimized = await pipeline
     .rotate()
     .resize({
       width: maxWidth,
@@ -119,6 +130,96 @@ export const optimizeDownloadedImageBuffer = async (
     .toBuffer()
 
   return { buffer: optimized, ext: ".webp" }
+}
+
+/**
+ * Validates header magic bytes and pixel dimensions, optimizes static images to WebP,
+ * and computes final dimensions + 16x12 LQIP in a single `sharp` decode pipeline.
+ *
+ * @param {Buffer} rawBuffer
+ * @param {{ contentType?: string, urlExt?: string, optimize?: boolean, maxWidth?: number }} [options]
+ */
+const processDownloadedImageSinglePipeline = async (
+  rawBuffer,
+  { contentType = "", urlExt = "", optimize = true, maxWidth = MAX_OPTIMIZED_IMAGE_WIDTH } = {}
+) => {
+  if (!rawBuffer || rawBuffer.byteLength <= 0 || rawBuffer.byteLength > MAX_IMAGE_FILE_BYTES) {
+    return null
+  }
+  const headerProbe = probeImageHeaderDimensions(rawBuffer)
+  if (headerProbe.ok === false) {
+    return null
+  }
+
+  try {
+    const pipeline = sharp(rawBuffer, {
+      limitInputPixels: MAX_IMAGE_PIXELS,
+      failOn: "error",
+    })
+    const inputMeta = await pipeline.metadata()
+    const rawWidth = Number(inputMeta.width ?? 0)
+    const rawHeight = Number(inputMeta.height ?? 0)
+    if (!isValidImageDimensions(rawWidth, rawHeight)) {
+      return null
+    }
+
+    const isAnimated = typeof inputMeta.pages === "number" && inputMeta.pages > 1
+    const rotated = pipeline.rotate()
+
+    if (optimize && !isAnimated) {
+      const [optimizedResult, lqipBuffer] = await Promise.all([
+        rotated
+          .clone()
+          .resize({
+            width: maxWidth,
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .webp({ quality: OPTIMIZED_WEBP_QUALITY, effort: 4 })
+          .toBuffer({ resolveWithObject: true }),
+        rotated
+          .clone()
+          .resize(LQIP_MAX_WIDTH, LQIP_MAX_HEIGHT, {
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .webp({ quality: LQIP_WEBP_QUALITY, effort: 4 })
+          .toBuffer(),
+      ])
+
+      return {
+        buffer: optimizedResult.data,
+        ext: ".webp",
+        meta: {
+          width: optimizedResult.info.width,
+          height: optimizedResult.info.height,
+          blurDataUrl: `data:image/webp;base64,${lqipBuffer.toString("base64")}`,
+        },
+      }
+    }
+
+    const lqipBuffer = await rotated
+      .resize(LQIP_MAX_WIDTH, LQIP_MAX_HEIGHT, {
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: LQIP_WEBP_QUALITY, effort: 4 })
+      .toBuffer()
+
+    const fallbackExt = isAnimated ? ".gif" : ".png"
+    const ext = MIME_TO_EXT[contentType] || (VALID_IMAGE_EXTS.has(urlExt) ? urlExt : fallbackExt)
+    return {
+      buffer: rawBuffer,
+      ext,
+      meta: {
+        width: rawWidth,
+        height: rawHeight,
+        blurDataUrl: `data:image/webp;base64,${lqipBuffer.toString("base64")}`,
+      },
+    }
+  } catch {
+    return null
+  }
 }
 
 const writeContentAddressedFileAtomic = (dirPath, filename, data) => {
@@ -188,29 +289,23 @@ export const downloadImageToStaticDir = async (
 
   const contentType = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase()
   const rawBuffer = await readResponseWithByteCap(response, maxBytes, "Image")
+  const urlExt = path.extname(finalUrl.pathname).toLowerCase()
 
-  // Validate image decoding, pixel count, and dimension limits BEFORE touching disk.
-  const initialMeta = await computeStaticImageMetadataFromBuffer(rawBuffer)
-  if (!initialMeta) {
+  // Validate header magic bytes, decode once, optimize to WebP, and compute LQIP BEFORE touching disk.
+  const processed = await processDownloadedImageSinglePipeline(rawBuffer, {
+    contentType,
+    urlExt,
+    optimize,
+    maxWidth,
+  })
+  if (!processed) {
     throw new Error(`Refused invalid or oversized image payload from ${finalUrl.hostname}`)
   }
 
-  const urlExt = path.extname(finalUrl.pathname).toLowerCase()
-  let finalBuffer = rawBuffer
-  let ext = MIME_TO_EXT[contentType] || (VALID_IMAGE_EXTS.has(urlExt) ? urlExt : ".png")
-  let finalMeta = initialMeta
-
-  if (optimize) {
-    const optimized = await optimizeDownloadedImageBuffer(rawBuffer, { contentType, urlExt, maxWidth })
-    finalBuffer = optimized.buffer
-    ext = optimized.ext
-    finalMeta = (await computeStaticImageMetadataFromBuffer(finalBuffer)) || initialMeta
-  }
-
-  const hash = crypto.createHash("sha256").update(finalBuffer).digest("hex").slice(0, 16)
-  const filename = `notion-${hash}${ext}`
-  writeContentAddressedFileAtomic(publicImagesDir, filename, finalBuffer)
-  return { url: `/post-images/${filename}${fragment}`, meta: finalMeta }
+  const hash = crypto.createHash("sha256").update(processed.buffer).digest("hex").slice(0, 16)
+  const filename = `notion-${hash}${processed.ext}`
+  writeContentAddressedFileAtomic(publicImagesDir, filename, processed.buffer)
+  return { url: `/post-images/${filename}${fragment}`, meta: processed.meta }
 }
 
 /**

@@ -16,6 +16,12 @@ const DEFAULT_RETRY_BASE_MS = 350
 const DEFAULT_RETRY_MAX_MS = 10_000
 const MAX_PAGINATION_ITERATIONS = 500
 
+export const DEFAULT_NOTION_RETRY_OPTIONS = Object.freeze({
+  maxRetries: 4,
+  initialRetryDelayMs: 1_000,
+  maxRetryDelayMs: 30_000,
+})
+
 const UUID_DASHED_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 const UUID_COMPACT_RE = /[0-9a-f]{32}/i
 
@@ -98,6 +104,19 @@ const parseRetryAfterMs = (headerValue, maxDelayMs = DEFAULT_RETRY_MAX_MS) => {
   return parseSharedRetryAfterMs(headerValue, cap)
 }
 
+export const computeNotionRetryBackoffMs = (
+  attempt,
+  baseDelayMs,
+  maxDelayMs,
+  randomFn = Math.random
+) => {
+  if (baseDelayMs <= 0 || maxDelayMs <= 0) return 0
+  const exp = Math.min(maxDelayMs, baseDelayMs * 2 ** attempt)
+  const jitterWindow = Math.max(1, Math.floor(exp * 0.25))
+  const jitter = Math.floor(Math.max(0, Math.min(0.999999, randomFn())) * jitterWindow)
+  return Math.min(maxDelayMs, exp + jitter)
+}
+
 /**
  * Creates a minimal Notion REST client matching the method shape used by sync/seed scripts.
  *
@@ -107,6 +126,8 @@ const parseRetryAfterMs = (headerValue, maxDelayMs = DEFAULT_RETRY_MAX_MS) => {
  *   notionVersion?: string,
  *   baseUrl?: string,
  *   timeoutMs?: number,
+ *   limiter?: { run: <T>(fn: () => Promise<T>) => Promise<T> } | null,
+ *   randomFn?: () => number,
  *   retry?: { maxRetries?: number, initialRetryDelayMs?: number, maxRetryDelayMs?: number } | false,
  * }} [options]
  */
@@ -117,6 +138,8 @@ export const createNotionRestClient = (
     notionVersion = NOTION_API_VERSION,
     baseUrl = NOTION_API_BASE,
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    limiter = null,
+    randomFn = Math.random,
     retry = {
       maxRetries: DEFAULT_MAX_RETRIES,
       initialRetryDelayMs: DEFAULT_RETRY_BASE_MS,
@@ -172,10 +195,12 @@ export const createNotionRestClient = (
 
       let response
       try {
-        response = await fetchImpl(url.toString(), init)
+        // Acquire the rate-limiter slot only for the HTTP round-trip so retry backoff waits outside the slot.
+        const dispatch = () => fetchImpl(url.toString(), init)
+        response = limiter ? await limiter.run(dispatch) : await dispatch()
       } catch (networkError) {
         if (attempt < maxRetries) {
-          const delay = Math.min(maxDelayMs, baseDelayMs * 2 ** attempt)
+          const delay = computeNotionRetryBackoffMs(attempt, baseDelayMs, maxDelayMs, randomFn)
           if (delay > 0) await sleepMs(delay)
           continue
         }
@@ -201,7 +226,8 @@ export const createNotionRestClient = (
         (response.status === 429 || (response.status >= 500 && response.status < 600))
       if (shouldRetry) {
         const retryAfterMs = parseRetryAfterMs(response.headers?.get?.("retry-after"), maxDelayMs)
-        const delay = retryAfterMs ?? Math.min(maxDelayMs, baseDelayMs * 2 ** attempt)
+        const delay =
+          retryAfterMs ?? computeNotionRetryBackoffMs(attempt, baseDelayMs, maxDelayMs, randomFn)
         if (delay > 0) await sleepMs(delay)
         continue
       }

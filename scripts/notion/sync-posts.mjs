@@ -23,9 +23,11 @@ import {
   isPublicExternalHostname,
 } from "./network-safety.mjs"
 import { notionBlocksToMarkdown } from "./notion-blocks-to-markdown.mjs"
-import { createNotionRestClient } from "./notion-rest-client.mjs"
+import {
+  createNotionRestClient,
+  DEFAULT_NOTION_RETRY_OPTIONS,
+} from "./notion-rest-client.mjs"
 import { estimateReadingStats } from "./reading-stats.mjs"
-import { fetchBlockTree, queryPublishedPages } from "./sync-notion-query.mjs"
 import {
   collectReferencedAssetFilenames,
   downloadImageToStaticDir,
@@ -41,6 +43,7 @@ import {
 import {
   applyThumbnailFocus,
   buildPageIdentityCatalog,
+  computePageLinkCatalogHash,
   getBooleanProp,
   getDateProp,
   getMultiSelectProp,
@@ -48,8 +51,10 @@ import {
   getTextProp,
   getThumbnailPropUrl,
   getTitleProp,
+  hasExternalSyncedBlock,
   isFutureScheduledPublish,
   loadDefaultAuthor,
+  loadLocalEnvFiles,
   loadSyncCache,
   normalizeNotionId,
   NOTION_SYNC_CONVERTER_VERSION,
@@ -59,11 +64,13 @@ import {
   sha256Text,
   writeSyncedPostsAndPruneAssets,
 } from "./sync-cache-and-props.mjs"
+import { fetchBlockTree, queryPublishedPages } from "./sync-notion-query.mjs"
 import { PROFILE_IMAGE_MAX_WIDTH, syncNotionProfile } from "./sync-profile.mjs"
 
 export {
   assertSafeExternalUrl,
   collectReferencedAssetFilenames,
+  DEFAULT_NOTION_RETRY_OPTIONS,
   downloadImageToStaticDir,
   downloadMediaToStaticDir,
   estimateReadingStats,
@@ -79,14 +86,23 @@ export {
   pruneOrphanAssetsInDir,
 }
 
-const require = createRequire(import.meta.url)
-const { CONFIG } = require("../../site.config.js")
-
-const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
+const SCRIPT_PATH = fileURLToPath(import.meta.url)
+const SCRIPT_DIR = path.dirname(SCRIPT_PATH)
+const SEED_SCRIPT_PATH = path.join(SCRIPT_DIR, "seed-from-snapshot.mjs")
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "../..")
 const CONTENT_POSTS_DIR = path.join(REPO_ROOT, "content", "posts")
 const CONTENT_PROFILE_PATH = path.join(REPO_ROOT, "content", "profile.json")
 const DEFAULT_SYNC_CACHE_PATH = path.join(REPO_ROOT, ".cache", "notion-sync", "cache.json")
+
+if (
+  process.argv[1] &&
+  (path.resolve(process.argv[1]) === SCRIPT_PATH || path.resolve(process.argv[1]) === SEED_SCRIPT_PATH)
+) {
+  loadLocalEnvFiles(REPO_ROOT)
+}
+
+const require = createRequire(import.meta.url)
+const { CONFIG } = require("../../site.config.js")
 
 export const DEFAULT_NOTION_DATABASE_ID = CONFIG.notion.databaseId
 export const DEFAULT_NOTION_DATA_SOURCE_ID = CONFIG.notion.dataSourceId
@@ -95,11 +111,6 @@ export const DEFAULT_NOTION_PROFILE_PAGE_ID = CONFIG.notion.profilePageId || ""
 // 근거·제약 고정 값: Notion API 공식 평균 3 req/s 레이트 리밋 기준.
 const DEFAULT_NOTION_CONCURRENCY = 3
 const DEFAULT_NOTION_MIN_INTERVAL_MS = 340
-export const DEFAULT_NOTION_RETRY_OPTIONS = Object.freeze({
-  maxRetries: 4,
-  initialRetryDelayMs: 1_000,
-  maxRetryDelayMs: 30_000,
-})
 
 export const createNotionClient = (
   token,
@@ -107,12 +118,14 @@ export const createNotionClient = (
     fetchImpl = fetch,
     timeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
     retry = DEFAULT_NOTION_RETRY_OPTIONS,
+    limiter = null,
   } = {}
 ) =>
   createNotionRestClient(token, {
     fetchImpl,
     timeoutMs,
     retry,
+    limiter,
   })
 
 export const resolveNotionDataSourceId = async (
@@ -183,9 +196,10 @@ export const resolveNotionProfilePageId = ({
 const syncSingleNotionPage = async (page, context) => {
   const {
     notion,
-    apiLimiter,
+    externalApiLimiter,
     pageIdentityByNormId,
     pageLinkCatalog,
+    pageLinkCatalogHash,
     postsDir,
     cachePostsDir,
     publicImagesDir,
@@ -219,6 +233,7 @@ const syncSingleNotionPage = async (page, context) => {
     publicMediaDir,
     cacheEntry: syncCache.entries[normPageId],
     defaultAuthor,
+    pageLinkCatalogHash,
   })
   if (cached) {
     nextCacheEntries[normPageId] = {
@@ -226,6 +241,8 @@ const syncSingleNotionPage = async (page, context) => {
       filename: cached.filename,
       contentHash: cached.contentHash,
       converterVersion: NOTION_SYNC_CONVERTER_VERSION,
+      pageLinkCatalogHash,
+      hasExternalSyncedBlock: false,
     }
     return {
       filename: cached.filename,
@@ -270,8 +287,9 @@ const syncSingleNotionPage = async (page, context) => {
     { count: 0 },
     0,
     new Set([normPageId]),
-    apiLimiter
+    externalApiLimiter
   )
+  const containsExternalSyncedBlock = hasExternalSyncedBlock(blocks)
   const body = await notionBlocksToMarkdown(blocks, {
     resolveImage: async (url) => {
       const { url: staticUrl, meta } = await downloadImageToStaticDir(url, downloadOpts)
@@ -324,8 +342,21 @@ const syncSingleNotionPage = async (page, context) => {
     filename,
     contentHash: sha256Text(fileContent),
     converterVersion: NOTION_SYNC_CONVERTER_VERSION,
+    pageLinkCatalogHash,
+    hasExternalSyncedBlock: containsExternalSyncedBlock,
   }
   return { filename, fileContent, reused: false, cacheHit: false }
+}
+
+const wrapNotionClientWithQueryLimiter = (notion, limiter) => {
+  if (!limiter || !notion?.dataSources?.query) return notion
+  return {
+    ...notion,
+    dataSources: {
+      ...notion.dataSources,
+      query: (args) => limiter.run(() => notion.dataSources.query(args)),
+    },
+  }
 }
 
 export const syncNotionPosts = async ({
@@ -353,20 +384,24 @@ export const syncNotionPosts = async ({
     return { synced: 0, skipped: true }
   }
 
-  const notion = notionClient || createNotionClient(token, { fetchImpl })
   const pageLimiter = createConcurrencyLimiter({ concurrency, minIntervalMs: 0 })
   const apiLimiter = createConcurrencyLimiter({ concurrency, minIntervalMs })
+  const notion = notionClient || createNotionClient(token, { fetchImpl, limiter: apiLimiter })
+  // When using the built-in REST client, apiLimiter already gates each HTTP attempt (and frees
+  // slots before retry backoff sleeps). Only apply external limiting to injected mock clients.
+  const externalApiLimiter = notionClient ? apiLimiter : null
   const downloadOpts = { publicImagesDir, fetchImpl, dnsLookup, retryBaseDelayMs }
   const mediaOpts = { publicMediaDir, fetchImpl, dnsLookup, retryBaseDelayMs }
 
+  // Phase 1: prepare profile, query pages, convert markdown, and download assets without mutating snapshot files.
   const resolvedProfilePageId = resolveNotionProfilePageId({
     profilePageId,
     databaseId,
     dataSourceId,
   })
-  let profileSynced = false
+  let pendingProfileResult = null
   if (resolvedProfilePageId) {
-    const profileResult = await syncNotionProfile({
+    pendingProfileResult = await syncNotionProfile({
       token,
       profilePageId: resolvedProfilePageId,
       profilePath,
@@ -375,19 +410,27 @@ export const syncNotionPosts = async ({
       fetchImpl,
       dnsLookup,
       notionClient: notion,
-      apiLimiter,
+      apiLimiter: externalApiLimiter,
       now,
       retryBaseDelayMs,
+      commit: false,
       downloadImage: (rawUrl) =>
         downloadImageToStaticDir(rawUrl, {
           ...downloadOpts,
           maxWidth: PROFILE_IMAGE_MAX_WIDTH,
         }),
       fetchBlocks: (pid) =>
-        fetchBlockTree(notion, pid, { count: 0 }, 0, new Set([normalizeNotionId(pid)]), apiLimiter),
+        fetchBlockTree(
+          notion,
+          pid,
+          { count: 0 },
+          0,
+          new Set([normalizeNotionId(pid)]),
+          externalApiLimiter
+        ),
     })
-    profileSynced = Boolean(profileResult?.synced)
   }
+  const profileSynced = Boolean(pendingProfileResult?.synced)
 
   const resolvedDataSourceId = await resolveNotionDataSourceId(notion, {
     databaseId,
@@ -397,8 +440,12 @@ export const syncNotionPosts = async ({
   console.log(
     `[notion-sync] querying Published posts from Notion data source ${resolvedDataSourceId} (db=${databaseId})`
   )
-  const rawPages = await queryPublishedPages(notion, resolvedDataSourceId)
+  const queryClient = externalApiLimiter
+    ? wrapNotionClientWithQueryLimiter(notion, externalApiLimiter)
+    : notion
+  const rawPages = await queryPublishedPages(queryClient, resolvedDataSourceId)
   if (rawPages.length === 0) {
+    pendingProfileResult?.commit?.()
     console.warn("[notion-sync] Notion returned 0 Published posts; preserving existing content/posts/ snapshot")
     return { synced: 0, skipped: true, ...(profileSynced ? { profileSynced: true } : {}) }
   }
@@ -416,40 +463,45 @@ export const syncNotionPosts = async ({
   }
 
   if (pages.length === 0) {
+    pendingProfileResult?.commit?.()
     console.warn("[notion-sync] All Published posts are scheduled for the future; preserving snapshot")
     return { synced: 0, skipped: true, ...(profileSynced ? { profileSynced: true } : {}) }
   }
 
   const { pageIdentityByNormId, pageLinkCatalog } = buildPageIdentityCatalog(pages)
-  const defaultAuthor = loadDefaultAuthor(profilePath)
+  const pageLinkCatalogHash = computePageLinkCatalogHash(pageLinkCatalog)
+  const defaultAuthor = pendingProfileResult?.profile
+    ? {
+        name: pendingProfileResult.profile.nickname || pendingProfileResult.profile.name || "aquila",
+        profileImageUrl: pendingProfileResult.profile.profileImageUrl || "/avatar.png",
+      }
+    : loadDefaultAuthor(profilePath)
   const syncCache = loadSyncCache(cachePath)
   const cachePostsDir = resolveCachePostsDir(cachePath)
   const nextCacheEntries = {}
+  /** @type {Map<string, Promise<string | null>>} */
   const bookmarkUnfurlCache = new Map()
 
-  const resolveBookmarkComment = async (url) => {
-    if (!unfurlBookmarks) return null
+  const resolveBookmarkComment = (url) => {
+    if (!unfurlBookmarks) return Promise.resolve(null)
     if (bookmarkUnfurlCache.has(url)) return bookmarkUnfurlCache.get(url)
-    try {
-      const metadata = await unfurlBookmarkMetadata(url, {
-        fetchImpl,
-        dnsLookup,
-        retryBaseDelayMs,
-      })
-      const comment = metadata ? formatBookmarkMetadataComment(metadata) : null
-      bookmarkUnfurlCache.set(url, comment || null)
-      return comment || null
-    } catch {
-      bookmarkUnfurlCache.set(url, null)
-      return null
-    }
+    const pending = unfurlBookmarkMetadata(url, {
+      fetchImpl,
+      dnsLookup,
+      retryBaseDelayMs,
+    })
+      .then((metadata) => (metadata ? formatBookmarkMetadataComment(metadata) || null : null))
+      .catch(() => null)
+    bookmarkUnfurlCache.set(url, pending)
+    return pending
   }
 
   const pageContext = {
     notion,
-    apiLimiter,
+    externalApiLimiter,
     pageIdentityByNormId,
     pageLinkCatalog,
+    pageLinkCatalogHash,
     postsDir,
     cachePostsDir,
     publicImagesDir,
@@ -468,6 +520,9 @@ export const syncNotionPosts = async ({
   )
   const cacheHits = processedResults.filter((item) => item.cacheHit).length
 
+  // Phase 2: atomically commit profile, posts, orphan cleanup, and sync cache after all pages succeed.
+  pendingProfileResult?.commit?.()
+
   writeSyncedPostsAndPruneAssets({
     processedResults,
     postsDir,
@@ -479,7 +534,7 @@ export const syncNotionPosts = async ({
     pruneOrphanImages,
   })
 
-  saveSyncCache(cachePath, { version: 1, entries: nextCacheEntries })
+  saveSyncCache(cachePath, { version: 1, pageLinkCatalogHash, entries: nextCacheEntries })
 
   console.log(
     `[notion-sync] synced ${processedResults.length} posts (cacheHits=${cacheHits}, scheduledSkipped=${scheduledSkipped}) into content/posts/`
@@ -493,7 +548,7 @@ export const syncNotionPosts = async ({
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT_PATH) {
   syncNotionPosts().catch((error) => {
     console.error("[notion-sync] failed:", error)
     process.exit(1)

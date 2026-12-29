@@ -252,12 +252,32 @@ export const measureHeadingOffsets = (
   return result
 }
 
+// 임의·조정 가능 값: 페이지 최하단 근접 시 마지막 목차 항목 활성화를 판정하는 여유 오차(px).
+const TOC_BOTTOM_THRESHOLD_PX = 8
+
+export type TocViewportMetrics = {
+  innerHeight?: number
+  scrollHeight?: number
+}
+
 export const resolveActiveTocIdFromOffsets = (
   offsets: readonly HeadingOffset[],
   scrollY: number,
-  boundaryOffset: number
+  boundaryOffset: number,
+  viewport?: TocViewportMetrics
 ): string => {
   if (!offsets.length) return ""
+  if (
+    viewport &&
+    typeof viewport.innerHeight === "number" &&
+    typeof viewport.scrollHeight === "number" &&
+    Number.isFinite(viewport.innerHeight) &&
+    Number.isFinite(viewport.scrollHeight) &&
+    viewport.scrollHeight > viewport.innerHeight &&
+    scrollY + viewport.innerHeight >= viewport.scrollHeight - TOC_BOTTOM_THRESHOLD_PX
+  ) {
+    return offsets[offsets.length - 1].id
+  }
   const threshold = scrollY + boundaryOffset
   let lo = 0
   let hi = offsets.length - 1

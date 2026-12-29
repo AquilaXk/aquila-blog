@@ -23,7 +23,7 @@ const Global = () => {
           -webkit-text-size-adjust: 100%;
           text-size-adjust: 100%;
           overflow-x: visible;
-          --article-readable-width: 46.5rem;
+          --article-readable-width: 44rem;
           --app-header-height: 65px;
           --aq-font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif;
           --aq-font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;

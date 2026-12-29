@@ -163,6 +163,67 @@ const SeriesItemLink = styled(Link, {
   }
 `
 
+const SeriesNavBar = styled.nav`
+  margin-top: 0.75rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--aq-border);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+
+  @media (max-width: 640px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+`
+
+const SeriesNavLink = styled(Link)`
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  min-height: ${control.lg}px;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--aq-border);
+  border-radius: 0.5rem;
+  background: var(--aq-surface);
+  color: var(--aq-text);
+  text-decoration: none;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+
+  &.isNext {
+    text-align: right;
+  }
+
+  .seriesNavLabel {
+    color: var(--aq-muted);
+    font-family: var(--aq-font-mono);
+    font-size: ${fontSize.xs};
+    font-weight: ${fontWeight.semibold};
+    letter-spacing: 0.04em;
+  }
+
+  .seriesNavTitle {
+    font-size: ${fontSize.sm};
+    font-weight: ${fontWeight.semibold};
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--aq-border-strong);
+      background: var(--aq-surface-subtle);
+      color: var(--aq-accent-link, var(--aq-accent));
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--aq-focus-ring);
+    outline-offset: 2px;
+  }
+`
+
 export const PostDetailSeriesCard = ({
   seriesName,
   items,
@@ -172,6 +233,8 @@ export const PostDetailSeriesCard = ({
   if (!seriesName || items.length === 0) return null
   const isEn = language === "en"
   const currentIdx = items.findIndex((item) => item.id === currentPostId)
+  const prevItem = currentIdx > 0 ? items[currentIdx - 1] : null
+  const nextItem = currentIdx >= 0 && currentIdx < items.length - 1 ? items[currentIdx + 1] : null
 
   return (
     <SeriesSection
@@ -213,6 +276,26 @@ export const PostDetailSeriesCard = ({
           )
         })}
       </SeriesList>
+      {prevItem || nextItem ? (
+        <SeriesNavBar aria-label={t("seriesNavAria")} data-ui="series-adjacent-nav">
+          {prevItem ? (
+            <SeriesNavLink href={toCanonicalPostPath(prevItem.id, prevItem.slug)}>
+              <span className="seriesNavLabel">{`← ${t("seriesPrevPost")}`}</span>
+              <span className="seriesNavTitle">{prevItem.title}</span>
+            </SeriesNavLink>
+          ) : (
+            <div aria-hidden="true" />
+          )}
+          {nextItem ? (
+            <SeriesNavLink href={toCanonicalPostPath(nextItem.id, nextItem.slug)} className="isNext">
+              <span className="seriesNavLabel">{`${t("seriesNextPost")} →`}</span>
+              <span className="seriesNavTitle">{nextItem.title}</span>
+            </SeriesNavLink>
+          ) : (
+            <div aria-hidden="true" />
+          )}
+        </SeriesNavBar>
+      ) : null}
     </SeriesSection>
   )
 }

@@ -122,7 +122,12 @@ export const attachPostDetailScrollAndRailController = ({
     }
 
     const activeBoundary = railTopOffsetRef.current + 28
-    return resolveActiveTocIdFromOffsets(headingOffsetsRef.current, window.scrollY, activeBoundary)
+    const scrollHeight =
+      typeof document !== "undefined" ? document.documentElement?.scrollHeight : undefined
+    return resolveActiveTocIdFromOffsets(headingOffsetsRef.current, window.scrollY, activeBoundary, {
+      innerHeight: window.innerHeight,
+      scrollHeight,
+    })
   }
 
   const scrollScheduler = createRafScheduler(() => {

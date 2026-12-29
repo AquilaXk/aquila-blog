@@ -61,6 +61,12 @@ const Footer: React.FC<Props> = ({ className }) => {
           <Link href="/">{CONFIG.blog.title}</Link>
           <span aria-hidden="true">•</span>
           <Link href="/tags">{t("navTopics")}</Link>
+          <span aria-hidden="true">•</span>
+          <a href="/rss.xml">{t("rssFeedLink")}</a>
+          <span aria-hidden="true">•</span>
+          <a href="/feed.json">{t("jsonFeedLink")}</a>
+          <span aria-hidden="true">•</span>
+          <a href="/llms.txt">{t("llmsTxtLink")}</a>
         </div>
       </div>
     </StyledWrapper>
@@ -126,6 +132,19 @@ const StyledWrapper = styled.footer`
 
       &:hover {
         color: var(--aq-text);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--aq-focus-ring);
+        outline-offset: 2px;
+        border-radius: 0.25rem;
+      }
+
+      @media (max-width: 820px), (pointer: coarse) {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 0.25rem;
       }
     }
   }

@@ -298,6 +298,8 @@ const PostHeader: React.FC<Props> = (props) => {
   const locale = language === "en" ? "en-US" : CONFIG.lang
   const vm = resolvePostHeaderViewModel(props, locale)
   const isPostType = (data.type?.[0] ?? "Post") === "Post"
+  const seriesName = typeof data.seriesName === "string" ? data.seriesName.trim() : ""
+  const hasPublicSeriesAnchor = Boolean(seriesName && data.listed !== false)
   const rawDate = data.publishedAt || data.createdAt || data.date?.start_date || data.createdTime || ""
   const hasHeaderReadingTime = Boolean(showReadingTime && readingMinutes && readingMinutes > 0)
   const headerReadingMinutes = Math.max(1, readingMinutes ?? 1)
@@ -308,6 +310,42 @@ const PostHeader: React.FC<Props> = (props) => {
 
   return (
     <StyledWrapper>
+      {isPostType ? (
+        <nav className="headerBreadcrumb" aria-label={t("postBreadcrumbAria")}>
+          <ol>
+            <li>
+              <Link href="/" className="breadcrumbLink">
+                {t("navNotes")}
+              </Link>
+            </li>
+            {seriesName ? (
+              <li>
+                <span className="breadcrumbSep" aria-hidden="true">/</span>
+                {hasPublicSeriesAnchor ? (
+                  <Link
+                    href={`/series#${encodeURIComponent(seriesName)}`}
+                    className="breadcrumbLink"
+                  >
+                    {seriesName}
+                  </Link>
+                ) : (
+                  <span className="breadcrumbCurrent">{seriesName}</span>
+                )}
+              </li>
+            ) : vm.primaryTaxonomy ? (
+              <li>
+                <span className="breadcrumbSep" aria-hidden="true">/</span>
+                <Link
+                  href={`/?tag=${encodeURIComponent(vm.primaryTaxonomy)}`}
+                  className="breadcrumbLink"
+                >
+                  {vm.primaryTaxonomy}
+                </Link>
+              </li>
+            ) : null}
+          </ol>
+        </nav>
+      ) : null}
       {!isPostType && vm.heroLabels.length > 0 ? (
         <div className="heroLabel">
           {vm.heroLabels.map((label, index) => (

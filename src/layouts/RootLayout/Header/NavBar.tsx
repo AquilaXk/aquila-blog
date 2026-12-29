@@ -10,6 +10,7 @@ import {
 } from "src/libs/navigation/feedFocus"
 import { useLanguage } from "src/libs/language"
 import { normalizeKeywordQuery } from "src/libs/query/normalize"
+import { prefetchStaticSearchAssets } from "src/libs/staticContent/staticSearchClient"
 import { NavBarMobileMenu } from "./NavBarMobileMenu"
 import {
   isTypingTarget,
@@ -146,6 +147,7 @@ const NavBar = () => {
               : null)
       }
       setMobileMenuOpen(false)
+      void prefetchStaticSearchAssets()
       const activateSearch = () => {
         setQuickSearchLoaded(true)
         setQuickSearchOpen(true)
@@ -181,8 +183,17 @@ const NavBar = () => {
       openQuickSearch()
     }
 
+    const handleOpenQuickSearchEvent = (event: Event) => {
+      event.preventDefault()
+      openQuickSearch()
+    }
+
     window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
+    window.addEventListener("aq:open-quick-search", handleOpenQuickSearchEvent)
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown)
+      window.removeEventListener("aq:open-quick-search", handleOpenQuickSearchEvent)
+    }
   }, [openQuickSearch])
 
   return (
@@ -213,9 +224,17 @@ const NavBar = () => {
         className="searchButton"
         aria-label={router.pathname === "/" ? t("navSearch") : t("navSearchTriggerAria")}
         aria-keyshortcuts="Meta+K Control+K"
+        onMouseEnter={() => {
+          void prefetchStaticSearchAssets()
+        }}
+        onFocus={() => {
+          void prefetchStaticSearchAssets()
+        }}
         onClick={() => openQuickSearch(searchTriggerRef.current)}
       >
         <SearchIcon />
+        <span className="searchPillLabel">{t("navSearch")}</span>
+        <kbd className="searchPillKbd" aria-hidden="true">⌘K</kbd>
       </button>
 
       <button
@@ -345,30 +364,68 @@ const NavBarStyledWrapper = styled.div`
     display: none;
     align-items: center;
     justify-content: center;
+    gap: 0.45rem;
     min-width: ${control.lg}px;
-    min-height: ${control.lg}px;
-    padding: 0;
-    border: 0;
-    border-radius: 0.375rem;
-    background: transparent;
-    color: var(--aq-text);
+    min-height: 36px;
+    padding: 0 0.625rem;
+    border: 1px solid var(--aq-border-strong);
+    border-radius: 0.5rem;
+    background: var(--aq-surface);
+    color: var(--aq-muted);
+    font-size: 0.875rem;
+    font-weight: 500;
     cursor: pointer;
-    transition: color 0.15s ease;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 
     @media (min-width: 640px) {
       display: inline-flex;
     }
 
     svg {
-      width: 1.5rem;
-      height: 1.5rem;
+      width: 1rem;
+      height: 1rem;
+      flex-shrink: 0;
+    }
+
+    .searchPillLabel,
+    .searchPillKbd {
+      display: none;
+
+      @media (min-width: 768px) {
+        display: inline-flex;
+        align-items: center;
+      }
+    }
+
+    .searchPillLabel {
+      color: var(--aq-muted);
+      white-space: nowrap;
+    }
+
+    .searchPillKbd {
+      padding: 0.08rem 0.35rem;
+      border-radius: 0.25rem;
+      border: 1px solid var(--aq-border);
+      background: var(--aq-surface-subtle);
+      color: var(--aq-text-secondary);
+      font-family: var(--aq-font-mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1.2;
     }
 
     &:hover {
-      color: var(--aq-accent-link, var(--aq-accent));
+      border-color: var(--aq-accent-link, var(--aq-accent));
+      background: var(--aq-surface-subtle);
+      color: var(--aq-text);
+
+      .searchPillLabel {
+        color: var(--aq-text);
+      }
     }
 
     &:focus-visible {
+      border-color: var(--aq-accent);
       outline: 2px solid var(--aq-focus-ring);
       outline-offset: 2px;
     }

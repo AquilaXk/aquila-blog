@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { createPortal } from "react-dom"
 import { useRouter } from "next/router"
 import { CONFIG } from "site.config"
+import { useTagsQuery } from "src/hooks/useTagsQuery"
 import { queryStaticExplorePage } from "src/libs/staticContent/staticSearchClient"
 import type { StaticSearchPostRecord } from "src/libs/staticContent/types"
 import { requestNativeDialogClose, useNativeModalDialog } from "src/design-system/useNativeModalDialog"
@@ -15,6 +16,12 @@ import { toCanonicalPostPath } from "src/libs/utils/postPath"
 import type { TPost } from "src/types"
 import { QuickSearchDialog } from "./QuickSearchPalette.styles"
 import { tokenizeHighlightTerms } from "./quickSearchHighlight"
+import {
+  clearRecentQuickSearches,
+  readRecentQuickSearches,
+  removeRecentQuickSearch,
+  saveRecentQuickSearch,
+} from "./quickSearchRecent"
 import { renderHighlightedText } from "./renderHighlightedText"
 
 export type QuickSearchPaletteProps = {
@@ -29,12 +36,13 @@ export type QuickSearchPaletteProps = {
 const QUICK_SEARCH_DEBOUNCE_MS = 160
 const QUICK_SEARCH_PAGE_SIZE = 8
 const QUICK_SEARCH_RECENT_SIZE = 5
+const QUICK_SEARCH_POPULAR_TAG_LIMIT = 8
 
 type QuickSearchFetchState =
   | { kind: "idle" }
   | { kind: "loading" }
   | { kind: "ready"; results: StaticSearchPostRecord[] }
-  | { kind: "error" }
+  | { kind: "error"; offline: boolean }
 
 const EMPTY_SEARCH_RESULTS: StaticSearchPostRecord[] = []
 
@@ -42,37 +50,6 @@ export const isQuickSearchImeComposing = (event: {
   nativeEvent?: { isComposing?: boolean }
   keyCode?: number
 }): boolean => Boolean(event.nativeEvent?.isComposing || event.keyCode === 229)
-
-const QUICK_SEARCH_LABELS = {
-  ko: {
-    aria: "빠른 글 검색",
-    placeholder: "제목, 요약, 태그로 빠르게 검색",
-    close: "닫기",
-    groupRecent: "최근 글",
-    groupResults: "검색 결과",
-    emptyIdle: "검색어를 입력해 원하는 글을 찾아보세요.",
-    emptyResults: "일치하는 글이 없습니다.",
-    error: "검색 결과를 불러오지 못했습니다.",
-    filterInFeed: "피드에서 자세히 보기",
-    hintNavigate: "이동",
-    hintOpen: "열기",
-    hintClose: "닫기",
-  },
-  en: {
-    aria: "Quick post search",
-    placeholder: "Search posts by title, summary, or tag...",
-    close: "Close",
-    groupRecent: "Recent Posts",
-    groupResults: "Search Results",
-    emptyIdle: "Type to search posts across the blog.",
-    emptyResults: "No matching posts found.",
-    error: "Failed to load search results.",
-    filterInFeed: "Open in Feed",
-    hintNavigate: "Navigate",
-    hintOpen: "Open",
-    hintClose: "Close",
-  },
-} as const
 
 const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
   open,
@@ -83,10 +60,12 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
 }) => {
   const router = useRouter()
   const { t, language } = useLanguage()
+  const { tagEntries } = useTagsQuery()
   const [query, setQuery] = useState("")
   const [isComposing, setIsComposing] = useState(false)
   const [searchState, setSearchState] = useState<QuickSearchFetchState>({ kind: "idle" })
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const [recentQueries, setRecentQueries] = useState<string[]>([])
   const results = searchState.kind === "ready" ? searchState.results : EMPTY_SEARCH_RESULTS
 
   const paletteId = useId().replace(/:/g, "")
@@ -104,7 +83,15 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
 
   const tokens = useMemo(() => tokenizeHighlightTerms(query), [query])
   const currentLang = language === "en" ? "en-US" : CONFIG.lang || "ko-KR"
-  const copy = QUICK_SEARCH_LABELS[language]
+  const popularTags = useMemo(
+    () => tagEntries.slice(0, QUICK_SEARCH_POPULAR_TAG_LIMIT).map(([tag]) => tag),
+    [tagEntries]
+  )
+
+  useEffect(() => {
+    if (!open) return
+    setRecentQueries(readRecentQuickSearches())
+  }, [open])
 
   useEffect(() => {
     if (!open || !focusSignal) return
@@ -115,14 +102,10 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
   }, [focusSignal, open])
 
   useEffect(() => {
-    if (!open) return
-    setSelectedIndex(0)
-  }, [open, results.length])
-
-  useEffect(() => {
     if (!open) {
       setQuery("")
       setSearchState({ kind: "idle" })
+      setSelectedIndex(0)
       return
     }
     if (isComposing) return
@@ -146,7 +129,8 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
         } catch (error) {
           if (controller.signal.aborted) return
           if ((error as { name?: string })?.name === "AbortError") return
-          setSearchState({ kind: "error" })
+          const offline = typeof navigator !== "undefined" && navigator.onLine === false
+          setSearchState({ kind: "error", offline })
         }
       },
       trimmed ? QUICK_SEARCH_DEBOUNCE_MS : 0
@@ -158,13 +142,24 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
     }
   }, [isComposing, open, query])
 
+  const applyQuickQuery = useCallback((nextQuery: string) => {
+    setQuery(nextQuery)
+    window.requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true })
+    })
+  }, [])
+
   const navigateToPost = useCallback(
     (post: TPost) => {
+      const trimmed = query.trim()
+      if (trimmed) {
+        setRecentQueries(saveRecentQuickSearch(trimmed))
+      }
       const targetPath = toCanonicalPostPath(post.id, post.slug)
       onClose()
       void router.push(targetPath)
     },
-    [onClose, router]
+    [onClose, query, router]
   )
 
   const handlePaletteKeyDown = useCallback(
@@ -207,87 +202,165 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
   const trimmedQuery = query.trim()
   const hasListbox = searchState.kind === "ready" && searchState.results.length > 0
   const activeOptionId = hasListbox ? `${paletteId}-option-${selectedIndex}` : undefined
+  const errorMessage =
+    searchState.kind === "error"
+      ? searchState.offline
+        ? t("quickSearchOfflineError")
+        : t("quickSearchError")
+      : ""
 
   const renderStatus = (text: string) => (
     <p data-slot="command-empty" className="qsStatus">{text}</p>
   )
 
+  const renderRecentAndTagChips = (showRecent: boolean, showTags: boolean) => (
+    <>
+      {showRecent && recentQueries.length > 0 ? (
+        <div className="qsChipsSection" data-ui="quick-search-recent">
+          <div className="qsChipsHeader">
+            <span className="qsChipsTitle">{t("quickSearchRecentQueries")}</span>
+            <button
+              type="button"
+              className="qsChipsClearBtn"
+              onClick={() => setRecentQueries(clearRecentQuickSearches())}
+            >
+              {t("quickSearchClearRecent")}
+            </button>
+          </div>
+          <div className="qsChipRow">
+            {recentQueries.map((item) => (
+              <span key={item} className="qsRecentChip">
+                <button
+                  type="button"
+                  className="qsChipBtn"
+                  onClick={() => applyQuickQuery(item)}
+                >
+                  {item}
+                </button>
+                <button
+                  type="button"
+                  className="qsChipRemoveBtn"
+                  aria-label={`${item} ${t("quickSearchRemoveRecentAria")}`}
+                  onClick={() => setRecentQueries(removeRecentQuickSearch(item))}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {showTags && popularTags.length > 0 ? (
+        <div className="qsChipsSection" data-ui="quick-search-popular-tags">
+          <div className="qsChipsHeader">
+            <span className="qsChipsTitle">{t("quickSearchPopularTags")}</span>
+          </div>
+          <div className="qsChipRow">
+            {popularTags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                className="qsChipBtn qsTagChipBtn"
+                onClick={() => applyQuickQuery(tag)}
+              >
+                {`#${tag}`}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </>
+  )
+
   const renderBodyContent = () => {
-    const emptyText = trimmedQuery ? copy.emptyResults : copy.emptyIdle
+    const emptyText = trimmedQuery ? t("quickSearchEmptyResults") : t("quickSearchEmptyIdle")
     switch (searchState.kind) {
       case "loading":
         return renderStatus(t("loadingTitle"))
       case "error":
-        return renderStatus(copy.error)
+        return renderStatus(errorMessage)
       case "idle":
-        return renderStatus(emptyText)
+        return (
+          <>
+            {renderRecentAndTagChips(!trimmedQuery, !trimmedQuery)}
+            {renderStatus(emptyText)}
+          </>
+        )
       case "ready":
         if (searchState.results.length === 0) {
-          return renderStatus(emptyText)
+          return (
+            <>
+              {renderStatus(emptyText)}
+              {renderRecentAndTagChips(false, true)}
+            </>
+          )
         }
         return (
-          <div data-slot="command-group" className="qsGroup">
-            <div className="qsGroupHeading">
-              {trimmedQuery ? copy.groupResults : copy.groupRecent}
-            </div>
-            <ul id={listboxId} className="qsList" role="listbox" aria-label={copy.aria}>
-              {searchState.results.map((post, index) => {
-                const rawDate = post.publishedAt || post.createdAt || post.date?.start_date || post.createdTime || ""
-                const dateLabel = rawDate ? formatDate(rawDate, currentLang) : ""
-                const selected = index === selectedIndex
-                const optionId = `${paletteId}-option-${index}`
-                const itemTags = post.tags?.slice(0, 3) ?? []
-                return (
-                  <li key={post.id} role="none">
-                    <button
-                      id={optionId}
-                      ref={(node) => {
-                        itemRefs.current[index] = node
-                      }}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      tabIndex={-1}
-                      data-slot="command-item"
-                      className={selected ? "qsItemButton active" : "qsItemButton"}
-                      data-selected={selected}
-                      onMouseEnter={() => setSelectedIndex(index)}
-                      onClick={() => navigateToPost(post)}
-                    >
-                      <span className="qsItemTitleRow">
-                        <span className="qsItemTitle">
-                          {renderHighlightedText(post.title, tokens, `qs-t-${post.id}`)}
+          <>
+            {!trimmedQuery ? renderRecentAndTagChips(true, true) : null}
+            <div data-slot="command-group" className="qsGroup">
+              <div className="qsGroupHeading">
+                {trimmedQuery ? t("quickSearchGroupResults") : t("quickSearchGroupRecent")}
+              </div>
+              <ul id={listboxId} className="qsList" role="listbox" aria-label={t("quickSearchAria")}>
+                {searchState.results.map((post, index) => {
+                  const rawDate = post.publishedAt || post.createdAt || post.date?.start_date || post.createdTime || ""
+                  const dateLabel = rawDate ? formatDate(rawDate, currentLang) : ""
+                  const selected = index === selectedIndex
+                  const optionId = `${paletteId}-option-${index}`
+                  const itemTags = post.tags?.slice(0, 3) ?? []
+                  return (
+                    <li key={post.id} role="none">
+                      <button
+                        id={optionId}
+                        ref={(node) => {
+                          itemRefs.current[index] = node
+                        }}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        tabIndex={-1}
+                        data-slot="command-item"
+                        className={selected ? "qsItemButton active" : "qsItemButton"}
+                        data-selected={selected}
+                        onMouseEnter={() => setSelectedIndex(index)}
+                        onClick={() => navigateToPost(post)}
+                      >
+                        <span className="qsItemTitleRow">
+                          <span className="qsItemTitle">
+                            {renderHighlightedText(post.title, tokens, `qs-t-${post.id}`)}
+                          </span>
+                          {dateLabel ? (
+                            <time className="qsItemDate" dateTime={rawDate}>
+                              {dateLabel}
+                            </time>
+                          ) : null}
                         </span>
-                        {dateLabel ? (
-                          <time className="qsItemDate" dateTime={rawDate}>
-                            {dateLabel}
-                          </time>
+                        {post.matchedSnippet || post.summary ? (
+                          <span className="qsItemSummary">
+                            {renderHighlightedText(
+                              post.matchedSnippet || post.summary || "",
+                              tokens,
+                              `qs-s-${post.id}`
+                            )}
+                          </span>
                         ) : null}
-                      </span>
-                      {post.matchedSnippet || post.summary ? (
-                        <span className="qsItemSummary">
-                          {renderHighlightedText(
-                            post.matchedSnippet || post.summary || "",
-                            tokens,
-                            `qs-s-${post.id}`
-                          )}
-                        </span>
-                      ) : null}
-                      {itemTags.length > 0 ? (
-                        <span className="qsItemTags">
-                          {itemTags.map((tag) => (
-                            <span key={`${post.id}-tag-${tag}`} className="qsItemTag">
-                              {renderHighlightedText(tag, tokens, `qs-tag-${post.id}-${tag}`)}
-                            </span>
-                          ))}
-                        </span>
-                      ) : null}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
+                        {itemTags.length > 0 ? (
+                          <span className="qsItemTags">
+                            {itemTags.map((tag) => (
+                              <span key={`${post.id}-tag-${tag}`} className="qsItemTag">
+                                {renderHighlightedText(tag, tokens, `qs-tag-${post.id}-${tag}`)}
+                              </span>
+                            ))}
+                          </span>
+                        ) : null}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          </>
         )
       default: {
         const _exhaustive: never = searchState
@@ -299,14 +372,14 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
   return createPortal(
     <QuickSearchDialog
       ref={dialogRef}
-      aria-label={copy.aria}
+      aria-label={t("quickSearchAria")}
       data-ui="quick-search-dialog"
       {...({ closedby: "any" } as Record<string, string>)}
       onKeyDown={handlePaletteKeyDown}
     >
       <div className="srOnly">
-        <h2>{copy.aria}</h2>
-        <p>{copy.placeholder}</p>
+        <h2>{t("quickSearchAria")}</h2>
+        <p>{t("quickSearchPlaceholder")}</p>
       </div>
 
       <div data-slot="command" className="cmdRoot">
@@ -347,15 +420,15 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
               setIsComposing(false)
               setQuery(event.currentTarget.value)
             }}
-            placeholder={copy.placeholder}
-            aria-label={copy.aria}
+            placeholder={t("quickSearchPlaceholder")}
+            aria-label={t("quickSearchAria")}
           />
           <button
             type="button"
             data-slot="command-shortcut"
             className="qsCloseBtn"
             onClick={() => requestNativeDialogClose(dialogRef.current, onClose)}
-            aria-label={copy.close}
+            aria-label={t("quickSearchClose")}
           >
             ESC
           </button>
@@ -368,14 +441,15 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
                 ? `${searchState.results.length} results available`
                 : `${searchState.results.length}개의 검색 결과`
               : trimmedQuery
-                ? copy.emptyResults
+                ? t("quickSearchEmptyResults")
                 : ""
             : searchState.kind === "error"
-              ? copy.error
+              ? errorMessage
               : ""}
         </div>
 
-        <div data-slot="command-list" className="qsBody" role="region" aria-label={copy.groupResults}>
+        <div data-slot="command-list" className="qsBody" role="region" aria-label={t("quickSearchGroupResults")}>
+          {!trimmedQuery ? <p className="qsChoseongHint">{t("quickSearchChoseongHint")}</p> : null}
           {renderBodyContent()}
         </div>
 
@@ -386,15 +460,15 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
             <span>
               <kbd>↑</kbd>
               <kbd>↓</kbd>
-              {copy.hintNavigate}
+              {t("quickSearchHintNavigate")}
             </span>
             <span>
               <kbd>Enter</kbd>
-              {copy.hintOpen}
+              {t("quickSearchHintOpen")}
             </span>
             <span>
               <kbd>Esc</kbd>
-              {copy.hintClose}
+              {t("quickSearchHintClose")}
             </span>
           </div>
           {onOpenInFeed ? (
@@ -403,11 +477,14 @@ const QuickSearchPalette: React.FC<QuickSearchPaletteProps> = ({
               className="qsFeedLink"
               onClick={() => {
                 const current = query.trim()
+                if (current) {
+                  setRecentQueries(saveRecentQuickSearch(current))
+                }
                 onClose()
                 onOpenInFeed(current)
               }}
             >
-              <span>{copy.filterInFeed}</span>
+              <span>{t("quickSearchFilterInFeed")}</span>
               <svg
                 viewBox="0 0 24 24"
                 width="14"

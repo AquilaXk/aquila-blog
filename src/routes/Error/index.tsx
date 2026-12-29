@@ -1,11 +1,25 @@
 import styled from "@emotion/styled"
 import Link from "next/link"
+import { useRouter } from "next/router"
+import { useCallback } from "react"
 import { focusVisibleRing } from "src/design-system/focusRing"
 import { boxShadowColor } from "src/design-system/tokens"
 import { useLanguage } from "src/libs/language"
+import { prefetchStaticSearchAssets } from "src/libs/staticContent/staticSearchClient"
 
 const CustomError = () => {
   const { t } = useLanguage()
+  const router = useRouter()
+
+  const handleOpenQuickSearch = useCallback(() => {
+    void prefetchStaticSearchAssets()
+    if (typeof window !== "undefined") {
+      const event = new CustomEvent("aq:open-quick-search", { cancelable: true })
+      const unhandled = window.dispatchEvent(event)
+      if (!unhandled) return
+    }
+    void router.push("/")
+  }, [router])
 
   return (
     <StyledWrapper>
@@ -18,6 +32,26 @@ const CustomError = () => {
         <div className="actions">
           <Link href="/" className="primary">
             {t("error404HomeButton")}
+          </Link>
+          <button
+            type="button"
+            className="secondary"
+            data-ui="error-404-quick-search"
+            onMouseEnter={() => {
+              void prefetchStaticSearchAssets()
+            }}
+            onFocus={() => {
+              void prefetchStaticSearchAssets()
+            }}
+            onClick={handleOpenQuickSearch}
+          >
+            {t("error404QuickSearchButton")}
+          </button>
+          <Link href="/series" className="secondary">
+            {t("navSeries")}
+          </Link>
+          <Link href="/tags" className="secondary">
+            {t("navTopics")}
           </Link>
           <Link href="/about" className="secondary">
             {t("emptyAboutButton")}
@@ -103,7 +137,8 @@ const StyledWrapper = styled.div`
     gap: 0.75rem;
   }
 
-  .actions a {
+  .actions a,
+  .actions button {
     ${focusVisibleRing};
     display: inline-flex;
     align-items: center;
@@ -119,7 +154,8 @@ const StyledWrapper = styled.div`
     transition: background-color 0.15s ease, border-color 0.15s ease;
   }
 
-  .actions a.primary {
+  .actions a.primary,
+  .actions button.primary {
     border: 1px solid transparent;
     background: ${({ theme }) => theme?.publicDesign?.accent ?? "var(--aq-accent)"};
     color: ${({ theme }) => theme?.colors?.accentControlText ?? "var(--aq-on-accent)"};
@@ -129,7 +165,8 @@ const StyledWrapper = styled.div`
     }
   }
 
-  .actions a.secondary {
+  .actions a.secondary,
+  .actions button.secondary {
     border: 1px solid ${({ theme }) => theme?.publicDesign?.border ?? "var(--aq-border)"};
     background: ${({ theme }) => theme?.publicDesign?.surface ?? "var(--aq-surface)"};
     color: ${({ theme }) => theme?.colors?.gray12 ?? "var(--aq-text)"};

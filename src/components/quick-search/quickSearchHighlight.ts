@@ -1,6 +1,12 @@
 /**
- * Single-pass multi-token text highlighting for quick search results.
+ * Single-pass multi-token text highlighting for quick search results,
+ * including Korean Hangul choseong (initial consonant) span matching.
  */
+import {
+  extractHangulChoseong,
+  isChoseongOnlyToken,
+  normalizeHangulJamoToCompat,
+} from "src/libs/staticContent/hangulSearch"
 
 export type HighlightSegment = {
   text: string
@@ -30,7 +36,8 @@ const appendSortedSpan = (
 
 export const tokenizeHighlightTerms = (query: string): string[] => {
   const bounded = query.length > MAX_QUERY_CHARS ? query.slice(0, MAX_QUERY_CHARS) : query
-  const rawParts = bounded.trim().split(/\s+/)
+  const normalized = normalizeHangulJamoToCompat(bounded.normalize("NFC"))
+  const rawParts = normalized.trim().split(/\s+/)
   if (rawParts.length === 0) return []
 
   const seenLower = new Set<string>()
@@ -66,18 +73,40 @@ export const splitHighlightSegments = (
   }
 
   const scanLimit = Math.min(text.length, MAX_TEXT_SCAN_CHARS)
-  const lowerText = text.slice(0, scanLimit).toLowerCase()
+  const scannedSlice = text.slice(0, scanLimit)
+  const lowerText = scannedSlice.toLowerCase()
   const rawSpans: Array<[number, number]> = []
+  let choseongText: string | null = null
 
   for (let tIdx = 0; tIdx < tokens.length; tIdx += 1) {
     const token = tokens[tIdx]
     if (!token) continue
     let searchFrom = 0
+    let matchedDirect = false
     while (searchFrom < scanLimit) {
       const matchIndex = lowerText.indexOf(token, searchFrom)
       if (matchIndex === -1) break
       rawSpans.push([matchIndex, matchIndex + token.length])
       searchFrom = matchIndex + token.length
+      matchedDirect = true
+    }
+
+    if (isChoseongOnlyToken(token)) {
+      if (choseongText === null) {
+        const extracted = extractHangulChoseong(lowerText)
+        choseongText = extracted.length === scannedSlice.length ? extracted : ""
+      }
+      if (choseongText) {
+        let choFrom = 0
+        while (choFrom < choseongText.length) {
+          const matchIndex = choseongText.indexOf(token, choFrom)
+          if (matchIndex === -1) break
+          if (!matchedDirect || lowerText.slice(matchIndex, matchIndex + token.length) !== token) {
+            rawSpans.push([matchIndex, matchIndex + token.length])
+          }
+          choFrom = matchIndex + token.length
+        }
+      }
     }
   }
 

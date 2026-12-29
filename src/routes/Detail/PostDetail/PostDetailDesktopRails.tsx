@@ -61,7 +61,7 @@ export const RightTocRail = memo(function RightTocRail({
 }: RightTocRailProps) {
   const { t } = useLanguage()
   return (
-    <aside ref={railRef as Ref<HTMLElement>} className="rightRail" data-hybrid-active={active} aria-hidden={!showStickyToc}>
+    <div ref={railRef as Ref<HTMLDivElement>} className="rightRail" data-hybrid-active={active} aria-hidden={!showStickyToc}>
       {showStickyToc ? (
         <nav ref={innerRef as Ref<HTMLElement>} className="rightRailInner" aria-label={t("postTocLabel")}>
           <div className="rightRailHead">
@@ -120,7 +120,7 @@ export const RightTocRail = memo(function RightTocRail({
           </ol>
         </nav>
       ) : null}
-    </aside>
+    </div>
   )
 })
 
@@ -181,7 +181,7 @@ export const PostLayoutSidebar = memo(function PostLayoutSidebar({
       : ""
 
   return (
-    <aside className="postSidebar">
+    <aside className="postSidebar" aria-label={t("postSidebarAria")}>
       <dl className="sidebarAuthorList">
         <dt className="srOnly">{t("metaAuthor")}</dt>
         <dd className="sidebarAuthorRow">

@@ -299,6 +299,12 @@ const PostHeader: React.FC<Props> = (props) => {
   const vm = resolvePostHeaderViewModel(props, locale)
   const isPostType = (data.type?.[0] ?? "Post") === "Post"
   const rawDate = data.publishedAt || data.createdAt || data.date?.start_date || data.createdTime || ""
+  const hasHeaderReadingTime = Boolean(showReadingTime && readingMinutes && readingMinutes > 0)
+  const headerReadingMinutes = Math.max(1, readingMinutes ?? 1)
+  const headerReadingTimeCopy =
+    language === "en"
+      ? `${headerReadingMinutes}${t("postReadingMinutes")}`
+      : `약 ${headerReadingMinutes}${t("postReadingMinutes")}`
 
   return (
     <StyledWrapper>
@@ -321,11 +327,17 @@ const PostHeader: React.FC<Props> = (props) => {
           ))}
         </div>
       ) : null}
-      {vm.publishedAt ? (
+      {vm.publishedAt || hasHeaderReadingTime ? (
         <dl className="headerDateList">
           <dt className="srOnly">{t("metaDate")}</dt>
           <dd className="headerDate">
-            <time dateTime={rawDate}>{vm.publishedAt}</time>
+            {vm.publishedAt ? <time dateTime={rawDate}>{vm.publishedAt}</time> : null}
+            {hasHeaderReadingTime ? (
+              <span className="headerReadingTime" data-ui="header-reading-time">
+                {vm.publishedAt ? " · " : ""}
+                {headerReadingTimeCopy}
+              </span>
+            ) : null}
             {vm.modifiedAt ? (
               <span className="headerModified">
                 {" · "}

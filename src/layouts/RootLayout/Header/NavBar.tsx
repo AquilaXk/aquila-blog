@@ -6,7 +6,6 @@ import Link from "next/link"
 import { useRouter } from "next/router"
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
-  focusTopicsRailElement,
   waitForFeedSearchInputFocus,
 } from "src/libs/navigation/feedFocus"
 import { useLanguage } from "src/libs/language"
@@ -188,7 +187,7 @@ const NavBar = () => {
 
   return (
     <NavBarStyledWrapper>
-      <div className="desktopLinks">
+      <nav className="desktopLinks" aria-label={t("navMenu")}>
         {primaryLinks.map(([id, , to, labelKey]) => {
           const label = t(labelKey)
           const isActive = isNavLinkActive(id)
@@ -201,20 +200,12 @@ const NavBar = () => {
               aria-current={isActive ? "page" : undefined}
               data-ui="nav-control"
               data-active={isActive ? "true" : "false"}
-              onClick={
-                id === "topics"
-                  ? () => {
-                      setActiveHash("topics")
-                      focusTopicsRailElement()
-                    }
-                  : undefined
-              }
             >
               {label}
             </Link>
           )
         })}
-      </div>
+      </nav>
 
       <button
         ref={searchTriggerRef}
@@ -259,7 +250,6 @@ const NavBar = () => {
         isNavLinkActive={isNavLinkActive}
         onClose={closeMobileMenu}
         onKeyDown={handleMobileMenuKeyDown}
-        onSelectTopics={() => setActiveHash("topics")}
         onOpenSearch={openQuickSearch}
         onToggleLanguage={toggleLanguage}
       />

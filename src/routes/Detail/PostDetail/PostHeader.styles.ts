@@ -55,8 +55,10 @@ export const StyledWrapper = styled.header`
     color: var(--aq-muted);
   }
 
-  .headerModified {
+  .headerModified,
+  .headerReadingTime {
     font-size: 0.875rem;
+    white-space: nowrap;
   }
 
   .title {

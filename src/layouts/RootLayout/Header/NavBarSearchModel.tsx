@@ -7,7 +7,7 @@ import type { NextRouter } from "next/router"
 export const primaryLinks = [
   ["notes", "Notes", "/", "navNotes"],
   ["series", "Series", "/series", "navSeries"],
-  ["topics", "Topics", "/#topics", "navTopics"],
+  ["topics", "Topics", "/tags", "navTopics"],
   ["projects", "Projects", "/projects", "navProjects"],
   ["about", "About", "/about", "navAbout"],
 ] as const

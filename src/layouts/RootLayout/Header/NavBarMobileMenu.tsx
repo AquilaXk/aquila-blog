@@ -7,7 +7,6 @@ import {
   MobileMenuLayer,
   MobileMenuPanel,
 } from "./NavBarMobileMenu.styles"
-import { focusTopicsRailElement } from "src/libs/navigation/feedFocus"
 import {
   CloseGlyph,
   GlobeIcon,
@@ -24,7 +23,6 @@ type NavBarMobileMenuProps = {
   isNavLinkActive: (id: string) => boolean
   onClose: () => void
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
-  onSelectTopics: () => void
   onOpenSearch: (triggerElement?: HTMLElement | null) => void
   onToggleLanguage: () => void
 }
@@ -38,7 +36,6 @@ export const NavBarMobileMenu = ({
   isNavLinkActive,
   onClose,
   onKeyDown,
-  onSelectTopics,
   onOpenSearch,
   onToggleLanguage,
 }: NavBarMobileMenuProps) => {
@@ -74,15 +71,7 @@ export const NavBarMobileMenu = ({
                 data-nav-id={id}
                 aria-label={label}
                 aria-current={isActive ? "page" : undefined}
-                onClick={
-                  id === "topics"
-                    ? () => {
-                        onClose()
-                        onSelectTopics()
-                        window.requestAnimationFrame(() => focusTopicsRailElement())
-                      }
-                    : onClose
-                }
+                onClick={onClose}
               >
                 {label}
               </Link>

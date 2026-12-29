@@ -133,7 +133,7 @@ const StyledWrapper = styled.div`
     min-height: 36px;
     padding: 0 0.75rem;
     border-radius: 0.375rem;
-    border: 1px solid var(--aq-border);
+    border: 1px solid var(--aq-border-strong);
     background: var(--aq-surface);
     transition: border-color 0.125s ease-in, background-color 0.125s ease-in;
 

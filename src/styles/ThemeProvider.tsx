@@ -45,7 +45,7 @@ const Global = () => {
           --aq-accent-muted: ${lightDesign.accentMuted};
           --aq-accent-link: ${lightDesign.accent};
           --aq-on-accent: ${lightColors.accentControlText};
-          --aq-focus-ring: ${lightColors.indigo8};
+          --aq-focus-ring: ${lightColors.indigo10};
           --aq-feed-chip-bg: ${lightDesign.readableSurface};
         }
 

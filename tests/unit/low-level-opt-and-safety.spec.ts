@@ -28,6 +28,15 @@ import {
 } from "../../src/libs/network/publicHostSafety"
 import { QueryClient, hashQueryKey } from "../../src/libs/react-query/store"
 import { createStaticInvertedIndex } from "../../src/libs/staticContent/staticInvertedIndex"
+import { buildStaticFeedSnapshot, resetStaticContentLoaderCache } from "../../src/libs/staticContent/contentLoader.server"
+import {
+  prefetchStaticSearchAssets,
+  resetStaticSearchIndexCache,
+} from "../../src/libs/staticContent/staticSearchClient"
+import {
+  executeStaticPostSearch,
+  extractBodyMatchSnippet,
+} from "../../src/libs/staticContent/staticSearchEngine"
 
 const REPO_ROOT = process.cwd()
 
@@ -464,5 +473,119 @@ test.describe("low-level optimizations and fail-closed safety edge cases", () =>
     expect(getRenderableProfileLinkHref("service", "user@example.com")).toBe(
       "https://user@example.com/"
     )
+  })
+
+  test("L2/L6/M4 bodyCache snippet reuse, lazy buildStaticFeedSnapshot.searchIndex, and parallel search asset prefetch", async () => {
+    // L2: extractBodyMatchSnippet reuses caller-supplied prepared lower/choseong buffers
+    const snippet = extractBodyMatchSnippet(
+      "Spring Boot 성능 최적화 가이드입니다.",
+      ["ㅅㄴ"],
+      { lower: "spring boot 성능 최적화 가이드입니다.", choseong: "spring boot ㅅㄴ ㅊㅈㅎ ㄱㅇㄷㅇㄴㄷ." }
+    )
+    expect(snippet).toContain("성능 최적화")
+
+    // L2 end-to-end: executeStaticPostSearch produces body snippet using cached bodyCache
+    const searchResult = executeStaticPostSearch(
+      {
+        version: 2,
+        totalCount: 1,
+        tagCounts: {},
+        categoryCounts: {},
+        posts: [
+          {
+            id: "101",
+            slug: "perf",
+            title: "Performance",
+            summary: "Summary",
+            tags: [],
+            category: [],
+            publishedAt: "2026-12-01T00:00:00.000Z",
+            createdAt: "2026-12-01T00:00:00.000Z",
+            modifiedAt: "2026-12-01T00:00:00.000Z",
+            authorName: "aquila",
+            authorProfileImgUrl: "/avatar.png",
+            bodyText: "앞부분 내용이고 중간에 한글초성매칭 테스트가 들어있습니다.",
+          },
+        ],
+      },
+      { kw: "ㅎㄱㅊㅅ" }
+    )
+    expect(searchResult.posts).toHaveLength(1)
+    expect(searchResult.posts[0]!.matchedSnippet).toContain("한글초성매칭")
+
+    // L6: buildStaticFeedSnapshot exposes lazy searchIndex getter (not eagerly materialized)
+    resetStaticContentLoaderCache()
+    const snapshot = buildStaticFeedSnapshot()
+    const descriptor = Object.getOwnPropertyDescriptor(snapshot, "searchIndex")
+    expect(typeof descriptor?.get).toBe("function")
+    expect(snapshot.posts.length).toBeGreaterThan(0)
+    const materialized = snapshot.searchIndex
+    expect(materialized.posts.length).toBe(snapshot.posts.length)
+    expect(snapshot.searchIndex).toBe(materialized)
+
+    // M4 + T-2: prefetchStaticSearchAssets fires search-index.json & inverted-index.json in parallel
+    // and warns in non-production on fetch failure
+    const g = globalThis as unknown as {
+      window?: unknown
+      fetch?: typeof fetch
+    }
+    const prevWindow = g.window
+    const prevFetch = g.fetch
+    const requestedUrls: string[] = []
+    let releaseSearchIndex!: () => void
+    const searchIndexGate = new Promise<void>((resolve) => {
+      releaseSearchIndex = resolve
+    })
+    resetStaticSearchIndexCache()
+    try {
+      g.window = {}
+      g.fetch = (async (input: RequestInfo | URL) => {
+        const url = String(input)
+        requestedUrls.push(url)
+        if (url === "/search-index.json") {
+          await searchIndexGate
+          return new Response(
+            JSON.stringify({
+              version: 2,
+              totalCount: 0,
+              tagCounts: {},
+              categoryCounts: {},
+              posts: [],
+              chunks: {
+                invertedIndexUrl: "/search-chunks/inverted-index.json",
+                snippetChunks: [],
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          )
+        }
+        return new Response(
+          JSON.stringify({
+            v: 1,
+            fields: ["title"],
+            docIds: [],
+            fieldLengths: [[]],
+            avgFieldLengths: [0],
+            terms: [],
+            postings: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      }) as typeof fetch
+
+      const prefetchPromise = prefetchStaticSearchAssets()
+      // Both requests must be dispatched concurrently before /search-index.json resolves
+      await Promise.resolve()
+      expect(requestedUrls).toContain("/search-index.json")
+      expect(requestedUrls).toContain("/search-chunks/inverted-index.json")
+      releaseSearchIndex()
+      const prefetched = await prefetchPromise
+      expect(prefetched.index).not.toBeNull()
+      expect(prefetched.invertedIndex).not.toBeNull()
+    } finally {
+      resetStaticSearchIndexCache()
+      g.window = prevWindow
+      g.fetch = prevFetch
+    }
   })
 })

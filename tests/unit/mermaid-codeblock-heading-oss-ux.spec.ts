@@ -36,12 +36,13 @@ test.describe("Mermaid, CodeBlock, and Heading Anchor OSS UX regressions", () =>
     expect(markup).toContain('data-heading-anchor="true"')
 
     const baseStyles = readFileSync(
-      path.join(WORKTREE_ROOT, "src/libs/markdown/components/MarkdownRendererRootBaseStyles.ts"),
+      path.join(WORKTREE_ROOT, "src/libs/markdown/components/MarkdownRendererRoot.module.css"),
       "utf8"
     )
     expect(baseStyles).not.toContain('content: "#";')
     expect(baseStyles).not.toContain("opacity: 0.65;\n      min-width: 44px;\n      min-height: 44px;")
     expect(baseStyles).toContain("@media (hover: hover)")
+    expect(baseStyles).toContain("@media (hover: none)")
 
     const anchorStatusSpan = {
       tagName: "SPAN",
@@ -123,12 +124,12 @@ test.describe("Mermaid, CodeBlock, and Heading Anchor OSS UX regressions", () =>
     expect(mockTrustedBlock.dataset.scrollable).toBe("true")
 
     const codeStyles = readFileSync(
-      path.join(WORKTREE_ROOT, "src/libs/markdown/components/MarkdownRendererRootCodeStyles.ts"),
+      path.join(WORKTREE_ROOT, "src/libs/markdown/components/MarkdownRendererRootCode.module.css"),
       "utf8"
     )
     expect(codeStyles).toContain('.aq-code-block[data-scrollable="false"] .aq-code-wrap:not([aria-pressed="true"])')
     expect(codeStyles).toContain("touch-action: pan-y;")
-    expect(codeStyles).toContain("touch-action: pan-x;")
+    expect(codeStyles).toContain("touch-action: pan-x pan-y;")
   })
 
   test("Mermaid inline toolbar replaces 확대 보기 text pill with localized floating SVG icon toolbar and pan-zoom viewer", () => {

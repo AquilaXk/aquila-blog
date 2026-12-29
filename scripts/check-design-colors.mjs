@@ -39,7 +39,7 @@ const COLOR_SOURCE_ALLOWLIST = [
   // Supported user markdown {{color:...}} named color map
   "src/libs/markdown/inlineColor.ts",
   // Dark-surface fenced code block and syntax-highlighting token theme
-  "src/libs/markdown/components/MarkdownRendererRootCodeStyles.ts",
+  "src/libs/markdown/components/MarkdownRendererRootCode.module.css",
   // Mermaid SVG diagram library theme configurations
   "src/libs/markdown/mermaidRuntimeConfig.ts",
   "packages/shared-utils/src/mermaidShared.mjs",

@@ -178,20 +178,15 @@ test.describe("Typography hierarchy and canonical Tailwind scale", () => {
     expect(relatedSection).toContain('<h2>{t("postRelatedHeading")}</h2>')
     expect(relatedSection).not.toContain('<h3>{t("postRelatedHeading")}</h3>')
 
-    const baseStyles = fs.readFileSync(
-      path.join(ROOT_DIR, "src/libs/markdown/components/MarkdownRendererRootBaseStyles.ts"),
+    const markdownStyles = fs.readFileSync(
+      path.join(ROOT_DIR, "src/libs/markdown/components/MarkdownRendererRoot.module.css"),
       "utf8"
     )
-    expect(baseStyles).toMatch(
-      /\.aq-footnotes > h2\s*\{[^}]*border-bottom:\s*0;[^}]*font-size:\s*\$\{typeScale\.sectionTitle\.size\}/
+    expect(markdownStyles).toMatch(
+      /\.aq-footnotes > h2\)\s*\{[^}]*border-bottom:\s*0;[^}]*font-size:\s*1\.25rem/
     )
-
-    const tableStyles = fs.readFileSync(
-      path.join(ROOT_DIR, "src/libs/markdown/components/MarkdownRendererRootTableToggleStyles.ts"),
-      "utf8"
-    )
-    expect(tableStyles).toContain("table tbody th,")
-    expect(tableStyles).toContain(".aq-table tbody td {")
+    expect(markdownStyles).toContain("table tbody th,")
+    expect(markdownStyles).toContain(".aq-table) tbody td {")
 
     const initialLoadError = fs.readFileSync(
       path.join(ROOT_DIR, "src/routes/Feed/PostList/InitialLoadErrorState.tsx"),

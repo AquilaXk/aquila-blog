@@ -405,7 +405,7 @@ test.describe("Callout rendering, nesting, Notion round-trip, and feed parity", 
 
   test("callout CSS scopes open chevron rotation to direct child and keeps mobile foldable summary specificity intact", () => {
     const cssSource = fs.readFileSync(
-      path.join(ROOT_DIR, "src/libs/markdown/components/MarkdownRendererRootCalloutStyles.ts"),
+      path.join(ROOT_DIR, "src/libs/markdown/components/MarkdownRendererRoot.module.css"),
       "utf8"
     )
     expect(cssSource).toContain(

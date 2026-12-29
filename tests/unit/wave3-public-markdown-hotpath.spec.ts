@@ -151,10 +151,10 @@ test.describe("wave3 public pages, responsive layout, deslop, and markdown hot p
     const postHeaderTsx = readRepoFile("src/routes/Detail/PostDetail/PostHeader.tsx")
     expect(postHeaderTsx).toContain("className=\"title\"")
 
-    const tableToggleStyles = readRepoFile(
-      "src/libs/markdown/components/MarkdownRendererRootTableToggleStyles.ts"
+    const markdownModuleStyles = readRepoFile(
+      "src/libs/markdown/components/MarkdownRendererRoot.module.css"
     )
-    expect(tableToggleStyles).toContain('.aq-table[data-narrow-table="true"]')
+    expect(markdownModuleStyles).toContain('.aq-table[data-narrow-table="true"]')
 
     const searchInputTsx = readRepoFile("src/routes/Feed/SearchInput.tsx")
     expect(searchInputTsx).toContain("@media (max-width: 820px), (pointer: coarse)")
@@ -179,18 +179,11 @@ test.describe("wave3 public pages, responsive layout, deslop, and markdown hot p
     expect(navBarTsx).not.toContain("linear-gradient")
     expect(navBarTsx).toContain("@media (pointer: coarse)")
 
-    const mermaidStyles = readRepoFile(
-      "src/libs/markdown/components/MarkdownRendererRootMermaidStyles.ts"
-    )
-    expect(mermaidStyles).not.toContain("backdrop-filter")
-    expect(mermaidStyles).toContain("@media (max-width: 820px), (pointer: coarse)")
-
-    const baseStyles = readRepoFile(
-      "src/libs/markdown/components/MarkdownRendererRootBaseStyles.ts"
-    )
+    expect(markdownModuleStyles).not.toContain("backdrop-filter")
+    expect(markdownModuleStyles).toContain("@media (max-width: 820px), (pointer: coarse)")
     expect(boxShadowColor.cardHover).toBe("rgba(15, 23, 42, 0.1)")
-    expect(baseStyles).toContain("0 2px 8px ${boxShadowColor.cardHover}")
-    expect(baseStyles).not.toContain("0 8px 24px rgba(15, 23, 42, 0.14)")
+    expect(markdownModuleStyles).toContain("0 2px 8px var(--aq-md-shadow-card-hover)")
+    expect(markdownModuleStyles).not.toContain("0 8px 24px rgba(15, 23, 42, 0.14)")
 
     const lightboxSource = readRepoFile("src/libs/markdown/imageLightboxOverlay.ts")
     expect(lightboxSource).not.toContain("backdropFilter")

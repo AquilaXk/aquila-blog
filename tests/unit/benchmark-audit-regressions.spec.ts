@@ -324,11 +324,11 @@ test.describe("Benchmark audit P0-P2 regression suite", () => {
   test("Review fixes: valid code line min-height CSS, heading aria-label without button pollution, empty headerRow thead omission, feed color/highlight/aq-quote/inline-code/bookmark-meta handling, indented/mid-line ghost TOC, and underscore inline titles", async () => {
     const fs = await import("node:fs")
     const codeStylesSrc = fs.readFileSync(
-      path.resolve(process.cwd(), "src/libs/markdown/components/MarkdownRendererRootCodeStyles.ts"),
+      path.resolve(process.cwd(), "src/libs/markdown/components/MarkdownRendererRootCode.module.css"),
       "utf8"
     )
     expect(codeStylesSrc).not.toContain("codeLineHeight}em")
-    expect(codeStylesSrc).toContain("min-height: ${articleTypographyScale.codeLineHeight};")
+    expect(codeStylesSrc).toContain("min-height: 1.5rem;")
 
     // Heading aria-label isolates heading accessible name from child copy button
     const headingAndTableHtml = await renderStaticPostMarkdownToHtml({

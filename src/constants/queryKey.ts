@@ -9,28 +9,6 @@ const normalizeSortMode = (sortMode?: StaticFeedSortMode): StaticFeedSortMode =>
 export const queryKey = {
   scheme: () => ["scheme"] as const,
   adminProfile: () => ["member", "adminProfile"] as const,
-  postsExplore: (params: {
-    kw: string
-    tag?: string
-    page: number
-    pageSize: number
-    order?: "asc" | "desc"
-  }) => {
-    const normalizedKw = normalizeKeywordQuery(params.kw)
-    const normalizedTag = normalizeTagQuery(params.tag)
-    const normalizedOrder = params.order === "asc" ? "asc" : "desc"
-    return [
-      "posts",
-      "explore",
-      {
-        kw: normalizedKw,
-        page: params.page,
-        pageSize: params.pageSize,
-        order: normalizedOrder,
-        ...(normalizedTag ? { tag: normalizedTag } : {}),
-      },
-    ] as const
-  },
   postsExploreInfinite: (params: {
     kw: string
     tag?: string
@@ -96,9 +74,6 @@ export const queryKey = {
   },
   postsTotalCount: () => ["posts", "totalCount"] as const,
   tags: () => ["tags"] as const,
-  categories: () => ["categories"] as const,
   post: (postId: string | number) => ["post", normalizePostQueryKeyId(postId)] as const,
-  postSeries: (postId: string | number, seriesName: string) =>
-    ["posts", "detail", "series", normalizePostQueryKeyId(postId), seriesName.trim()] as const,
   publicSeriesArchive: () => ["posts", "series", "archive"] as const,
 } as const

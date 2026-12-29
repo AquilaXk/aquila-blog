@@ -5,8 +5,7 @@ import MetaConfig, { resolveMetadataImageUrl } from "src/components/MetaConfig"
 import { createQueryClient, dehydrate } from "src/libs/react-query"
 import { queryKey } from "src/constants/queryKey"
 import type { GetStaticProps } from "next"
-import { setAdminProfileCache, type AdminProfile } from "src/hooks/useAdminProfile"
-import type { StaticAdminProfileSeedSource } from "src/libs/adminProfileSource"
+import type { AdminProfile } from "src/hooks/useAdminProfile"
 import { FEED_EXPLORE_PAGE_SIZE } from "src/constants/feed"
 import { useLanguage } from "src/libs/language"
 import { buildPostOgImagePath, OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from "src/libs/og/ogUrl"
@@ -25,7 +24,6 @@ export const getStaticProps: GetStaticProps = async () => {
   const initialPosts = snapshot.posts.slice(0, FEED_EXPLORE_PAGE_SIZE)
   const hasNext = snapshot.posts.length > initialPosts.length
 
-  setAdminProfileCache(queryClient, initialAdminProfile)
   queryClient.setQueryData(queryKey.tags(), snapshot.tagCounts)
   queryClient.setQueryData(queryKey.postsTotalCount(), snapshot.totalCount)
   queryClient.setQueryData(
@@ -54,7 +52,6 @@ export const getStaticProps: GetStaticProps = async () => {
     props: {
       dehydratedState: dehydrate(queryClient),
       initialAdminProfile,
-      initialAdminProfileSource: "published" as StaticAdminProfileSeedSource,
       initialHomeBootstrapStatus: "ready" as HomeBootstrapStatus,
     },
   }
@@ -62,7 +59,6 @@ export const getStaticProps: GetStaticProps = async () => {
 
 type FeedPageProps = {
   initialAdminProfile: AdminProfile | null
-  initialAdminProfileSource: StaticAdminProfileSeedSource
   initialHomeBootstrapStatus: HomeBootstrapStatus
 }
 

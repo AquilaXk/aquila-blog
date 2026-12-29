@@ -11,24 +11,19 @@ import { RootLayout } from "src/layouts"
 import type { AdminProfile } from "src/hooks/useAdminProfile"
 import { GlobalErrorBoundary } from "src/components/error/ErrorBoundary"
 import createEmotionCache from "src/libs/emotion/createEmotionCache"
-import type { PublicAdminProfileSource } from "src/libs/adminProfileSource"
-import { shouldRefetchAdminProfileSource } from "src/libs/adminProfileSource"
 import type { SiteLanguage } from "src/libs/language"
 import { useState } from "react"
 
 const clientSideEmotionCache = createEmotionCache()
 type AppPageProps = AppPropsWithLayout["pageProps"] & {
   initialAdminProfile?: AdminProfile | null
-  initialProfileSnapshot?: AdminProfile | null
-  initialAdminProfileSource?: PublicAdminProfileSource
   initialLanguage?: SiteLanguage
 }
 
 function App({ Component, pageProps, emotionCache = clientSideEmotionCache }: AppPropsWithLayout) {
   const getLayout = Component.getLayout || ((page) => page)
   const appPageProps = pageProps as AppPageProps
-  const initialAdminProfile = appPageProps.initialAdminProfile ?? appPageProps.initialProfileSnapshot ?? null
-  const initialAdminProfileShouldRefetch = shouldRefetchAdminProfileSource(appPageProps.initialAdminProfileSource)
+  const initialAdminProfile = appPageProps.initialAdminProfile ?? null
   const [queryClient] = useState(createQueryClient)
   const router = useRouter()
 
@@ -43,7 +38,6 @@ function App({ Component, pageProps, emotionCache = clientSideEmotionCache }: Ap
           <HydrationBoundary state={pageProps.dehydratedState}>
             <RootLayout
               initialAdminProfile={initialAdminProfile}
-              initialAdminProfileShouldRefetch={initialAdminProfileShouldRefetch}
               initialLanguage={appPageProps.initialLanguage}
             >
               {getLayout(<Component {...pageProps} />)}

@@ -1,19 +1,8 @@
 import styled from "@emotion/styled"
-import { type HTMLAttributes, type ReactNode } from "react"
+import { type ReactNode } from "react"
 import { focusVisibleRing } from "./focusRing"
 import { boxShadowColor, editorialLabel, semanticColors } from "./tokens"
 import { duration, easing, respectReducedMotion } from "./motion"
-
-export type SkeletonProps = HTMLAttributes<HTMLDivElement> & {
-  width?: string
-  height?: string
-}
-
-export const Skeleton = ({
-  width = "100%",
-  height = "1rem",
-  ...props
-}: SkeletonProps) => <SkeletonBlock style={{ width, height }} {...props} />
 
 const skeletonPulse = `
   @keyframes aq-skeleton-pulse {
@@ -28,14 +17,6 @@ const skeletonPulse = `
 
 export const skeletonShimmerCss = `
   background: var(--aq-surface-subtle);
-  animation: aq-skeleton-pulse ${duration.skeleton}ms ${easing.standard} infinite;
-  ${skeletonPulse}
-  ${respectReducedMotion}
-`
-
-export const SkeletonBlock = styled.div`
-  border-radius: 6px;
-  background: ${({ theme }) => theme.colors.gray3};
   animation: aq-skeleton-pulse ${duration.skeleton}ms ${easing.standard} infinite;
   ${skeletonPulse}
   ${respectReducedMotion}

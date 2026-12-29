@@ -28,7 +28,7 @@ import {
   type StaticAdjacentPosts,
 } from "./usePostDetailRelatedPosts"
 import type { PublicSeriesPostItem } from "src/libs/staticContent/types"
-import type { PostDetail as PostDetailType, PostRenderedImageMetadata, TPost } from "src/types"
+import type { PostDetail as PostDetailType, TPost } from "src/types"
 import {
   INITIAL_RAIL_UI_STATE,
   usePostDetailScrollAndRail,
@@ -65,10 +65,8 @@ const PostDetailSeriesLookupCard = dynamic<PostDetailSeriesLookupCardProps>(() =
 type PostDetailProps = {
   initialPost?: PostDetailType
   initialToc?: TocItem[]
-  initialInternalLinkTargets?: Record<string, string>
   initialBacklinks?: BacklinkItem[]
   initialInternalLinkPreviews?: Record<string, InternalLinkPreviewItem>
-  initialImageMetadata?: Record<string, PostRenderedImageMetadata>
   initialAdjacentPosts?: StaticAdjacentPosts
   initialRelatedByTagPosts?: TPost[]
   initialRelatedByAuthorPosts?: TPost[]
@@ -90,7 +88,6 @@ const PostDetail: React.FC<PostDetailProps> = ({
   const postId = data?.id ?? ""
   const articleRef = useRef<HTMLElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
-  const relatedPrefetchTriggerRef = useRef<HTMLDivElement | null>(null)
   const rightRailRef = useRef<HTMLElement | null>(null)
   const rightRailInnerRef = useRef<HTMLElement | null>(null)
   const rightTocListRef = useRef<HTMLOListElement | null>(null)
@@ -134,11 +131,8 @@ const PostDetail: React.FC<PostDetailProps> = ({
     relatedByAuthorPosts,
     relatedByTagPosts,
     shouldFetchRelated,
-    showRelatedAuthorSkeleton,
-    showRelatedTagSkeleton,
   } = usePostDetailRelatedPosts({
     data,
-    prefetchTriggerRef: relatedPrefetchTriggerRef,
     initialAdjacentPosts,
     initialRelatedByTagPosts,
     initialRelatedByAuthorPosts,
@@ -368,12 +362,9 @@ const PostDetail: React.FC<PostDetailProps> = ({
               items={initialSeriesItems}
             />
           ) : null}
-          {isPostType && <div ref={relatedPrefetchTriggerRef} className="relatedPrefetchTrigger" aria-hidden="true" />}
           {isPostType && shouldFetchRelated ? (
             <RelatedPostsSection
-              showRelatedTagSkeleton={showRelatedTagSkeleton}
               relatedByTagPosts={relatedByTagPosts}
-              showRelatedAuthorSkeleton={showRelatedAuthorSkeleton}
               relatedByAuthorPosts={relatedByAuthorPosts}
               excludePostIds={[adjacentPosts.previousPost?.id, adjacentPosts.nextPost?.id]}
             />

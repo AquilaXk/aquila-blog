@@ -13,32 +13,12 @@ import { LanguageProvider, useLanguage, type SiteLanguage } from "src/libs/langu
 import { zIndexes } from "src/styles/zIndexes"
 
 const INITIAL_PROPS_CANCELLED_MESSAGE = "loading initial props cancelled"
-export const RootAdminProfileContext = React.createContext<AdminProfile | null>(null)
-
-export const useRootAdminProfile = () => React.useContext(RootAdminProfileContext)
 
 type Props = {
   children: ReactNode
   initialAdminProfile?: AdminProfile | null
-  initialAdminProfileShouldRefetch?: boolean
   initialLanguage?: SiteLanguage
 }
-
-export const resolveShouldRefetchAdminProfile = ({
-  shouldLoadAdminProfile,
-  isAdminRoute,
-  initialAdminProfile,
-  initialAdminProfileShouldRefetch,
-}: {
-  shouldLoadAdminProfile: boolean
-  isAdminRoute: boolean
-  initialAdminProfile: AdminProfile | null
-  initialAdminProfileShouldRefetch: boolean
-}): boolean =>
-  shouldLoadAdminProfile &&
-  (isAdminRoute ||
-    initialAdminProfile == null ||
-    initialAdminProfileShouldRefetch)
 
 export const isPublicBlogRoutePath = (pathname: string): boolean =>
   pathname === "/" ||
@@ -118,24 +98,22 @@ const RootLayout = ({
   return (
     <LanguageProvider initialLanguage={initialLanguage}>
       <ThemeProvider scheme={effectiveScheme} blogDesign={effectiveBlogDesign}>
-        <RootAdminProfileContext.Provider value={adminProfile}>
-          <SkipToMainNavigation />
-          {isStandaloneSurfaceRoute ? null : (
-            <Header fullWidth={false} blogTitle={headerBlogTitle} />
-          )}
-          <LayoutShell
-            id={isFullBleedRoute ? undefined : "main-content"}
-            tabIndex={isFullBleedRoute ? undefined : -1}
-            $fullBleed={isFullBleedRoute}
-          >
-            {children}
-          </LayoutShell>
-          {isFullBleedRoute ? null : (
-            <SiteFooterShell>
-              <Footer />
-            </SiteFooterShell>
-          )}
-        </RootAdminProfileContext.Provider>
+        <SkipToMainNavigation />
+        {isStandaloneSurfaceRoute ? null : (
+          <Header fullWidth={false} blogTitle={headerBlogTitle} />
+        )}
+        <LayoutShell
+          id={isFullBleedRoute ? undefined : "main-content"}
+          tabIndex={isFullBleedRoute ? undefined : -1}
+          $fullBleed={isFullBleedRoute}
+        >
+          {children}
+        </LayoutShell>
+        {isFullBleedRoute ? null : (
+          <SiteFooterShell>
+            <Footer />
+          </SiteFooterShell>
+        )}
       </ThemeProvider>
     </LanguageProvider>
   )

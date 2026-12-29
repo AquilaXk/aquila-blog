@@ -2,7 +2,6 @@ import type { GetStaticProps } from "next"
 import { CONFIG } from "site.config"
 import MetaConfig, { resolveMetadataImageUrl } from "src/components/MetaConfig"
 import { type AdminProfile, useAdminProfile } from "src/hooks/useAdminProfile"
-import type { PublicAdminProfileSource } from "src/libs/adminProfileSource"
 import { useLanguage, type SiteLanguage } from "src/libs/language"
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, STATIC_DEFAULT_OG_IMAGE_PATH } from "src/libs/og/ogUrl"
 import { buildAboutPageJsonLd } from "src/libs/seoJsonLd"
@@ -16,14 +15,12 @@ export const getStaticProps: GetStaticProps<AboutPageProps> = async () => {
   return {
     props: {
       initialAdminProfile,
-      initialAdminProfileSource: "published",
     },
   }
 }
 
 type AboutPageProps = {
   initialAdminProfile: AdminProfile | null
-  initialAdminProfileSource: PublicAdminProfileSource
   initialLanguage?: SiteLanguage
 }
 

@@ -149,6 +149,15 @@ const buildBreadcrumbJsonLd = (
   ],
 })
 
+export const resolvePostRawMarkdownPath = (post: TPost): string | undefined => {
+  if (resolvePrimaryPostType(post.type) !== "Post") return undefined
+  if (post.published === false || post.listed === false) return undefined
+  if (post.status?.includes("Private") || post.status?.includes("PublicOnDetail")) return undefined
+  const slug = typeof post.slug === "string" ? post.slug.trim().normalize("NFC") : ""
+  if (!slug || slug.includes("/") || slug.includes("..")) return undefined
+  return `/posts/${encodeURIComponent(slug)}.md`
+}
+
 export { normalizeExternalCanonicalUrl }
 
 export const buildPostDetailMetadata = (
@@ -168,6 +177,7 @@ export const buildPostDetailMetadata = (
     toIsoDate(post.modifiedAt) ?? toIsoDate(post.modifiedTime) ?? publishedDate
   const image = normalizePostImage(post)
   const rawType = resolvePrimaryPostType(post.type)
+  const alternateMarkdownUrl = resolvePostRawMarkdownPath(post)
 
   return {
     title: post.title,
@@ -180,6 +190,7 @@ export const buildPostDetailMetadata = (
     type: resolveOpenGraphType(rawType),
     url: selfCanonicalUrl,
     canonicalUrl,
+    ...(alternateMarkdownUrl ? { alternateMarkdownUrl } : {}),
     jsonLd: [
       buildBlogPostingJsonLd({
         post,

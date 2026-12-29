@@ -945,8 +945,9 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
   test("cleanroom light color palette preserves exact @radix-ui/colors@0.1.8 hex tokens and THIRD_PARTY_NOTICES lists sharp LQIP", () => {
     expect(colors.light.blue9).toBe("#0091ff")
     expect(colors.light.blue10).toBe("#0081f1")
-    expect(colors.light.accentLink).toBe("#0081f1")
+    expect(colors.light.accentLink).toBe("#155eef")
     expect(colors.light.indigo8).toBe("#8da4ef")
+    expect(colors.light.focusRing).toBe("#3a5ccc")
     expect(colors.light.red11).toBe("#cd2b31")
     expect(colors.light.green11).toBe("#18794e")
     expect(colors.light.orange10).toBe("#ed5f00")

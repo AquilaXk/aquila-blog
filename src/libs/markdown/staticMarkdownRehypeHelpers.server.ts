@@ -201,6 +201,7 @@ const enhanceHeadingNode = (
         className: ["aq-heading-anchor"],
         "data-heading-anchor": "true",
         "data-heading-id": allocatedId,
+        "data-i18n-key": "headingCopyAnchorAria",
         "aria-label": translations.ko.headingCopyAnchorAria,
         title: translations.ko.headingCopyAnchorAria,
       },
@@ -277,6 +278,8 @@ const enhanceLinkNode = (
             properties: {
               href: rawHref,
               "data-footnote-ref": "true",
+              "data-i18n-key": "markdownFootnoteRefPrefix",
+              "data-i18n-arg": numLabel,
               "aria-label": `각주 ${numLabel}`,
             },
             children: [{ type: "text", value: `[${numLabel}]` }],
@@ -319,6 +322,7 @@ const enhanceImageNode = (
       properties: {
         className: ["aq-image-blocked"],
         role: "img",
+        ...(alt ? {} : { "data-i18n-key": "markdownBlockedImage" }),
         "aria-label": alt || translations.ko.markdownBlockedImage,
       },
       children: [{ type: "text", value: alt || translations.ko.markdownBlockedImage }],
@@ -361,6 +365,7 @@ const wrapTableNode = (
           className: ["aq-table-scroll"],
           tabIndex: 0,
           role: "region",
+          "data-i18n-key": "markdownTableScrollAria",
           "aria-label": translations.ko.markdownTableScrollAria,
         },
         children: [child],

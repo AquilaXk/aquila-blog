@@ -1,8 +1,8 @@
+import { KO_COLLATOR } from "@shared/utils"
 import { splitCategoryDisplay } from "src/libs/utils"
 import type { TPost } from "src/types"
 
 const SERIES_ARCHIVE_MAX_TAGS = 3
-const KO_COLLATOR = new Intl.Collator("ko")
 
 export type SeriesArchiveItem = {
   id: string

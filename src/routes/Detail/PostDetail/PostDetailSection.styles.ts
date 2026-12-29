@@ -207,6 +207,28 @@ export const MobileSummaryBar = styled.div`
         font-weight: ${fontWeight.semibold};
       }
     }
+
+    a.mobileActionLink {
+      min-height: 44px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 6px;
+      border: 1px solid var(--aq-border);
+      background: var(--aq-surface);
+      color: var(--aq-text-secondary);
+      font-family: var(--aq-font-mono);
+      font-size: ${fontSize.xs};
+      font-weight: ${fontWeight.semibold};
+      text-decoration: none;
+
+      &:focus-visible {
+        outline: 2px solid var(--aq-focus-ring);
+        outline-offset: 2px;
+      }
+    }
   }
 `
 

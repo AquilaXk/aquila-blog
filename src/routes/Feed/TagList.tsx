@@ -1,4 +1,5 @@
 import styled from "@emotion/styled"
+import Link from "next/link"
 import { useRouter } from "next/router"
 import React, { memo, startTransition, useCallback, useMemo, useState } from "react"
 import { usePostsTotalCountQuery } from "src/hooks/usePostsTotalCountQuery"
@@ -179,6 +180,10 @@ const TagList: React.FC = () => {
               {desktopExpanded ? t("foldTags") : `${t("moreTags")} (+${hiddenDesktopTagCount})`}
             </button>
           )}
+          <Link href="/tags" className="archiveLink">
+            <span>{t("tagArchiveAllRssLink")}</span>
+            <span aria-hidden="true">→</span>
+          </Link>
         </div>
       </section>
 
@@ -223,6 +228,10 @@ const TagList: React.FC = () => {
             {!chipExpanded && <span className="count">(+{hiddenChipTagCount})</span>}
           </button>
         )}
+        <Link href="/tags" className="chipArchiveLink">
+          <span>{t("tagArchiveAllRssLink")}</span>
+          <span aria-hidden="true">→</span>
+        </Link>
       </div>
     </StyledWrapper>
   )
@@ -272,7 +281,7 @@ const StyledWrapper = styled.div`
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.25rem 0;
+    padding: 0.25rem 0.75rem;
     border: 0;
     background: transparent;
     color: var(--aq-text);
@@ -406,10 +415,39 @@ const StyledWrapper = styled.div`
     }
   }
 
+  .archiveLink {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-top: 0.75rem;
+    padding: 0.5rem 0.75rem 0.25rem;
+    border-top: 1px solid var(--aq-border);
+    color: var(--aq-muted);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+    text-decoration: none;
+    flex-shrink: 0;
+    transition: color 120ms ease;
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--aq-accent-link, var(--aq-accent));
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--aq-focus-ring);
+      outline-offset: 2px;
+      border-radius: 0.25rem;
+    }
+  }
+
   @media (pointer: coarse) {
     .allPostsButton,
     .desktopList button,
-    .toggleButton {
+    .toggleButton,
+    .archiveLink {
       min-height: ${MOBILE_TOUCH_TARGET_MIN_PX}px;
     }
   }
@@ -467,6 +505,31 @@ const StyledWrapper = styled.div`
 
   .chipRail .chipToggle {
     background: var(--aq-surface-subtle);
+  }
+
+  .chipRail .chipArchiveLink {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: ${MOBILE_TOUCH_TARGET_MIN_PX}px;
+    padding: 0.25rem 0.65rem;
+    border-radius: 0.25rem;
+    color: var(--aq-accent-link, var(--aq-accent));
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--aq-focus-ring);
+      outline-offset: 2px;
+    }
   }
 
   @media (min-width: ${FEED_TAG_RAIL_DESKTOP_MIN_PX}px) {

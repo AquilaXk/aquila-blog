@@ -225,7 +225,8 @@ export const renderStaticPostMarkdownToHtml = async ({
         .map((refId, idx) => {
           const suffix = refIds.length > 1 ? `<sup>${idx + 1}</sup>` : ""
           const ariaLabel = refIds.length > 1 ? `본문으로 돌아가기 (${idx + 1})` : "본문으로 돌아가기"
-          return `<a class="aq-footnote-backref" data-footnote-backref="true" href="#${escapeHtmlAttr(refId)}" aria-label="${escapeHtmlAttr(ariaLabel)}">↩${suffix}</a>`
+          const argAttr = refIds.length > 1 ? ` data-i18n-arg="${idx + 1}"` : ""
+          return `<a class="aq-footnote-backref" data-footnote-backref="true" data-i18n-key="markdownFootnoteBackrefAria"${argAttr} href="#${escapeHtmlAttr(refId)}" aria-label="${escapeHtmlAttr(ariaLabel)}">↩${suffix}</a>`
         })
         .join(" ")
       footnoteItems.push(
@@ -233,7 +234,7 @@ export const renderStaticPostMarkdownToHtml = async ({
       )
     }
     htmlParts.push(
-      `<section class="aq-footnotes" aria-labelledby="aq-footnotes-heading"><h2 id="aq-footnotes-heading">각주</h2><ol>${footnoteItems.join("")}</ol></section>`
+      `<section class="aq-footnotes" aria-labelledby="aq-footnotes-heading"><h2 id="aq-footnotes-heading" data-i18n-key="markdownFootnotesHeading">각주</h2><ol>${footnoteItems.join("")}</ol></section>`
     )
   }
 

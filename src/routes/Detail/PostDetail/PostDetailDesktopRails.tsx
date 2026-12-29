@@ -3,8 +3,6 @@ import Link from "next/link"
 import AppIcon from "src/components/icons/AppIcon"
 import ProfileImage from "src/components/ProfileImage"
 import { useLanguage } from "src/libs/language"
-import { toCanonicalPostPath } from "src/libs/utils/postPath"
-import type { TPost } from "src/types"
 import type { TocItem } from "./PostDetailTocModel"
 
 export type ShareFeedback = "copied" | "shared" | "failed" | null
@@ -61,7 +59,7 @@ export const RightTocRail = memo(function RightTocRail({
 }: RightTocRailProps) {
   const { t } = useLanguage()
   return (
-    <aside ref={railRef as Ref<HTMLElement>} className="rightRail" data-hybrid-active={active} aria-hidden={!showStickyToc}>
+    <div ref={railRef as Ref<HTMLDivElement>} className="rightRail" data-hybrid-active={active} aria-hidden={!showStickyToc}>
       {showStickyToc ? (
         <nav ref={innerRef as Ref<HTMLElement>} className="rightRailInner" aria-label={t("postTocLabel")}>
           <div className="rightRailHead">
@@ -120,7 +118,7 @@ export const RightTocRail = memo(function RightTocRail({
           </ol>
         </nav>
       ) : null}
-    </aside>
+    </div>
   )
 })
 
@@ -132,8 +130,7 @@ export type PostLayoutSidebarProps = {
   isPostType: boolean
   shareFeedback: ShareFeedback
   onSharePost: () => void
-  previousPost: TPost | null
-  nextPost: TPost | null
+  rawMarkdownPath?: string
   railRef: RefObject<HTMLElement | null>
   innerRef: RefObject<HTMLElement | null>
   listRef: RefObject<HTMLOListElement | null>
@@ -156,8 +153,7 @@ export const PostLayoutSidebar = memo(function PostLayoutSidebar({
   isPostType,
   shareFeedback,
   onSharePost,
-  previousPost,
-  nextPost,
+  rawMarkdownPath,
   railRef,
   innerRef,
   listRef,
@@ -181,7 +177,7 @@ export const PostLayoutSidebar = memo(function PostLayoutSidebar({
       : ""
 
   return (
-    <aside className="postSidebar">
+    <aside className="postSidebar" aria-label={t("postSidebarAria")}>
       <dl className="sidebarAuthorList">
         <dt className="srOnly">{t("metaAuthor")}</dt>
         <dd className="sidebarAuthorRow">
@@ -247,28 +243,17 @@ export const PostLayoutSidebar = memo(function PostLayoutSidebar({
                     : t("postShareAction")}
                 </span>
               </button>
+              {rawMarkdownPath ? (
+                <a
+                  href={rawMarkdownPath}
+                  className="sidebarActionButton"
+                  aria-label={t("postRawMarkdownAria")}
+                  data-ui="raw-markdown-link"
+                >
+                  <span>{t("postRawMarkdownAction")}</span>
+                </a>
+              ) : null}
             </div>
-          </div>
-        ) : null}
-
-        {previousPost || nextPost ? (
-          <div className="sidebarSection sidebarAdjacentGroup">
-            {previousPost ? (
-              <div>
-                <h2 className="sidebarHeading">{isEnglish ? "Previous Article" : "이전 글"}</h2>
-                <Link href={toCanonicalPostPath(previousPost.id, previousPost.slug)} className="sidebarAdjacentLink">
-                  {previousPost.title || (isEnglish ? "Untitled" : "제목 없음")}
-                </Link>
-              </div>
-            ) : null}
-            {nextPost ? (
-              <div>
-                <h2 className="sidebarHeading">{isEnglish ? "Next Article" : "다음 글"}</h2>
-                <Link href={toCanonicalPostPath(nextPost.id, nextPost.slug)} className="sidebarAdjacentLink">
-                  {nextPost.title || (isEnglish ? "Untitled" : "제목 없음")}
-                </Link>
-              </div>
-            ) : null}
           </div>
         ) : null}
       </div>

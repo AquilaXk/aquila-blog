@@ -11,6 +11,7 @@ import EasySubwayRouteSpecTable from "src/routes/EasySubway/EasySubwayRouteSpecT
 import EasySubwayTechSpecGrid from "src/routes/EasySubway/EasySubwayTechSpecGrid"
 import useScrollReveal from "src/routes/EasySubway/useScrollReveal"
 import {
+  BLOG_URL,
   COMPANY_SURFACE,
   COMPANY_URL,
   CONTACT_MAILTO,
@@ -133,9 +134,11 @@ export const EasySubwayCopyEmailButton: React.FC<{
 
 type Props = {
   surfaceUrl: string
+  language?: "ko" | "en"
 }
 
-const EasySubwayPageView: React.FC<Props> = ({ surfaceUrl }) => {
+const EasySubwayPageView: React.FC<Props> = ({ surfaceUrl, language = "ko" }) => {
+  const isEn = language === "en"
   const surfaceRef = useScrollReveal<HTMLDivElement>()
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle")
   const copyResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -209,6 +212,62 @@ const EasySubwayPageView: React.FC<Props> = ({ surfaceUrl }) => {
       </S.SurfaceHeader>
 
       <main id="main-content" tabIndex={-1}>
+        <nav
+          aria-label={isEn ? "Breadcrumb" : "현재 위치"}
+          data-ui="surface-breadcrumb"
+          style={{
+            maxWidth: "74rem",
+            margin: "0 auto",
+            padding: "0.75rem 1.5rem 0",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "0.4rem",
+            fontSize: "0.875rem",
+            color: "var(--aq-muted)",
+          }}
+        >
+          <a href={BLOG_URL} style={{ color: "var(--aq-accent-link, var(--aq-accent))", fontWeight: 600 }}>
+            ← AquilaLog
+          </a>
+          <span aria-hidden="true">/</span>
+          <a href={COMPANY_URL} style={{ color: "var(--aq-text-secondary)", fontWeight: 500 }}>
+            {isEn ? "Projects" : "프로젝트들"}
+          </a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page" style={{ color: "var(--aq-text)", fontWeight: 600 }}>
+            {PRODUCT_SURFACE.name}
+          </span>
+        </nav>
+        {isEn ? (
+          <div
+            role="note"
+            data-ui="surface-language-notice"
+            style={{
+              maxWidth: "74rem",
+              margin: "0.625rem auto 0",
+              padding: "0.625rem 1.25rem",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "0.5rem 1rem",
+              borderRadius: "0.5rem",
+              border: "1px solid var(--aq-border)",
+              background: "var(--aq-surface-subtle)",
+              color: "var(--aq-text-secondary)",
+              fontSize: "0.875rem",
+            }}
+          >
+            <span>
+              <strong style={{ marginRight: "0.5rem", color: "var(--aq-text)" }}>KR</strong>
+              This showcase page is currently provided in Korean.
+            </span>
+            <a href={BLOG_URL} style={{ color: "var(--aq-accent-link, var(--aq-accent))", fontWeight: 600 }}>
+              Back to AquilaLog →
+            </a>
+          </div>
+        ) : null}
         <S.GridBand $lines>
           <S.GridContainer $flush>
             <S.HeroShell>

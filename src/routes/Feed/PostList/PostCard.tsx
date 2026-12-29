@@ -108,6 +108,19 @@ const PostCard: React.FC<Props> = ({
 
   const displaySummary =
     (searchQuery && "matchedSnippet" in data && data.matchedSnippet) || data.summary
+  const readingMinutes =
+    typeof data.readingMinutes === "number" &&
+    Number.isFinite(data.readingMinutes) &&
+    data.readingMinutes > 0
+      ? Math.max(1, Math.trunc(data.readingMinutes))
+      : null
+  const readingMinutesCopy = readingMinutes
+    ? isEn
+      ? `${readingMinutes}${t("postReadingMinutes")}`
+      : `약 ${readingMinutes}${t("postReadingMinutes")}`
+    : ""
+  const seriesName = typeof data.seriesName === "string" ? data.seriesName.trim() : ""
+  const canLinkSeries = Boolean(seriesName && data.listed !== false)
 
   return (
     <StyledWrapper data-layout={layout} data-ui="feed-post-card">
@@ -116,6 +129,24 @@ const PostCard: React.FC<Props> = ({
           <dt className="srOnly">{t("metaDate")}</dt>
           <dd className="publishedDate meta">
             {createdAtText ? <time dateTime={rawDate}>{createdAtText}</time> : null}
+            {readingMinutesCopy ? (
+              <>
+                {createdAtText ? <span className="metaSep" aria-hidden="true">·</span> : null}
+                <span className="readingTime">{readingMinutesCopy}</span>
+              </>
+            ) : null}
+            {seriesName ? (
+              canLinkSeries ? (
+                <Link
+                  href={`/series#${encodeURIComponent(seriesName)}`}
+                  className="seriesBadge"
+                >
+                  {seriesName}
+                </Link>
+              ) : (
+                <span className="seriesBadge">{seriesName}</span>
+              )
+            ) : null}
           </dd>
         </dl>
         <div className="contentBlock">
@@ -146,6 +177,7 @@ const PostCard: React.FC<Props> = ({
                     href={`/?tag=${encodeURIComponent(tag)}`}
                     className="tagLink"
                   >
+                    <span className="tagHash" aria-hidden="true">#</span>
                     {tag}
                   </Link>
                 ))}
@@ -196,11 +228,53 @@ const StyledWrapper = styled.div`
 
   .publishedDate {
     margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.5rem;
     font-size: 0.875rem;
     line-height: 1.25rem;
     font-weight: 500;
     color: var(--aq-muted);
     font-variant-numeric: tabular-nums;
+  }
+
+  .metaSep {
+    color: var(--aq-subtle);
+  }
+
+  .readingTime {
+    white-space: nowrap;
+  }
+
+  .seriesBadge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.5rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface-subtle);
+    color: var(--aq-accent-link, var(--aq-accent));
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+    transition: border-color 120ms ease, background-color 120ms ease;
+
+    &:hover {
+      border-color: var(--aq-accent-link, var(--aq-accent));
+      background: var(--aq-accent-muted);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--aq-focus-ring);
+      outline-offset: 2px;
+    }
+
+    @media (pointer: coarse) {
+      min-height: 36px;
+      padding: 0.125rem 0.625rem;
+    }
   }
 
   .sortMetric {
@@ -273,33 +347,43 @@ const StyledWrapper = styled.div`
   .tagRow {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 0.75rem;
-    margin-top: 0.125rem;
+    gap: 0.35rem 0.5rem;
+    margin-top: 0.2rem;
   }
 
   .tagLink {
     display: inline-flex;
     align-items: center;
-    font-size: 0.875rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface-subtle);
+    font-size: 0.75rem;
     line-height: 1.25rem;
     font-weight: 500;
     color: var(--aq-text-secondary);
     text-decoration: none;
-    transition: color 120ms ease;
+    transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+
+    .tagHash {
+      color: var(--aq-muted);
+      margin-right: 0.1rem;
+    }
 
     &:hover {
+      border-color: var(--aq-border-strong);
+      background: var(--aq-surface);
       color: var(--aq-accent-link, var(--aq-accent));
     }
 
     &:focus-visible {
       outline: 2px solid var(--aq-focus-ring);
       outline-offset: 2px;
-      border-radius: 2px;
     }
 
     @media (pointer: coarse) {
       min-height: 44px;
-      padding: 0 0.25rem;
+      padding: 0 0.625rem;
     }
   }
 

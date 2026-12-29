@@ -91,13 +91,14 @@ const balancedLightGray = {
 } as const
 
 const semanticLight = {
-  accentLink: blue.blue10,
+  accentLink: "#155eef",
   accentControl: "#155eef",
   accentControlHover: blue.blue10,
   accentControlText: "#ffffff",
   accentSurfaceSubtle: blue.blue3,
   accentSurfaceStrong: blue.blue4,
   accentBorder: blue.blue8,
+  focusRing: indigo.indigo10,
   statusSuccessSurface: green.green3,
   statusSuccessBorder: green.green7,
   statusSuccessText: green.green11,

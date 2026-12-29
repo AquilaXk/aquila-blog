@@ -46,7 +46,7 @@ test.describe("Benchmark audit P0-P2 regression suite", () => {
     expect(html).toContain('data-footnote-backref="true"')
     expect(html).toContain('href="#aq-footnote-ref-1-1"')
     expect(html).toContain('href="#aq-footnote-ref-1-2"')
-    expect(html).toContain('<h2 id="aq-footnotes-heading">각주</h2>')
+    expect(html).toContain('<h2 id="aq-footnotes-heading" data-i18n-key="markdownFootnotesHeading">각주</h2>')
 
     expect(html).toContain('class="aq-image-frame aq-image-figure" data-align="center" data-width-mode="custom" style="--aq-image-width:600px"')
     expect(html).toContain("<figcaption>캡션 문구</figcaption>")

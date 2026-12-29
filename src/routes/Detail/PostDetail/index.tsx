@@ -44,6 +44,7 @@ import type { PostDetailCommentsSectionProps } from "./PostDetailCommentsSection
 import { useLanguage } from "src/libs/language"
 import { RecoverableSurfaceBoundary } from "src/components/error/ErrorBoundary"
 import StaticPostHtmlRenderer from "src/libs/markdown/StaticPostHtmlRenderer"
+import { resolvePostRawMarkdownPath } from "./postDetailMetadataModel"
 
 export { INITIAL_RAIL_UI_STATE, type RailUiState }
 
@@ -270,6 +271,7 @@ const PostDetail: React.FC<PostDetailProps> = ({
     typeof data.readingMinutes === "number" && Number.isFinite(data.readingMinutes) && data.readingMinutes > 0
       ? Math.max(1, Math.trunc(data.readingMinutes))
       : 1
+  const rawMarkdownPath = resolvePostRawMarkdownPath(data)
 
   return (
     <StyledWrapper data-sticky-rail-safe="true">
@@ -307,8 +309,7 @@ const PostDetail: React.FC<PostDetailProps> = ({
             isPostType={isPostType}
             shareFeedback={shareFeedback}
             onSharePost={handleSharePost}
-            previousPost={adjacentPosts.previousPost}
-            nextPost={adjacentPosts.nextPost}
+            rawMarkdownPath={rawMarkdownPath}
             railRef={rightRailRef}
             innerRef={rightRailInnerRef}
             listRef={rightTocListRef}
@@ -328,6 +329,7 @@ const PostDetail: React.FC<PostDetailProps> = ({
               <MobileSummaryActions
                 shareFeedback={shareFeedback}
                 onSharePost={handleSharePost}
+                rawMarkdownPath={rawMarkdownPath}
               />
             ) : null}
             {showStickyToc ? (

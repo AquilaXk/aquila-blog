@@ -107,6 +107,7 @@ export const semanticColors = (theme: Theme) => ({
   accentText: theme.colors.accentControlText,
   accentLink: theme.colors.accentLink,
   accentSurface: theme.colors.accentSurfaceSubtle,
+  focusRing: theme.colors.focusRing,
   danger: theme.colors.statusDangerText,
   dangerSurface: theme.colors.statusDangerSurface,
   success: theme.colors.statusSuccessText,

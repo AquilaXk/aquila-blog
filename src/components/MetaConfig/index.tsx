@@ -23,6 +23,7 @@ export type MetaConfigProps = {
   url: string
   robots?: string
   canonicalUrl?: string | null
+  alternateMarkdownUrl?: string
   jsonLd?: Array<Record<string, unknown>>
   siteName?: string
 }
@@ -159,6 +160,9 @@ const MetaConfig: React.FC<MetaConfigProps> = (props) => {
       <meta charSet="UTF-8" />
       <meta name="description" content={props.description} />
       {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+      {props.alternateMarkdownUrl && (
+        <link rel="alternate" type="text/markdown" href={props.alternateMarkdownUrl} />
+      )}
       <meta property="og:type" content={ogType} />
       <meta property="og:title" content={props.title} />
       <meta property="og:description" content={props.description} />

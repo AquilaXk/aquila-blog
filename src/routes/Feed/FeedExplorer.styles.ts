@@ -53,7 +53,7 @@ export const ExplorerCard = styled.section`
 
   .sortTrigger {
     min-height: 36px;
-    border: 1px solid var(--aq-border);
+    border: 1px solid var(--aq-border-strong);
     border-radius: 6px;
     background: var(--aq-surface);
     display: inline-flex;
@@ -82,7 +82,7 @@ export const ExplorerCard = styled.section`
   }
 
   .sortTrigger:focus-visible {
-    border-color: var(--aq-border-strong);
+    border-color: var(--aq-accent);
     color: var(--aq-text);
     outline: 2px solid var(--aq-focus-ring);
     outline-offset: 2px;

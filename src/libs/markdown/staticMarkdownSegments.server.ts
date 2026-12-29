@@ -36,6 +36,20 @@ import type { PostRenderedImageMetadata } from "src/types"
 
 export { CALLOUT_TITLES_KO }
 
+const CALLOUT_TITLE_I18N_KEYS: Record<CalloutKind, string> = {
+  summary: "calloutTitleSummary",
+  info: "calloutTitleInfo",
+  tip: "calloutTitleTip",
+  warning: "calloutTitleWarning",
+  danger: "calloutTitleDanger",
+  example: "calloutTitleExample",
+  outline: "calloutTitleOutline",
+  important: "calloutTitleImportant",
+  success: "calloutTitleSuccess",
+  question: "calloutTitleQuestion",
+  quote: "calloutTitleQuote",
+}
+
 const CHEVRON_SHAPES: readonly SvgShapeSpec[] = [{ tag: "path", d: "m6 9 6 6 6-6" }]
 
 const serializeShapes = (shapes: readonly SvgShapeSpec[]): string =>
@@ -97,8 +111,10 @@ export const buildCalloutHastElement = ({
   defaultCollapsed?: boolean
   assetCollector?: PostStaticAssetCollector
 }): StaticHastNode => {
+  const hasCustomTitle = Boolean(title)
   const resolvedTitle = title || CALLOUT_TITLES_KO[kind]
   const plainTitle = stripInlineTitleMarkdown(resolvedTitle) || CALLOUT_TITLES_KO[kind]
+  const defaultTitleKey = hasCustomTitle ? undefined : CALLOUT_TITLE_I18N_KEYS[kind]
   const iconNode: StaticHastNode = {
     type: "element",
     tagName: "span",
@@ -112,7 +128,10 @@ export const buildCalloutHastElement = ({
   const titleNode: StaticHastNode = {
     type: "element",
     tagName: "strong",
-    properties: { className: ["aq-callout-title"] },
+    properties: {
+      className: ["aq-callout-title"],
+      ...(defaultTitleKey ? { "data-i18n-key": defaultTitleKey } : {}),
+    },
     children: renderInlineTitleToHast(resolvedTitle),
   }
   const bodyNode: StaticHastNode | null =
@@ -166,6 +185,7 @@ export const buildCalloutHastElement = ({
       className: ["aq-callout", "aq-callout-box", "aq-admonition", `aq-admonition-${kind}`],
       "data-callout": kind,
       "data-has-title": "true",
+      ...(defaultTitleKey ? { "data-i18n-key": defaultTitleKey } : {}),
       ariaLabel: plainTitle,
     },
     children: [
@@ -406,7 +426,8 @@ export const renderStaticSegmentToHtml = async ({
     case "toggle": {
       const innerHtml = segment.content ? await renderContainerBody(segment.content) : ""
       const titleHtml = renderInlineTitleToHtml(segment.title || translations.ko.markdownToggleLabel)
-      return `<details class="aq-toggle"><summary><span class="aq-toggle__caret" aria-hidden="true">${chevronSvg}</span><span class="aq-toggle__title">${titleHtml}</span></summary>${innerHtml ? `<div class="aq-toggle__body">${innerHtml}</div>` : ""}</details>`
+      const i18nAttr = segment.title ? "" : ' data-i18n-key="markdownToggleLabel"'
+      return `<details class="aq-toggle"><summary><span class="aq-toggle__caret" aria-hidden="true">${chevronSvg}</span><span class="aq-toggle__title"${i18nAttr}>${titleHtml}</span></summary>${innerHtml ? `<div class="aq-toggle__body">${innerHtml}</div>` : ""}</details>`
     }
 
     case "callout": {
@@ -414,14 +435,18 @@ export const renderStaticSegmentToHtml = async ({
       const iconSvg = assetCollector
         ? assetCollector.useIcon(toCalloutSpriteIconId(segment.kind), { size: 18 })
         : renderSvgIcon(serializeShapes(CALLOUT_ICON_SHAPES[segment.kind]), 18)
+      const hasCustomTitle = Boolean(segment.title)
       const titleText = segment.title || CALLOUT_TITLES_KO[segment.kind]
       const plainTitle = stripInlineTitleMarkdown(titleText) || CALLOUT_TITLES_KO[segment.kind]
       const renderedTitle = renderInlineTitleToHtml(titleText)
+      const titleI18nAttr = hasCustomTitle
+        ? ""
+        : ` data-i18n-key="${CALLOUT_TITLE_I18N_KEYS[segment.kind]}"`
       if (segment.foldable) {
         const openAttr = segment.defaultCollapsed ? "" : " open"
-        return `<details class="aq-callout aq-callout-box aq-admonition aq-admonition-${segment.kind}" data-callout="${segment.kind}" data-callout-foldable="true"${openAttr}><summary class="aq-callout-head aq-callout-header"><span class="aq-callout-emoji" aria-hidden="true">${iconSvg}</span><strong class="aq-callout-title">${renderedTitle}</strong><span class="aq-callout-fold-chevron" aria-hidden="true">${chevronSvg}</span></summary>${innerHtml ? `<div class="aq-callout-box-text aq-callout-body aq-callout-content">${innerHtml}</div>` : ""}</details>`
+        return `<details class="aq-callout aq-callout-box aq-admonition aq-admonition-${segment.kind}" data-callout="${segment.kind}" data-callout-foldable="true"${openAttr}><summary class="aq-callout-head aq-callout-header"><span class="aq-callout-emoji" aria-hidden="true">${iconSvg}</span><strong class="aq-callout-title"${titleI18nAttr}>${renderedTitle}</strong><span class="aq-callout-fold-chevron" aria-hidden="true">${chevronSvg}</span></summary>${innerHtml ? `<div class="aq-callout-box-text aq-callout-body aq-callout-content">${innerHtml}</div>` : ""}</details>`
       }
-      return `<aside class="aq-callout aq-callout-box aq-admonition aq-admonition-${segment.kind}" data-callout="${segment.kind}" data-has-title="true" aria-label="${escapeHtmlAttr(plainTitle)}"><div class="aq-callout-head" data-has-title="true"><span class="aq-callout-emoji" aria-hidden="true">${iconSvg}</span><strong class="aq-callout-title">${renderedTitle}</strong></div>${innerHtml ? `<div class="aq-callout-box-text aq-callout-body aq-callout-content">${innerHtml}</div>` : ""}</aside>`
+      return `<aside class="aq-callout aq-callout-box aq-admonition aq-admonition-${segment.kind}" data-callout="${segment.kind}" data-has-title="true"${titleI18nAttr} aria-label="${escapeHtmlAttr(plainTitle)}"><div class="aq-callout-head" data-has-title="true"><span class="aq-callout-emoji" aria-hidden="true">${iconSvg}</span><strong class="aq-callout-title"${titleI18nAttr}>${renderedTitle}</strong></div>${innerHtml ? `<div class="aq-callout-box-text aq-callout-body aq-callout-content">${innerHtml}</div>` : ""}</aside>`
     }
 
     case "bookmark": {
@@ -431,13 +456,15 @@ export const renderStaticSegmentToHtml = async ({
       const rawThumb = segment.thumbnailUrl || ""
       const thumbSrc =
         normalizePublicPostImageUrl(rawThumb) || normalizePublicExternalThumbnailUrl(rawThumb)
+      const bookmarkDefaultI18n =
+        !segment.title && !safeUrl ? ' data-i18n-key="markdownBookmarkLabel"' : ""
       const inner = [
         `<div class="aq-link-card-copy">`,
         `<div class="aq-link-card-meta"><span class="aq-link-card-favicon" aria-hidden="true">${globeSvg}</span>`,
         providerLabel ? `<small>${escapeHtmlText(providerLabel)}</small>` : "",
         safeUrl ? `<span class="aq-card-external-icon" aria-hidden="true">${arrowUpRightSvg}</span>` : "",
         `</div>`,
-        `<strong>${escapeHtmlText(segment.title || safeUrl || translations.ko.markdownBookmarkLabel)}</strong>`,
+        `<strong${bookmarkDefaultI18n}>${escapeHtmlText(segment.title || safeUrl || translations.ko.markdownBookmarkLabel)}</strong>`,
         segment.description ? `<p>${escapeHtmlText(segment.description)}</p>` : "",
         safeUrl ? `<span>${escapeHtmlText(safeUrl)}</span>` : "",
         `</div>`,
@@ -459,10 +486,11 @@ export const renderStaticSegmentToHtml = async ({
       const providerLabel =
         segment.provider || segment.siteName || (safeUrl ? inferLinkProvider(safeUrl) : "")
       const title = segment.title || translations.ko.markdownEmbedLabel
+      const titleI18n = segment.title ? "" : ' data-i18n-key="markdownEmbedLabel"'
       const frameOrFallback = previewUrl
         ? `<div class="aq-embed-frame"><iframe src="${escapeHtmlAttr(previewUrl)}" title="${escapeHtmlAttr(title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
-        : `<div class="aq-embed-fallback"><p>${escapeHtmlText(translations.ko.markdownEmbedFallback)}</p></div>`
-      return `<div class="aq-embed-card"${safeUrl ? "" : ' data-disabled="true"'}><div class="aq-embed-header"><div class="aq-embed-copy">${providerLabel ? `<small>${escapeHtmlText(providerLabel)}</small>` : ""}<strong>${escapeHtmlText(title)}</strong></div>${safeUrl ? `<a href="${escapeHtmlAttr(safeUrl)}" target="_blank" rel="noopener noreferrer"><span>${escapeHtmlText(translations.ko.markdownEmbedOpenSource)}</span>${arrowUpRightSvg}</a>` : ""}</div>${frameOrFallback}${segment.caption ? `<p class="aq-embed-caption">${escapeHtmlText(segment.caption)}</p>` : ""}</div>`
+        : `<div class="aq-embed-fallback"><p data-i18n-key="markdownEmbedFallback">${escapeHtmlText(translations.ko.markdownEmbedFallback)}</p></div>`
+      return `<div class="aq-embed-card"${safeUrl ? "" : ' data-disabled="true"'}><div class="aq-embed-header"><div class="aq-embed-copy">${providerLabel ? `<small>${escapeHtmlText(providerLabel)}</small>` : ""}<strong${titleI18n}>${escapeHtmlText(title)}</strong></div>${safeUrl ? `<a href="${escapeHtmlAttr(safeUrl)}" target="_blank" rel="noopener noreferrer"><span data-i18n-key="markdownEmbedOpenSource">${escapeHtmlText(translations.ko.markdownEmbedOpenSource)}</span>${arrowUpRightSvg}</a>` : ""}</div>${frameOrFallback}${segment.caption ? `<p class="aq-embed-caption">${escapeHtmlText(segment.caption)}</p>` : ""}</div>`
     }
 
     case "file": {
@@ -480,7 +508,8 @@ export const renderStaticSegmentToHtml = async ({
           : safeUrl && isVideo
             ? `<div class="aq-media-player"><video controls preload="metadata" src="${escapeHtmlAttr(safeUrl)}"></video></div>`
             : ""
-      const body = `<div class="aq-file-card-main"><span class="aq-file-card-icon" aria-hidden="true">${fileDownSvg}</span><div class="aq-link-card-copy">${meta ? `<small>${escapeHtmlText(meta)}</small>` : ""}<strong>${escapeHtmlText(segment.name || translations.ko.markdownAttachmentLabel)}</strong>${safeUrl ? `<span>${escapeHtmlText(safeUrl)}</span>` : ""}</div></div>${safeUrl ? `<span class="aq-card-external-icon" aria-hidden="true">${arrowUpRightSvg}</span>` : ""}`
+      const fileTitleI18n = segment.name ? "" : ' data-i18n-key="markdownAttachmentLabel"'
+      const body = `<div class="aq-file-card-main"><span class="aq-file-card-icon" aria-hidden="true">${fileDownSvg}</span><div class="aq-link-card-copy">${meta ? `<small>${escapeHtmlText(meta)}</small>` : ""}<strong${fileTitleI18n}>${escapeHtmlText(segment.name || translations.ko.markdownAttachmentLabel)}</strong>${safeUrl ? `<span>${escapeHtmlText(safeUrl)}</span>` : ""}</div></div>${safeUrl ? `<span class="aq-card-external-icon" aria-hidden="true">${arrowUpRightSvg}</span>` : ""}`
       const desc = segment.description ? `<p>${escapeHtmlText(segment.description)}</p>` : ""
       if (!safeUrl) {
         return `<div class="aq-file-card" data-disabled="true" aria-disabled="true"><div class="aq-file-card__body">${body}</div>${desc}</div>`
@@ -501,7 +530,8 @@ export const renderStaticSegmentToHtml = async ({
       const safeSrc = normalizePublicPostImageUrl(segment.src)
       const alt = segment.alt || ""
       if (!safeSrc) {
-        return `<span class="aq-image-blocked" role="img" aria-label="${escapeHtmlAttr(alt || translations.ko.markdownBlockedImage)}">${escapeHtmlText(alt || translations.ko.markdownBlockedImage)}</span>`
+        const blockedI18n = alt ? "" : ' data-i18n-key="markdownBlockedImage"'
+        return `<span class="aq-image-blocked" role="img"${blockedI18n} aria-label="${escapeHtmlAttr(alt || translations.ko.markdownBlockedImage)}">${escapeHtmlText(alt || translations.ko.markdownBlockedImage)}</span>`
       }
       const meta = resolveStaticRenderedImageMeta(safeSrc, imageMetadata)
       const width = segment.widthPx ?? meta?.width

@@ -114,7 +114,7 @@ export const QuickSearchDialog = styled("dialog", {
     line-height: 1;
     cursor: pointer;
 
-    @media (pointer: coarse) {
+    @media (max-width: ${layoutBreakpoint.navCompact}px), (pointer: coarse) {
       min-width: ${control.lg}px;
       min-height: ${control.lg}px;
       padding: 0 0.625rem;
@@ -145,6 +145,135 @@ export const QuickSearchDialog = styled("dialog", {
     text-align: center;
     color: var(--aq-muted);
     font-size: 0.875rem;
+  }
+
+  .qsChoseongHint {
+    margin: 0;
+    padding: 0.25rem 0.75rem 0.5rem;
+    color: var(--aq-muted);
+    font-size: 0.75rem;
+    line-height: 1.4;
+  }
+
+  .qsChipsSection {
+    padding: 0.375rem 0.5rem 0.5rem;
+    border-bottom: 1px solid var(--aq-border);
+  }
+
+  .qsChipsHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.375rem;
+  }
+
+  .qsChipsTitle {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--aq-muted);
+  }
+
+  .qsChipsClearBtn {
+    border: 0;
+    background: transparent;
+    color: var(--aq-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.125rem 0.25rem;
+    border-radius: 0.25rem;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--aq-text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--aq-focus-ring);
+      outline-offset: 2px;
+    }
+  }
+
+  .qsChipRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .qsRecentChip {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--aq-border);
+    border-radius: 9999px;
+    background: var(--aq-surface-subtle);
+    overflow: hidden;
+  }
+
+  .qsChipBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 28px;
+    padding: 0.15rem 0.6rem;
+    border: 0;
+    background: transparent;
+    color: var(--aq-text-secondary);
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--aq-accent-link, var(--aq-accent));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--aq-focus-ring);
+      outline-offset: -2px;
+    }
+
+    @media (pointer: coarse) {
+      min-height: ${control.lg}px;
+      padding: 0.25rem 0.75rem;
+    }
+  }
+
+  .qsTagChipBtn {
+    border: 1px solid var(--aq-border);
+    border-radius: 9999px;
+    background: var(--aq-surface);
+
+    &:hover {
+      border-color: var(--aq-border-strong);
+      background: var(--aq-surface-subtle);
+    }
+  }
+
+  .qsChipRemoveBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 28px;
+    padding: 0 0.35rem 0 0.15rem;
+    border: 0;
+    background: transparent;
+    color: var(--aq-muted);
+    font-size: 0.75rem;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--aq-text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--aq-focus-ring);
+      outline-offset: -2px;
+    }
+
+    @media (pointer: coarse) {
+      min-width: ${control.lg}px;
+      min-height: ${control.lg}px;
+    }
   }
 
   .qsGroup {

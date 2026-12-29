@@ -1,3 +1,4 @@
+import { KO_COLLATOR } from "@shared/utils"
 import { useQuery } from "src/libs/react-query"
 import { queryKey } from "src/constants/queryKey"
 import { getStaticTagCounts } from "src/libs/staticContent/staticSearchClient"
@@ -9,8 +10,6 @@ type TagsQueryData = {
   tagEntries: TagEntry[]
   totalCount: number
 }
-
-const KO_COLLATOR = new Intl.Collator("ko")
 
 const toTagsQueryData = (tagCounts: Record<string, number>): TagsQueryData => {
   const tagEntries = Object.entries(tagCounts).sort((a, b) => {

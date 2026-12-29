@@ -34,13 +34,15 @@ export const resolveMobileShareButtonLabel = (
 export type MobileSummaryActionsProps = {
   shareFeedback: ShareFeedback
   onSharePost: () => void
+  rawMarkdownPath?: string
 }
 
 export const MobileSummaryActions = memo(function MobileSummaryActions({
   shareFeedback,
   onSharePost,
+  rawMarkdownPath,
 }: MobileSummaryActionsProps) {
-  const { language } = useLanguage()
+  const { language, t } = useLanguage()
   const isEnglish = language === "en"
   return (
     <MobileSummaryBar aria-label={isEnglish ? "Quick actions" : "빠른 공유"}>
@@ -56,6 +58,16 @@ export const MobileSummaryActions = memo(function MobileSummaryActions({
         <AppIcon name="share" />
         <span>{resolveMobileShareButtonLabel(shareFeedback, isEnglish)}</span>
       </button>
+      {rawMarkdownPath ? (
+        <a
+          href={rawMarkdownPath}
+          className="mobileActionLink"
+          aria-label={t("postRawMarkdownAria")}
+          data-ui="mobile-raw-markdown-link"
+        >
+          <span>{t("postRawMarkdownAction")}</span>
+        </a>
+      ) : null}
     </MobileSummaryBar>
   )
 })

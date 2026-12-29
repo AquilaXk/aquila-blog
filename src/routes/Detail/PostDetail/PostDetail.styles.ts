@@ -1,6 +1,7 @@
 import styled from "@emotion/styled"
 import { srOnlyClassStyles } from "src/design-system/srOnly"
 import { breakpoint, control } from "src/design-system/tokens"
+import { zIndexes } from "src/styles/zIndexes"
 import { mobileTocStyles, MobileSummaryBar, RelatedSection } from "./PostDetailSection.styles"
 
 export const StyledWrapper = styled.div`
@@ -21,7 +22,7 @@ export const StyledWrapper = styled.div`
     position: fixed;
     top: 0;
     left: 0;
-    z-index: 90;
+    z-index: ${zIndexes.header + 1};
     width: 100%;
     height: 2px;
     pointer-events: none;
@@ -75,7 +76,7 @@ export const StyledWrapper = styled.div`
 
   .detailArticleBody {
     margin: 0;
-    max-width: none;
+    max-width: var(--article-readable-width, 44rem);
     display: grid;
     gap: 0;
     min-width: 0;
@@ -231,6 +232,7 @@ export const StyledWrapper = styled.div`
     color: var(--aq-text-secondary);
     font-size: 0.875rem;
     font-weight: 600;
+    text-decoration: none;
     cursor: pointer;
     transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
 
@@ -258,32 +260,6 @@ export const StyledWrapper = styled.div`
     @media (pointer: coarse) {
       min-height: ${control.lg}px;
       min-width: ${control.lg}px;
-    }
-  }
-
-  .sidebarAdjacentGroup {
-    display: grid;
-    gap: 1.25rem;
-  }
-
-  .sidebarAdjacentLink {
-    display: block;
-    color: var(--aq-accent-link, var(--aq-accent));
-    font-size: 0.875rem;
-    line-height: 1.375rem;
-    font-weight: 500;
-    text-decoration: none;
-    overflow-wrap: break-word;
-    word-break: keep-all;
-
-    &:hover {
-      color: var(--aq-text);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
-      border-radius: 2px;
     }
   }
 

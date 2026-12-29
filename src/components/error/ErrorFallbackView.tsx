@@ -1,7 +1,7 @@
 import Link from "next/link"
 import styled from "@emotion/styled"
 import { ErrorState } from "src/design-system/StatePresenters"
-import { ThemeProvider } from "src/layouts/RootLayout/ThemeProvider"
+import { ThemeProvider } from "src/styles/ThemeProvider"
 import { getClientStoredLanguage, translations, useLanguage } from "src/libs/language"
 
 type ErrorFallbackVariant = "global" | "surface"

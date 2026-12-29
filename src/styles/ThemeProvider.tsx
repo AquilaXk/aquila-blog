@@ -1,11 +1,17 @@
-import { Global as _Global, css, useTheme } from "@emotion/react"
-
-import { colors, createPublicDesignTokens } from "src/styles"
+import {
+  Global as _Global,
+  ThemeProvider as _ThemeProvider,
+  css,
+  useTheme,
+} from "@emotion/react"
+import { useMemo, type ReactNode } from "react"
+import { colors, createPublicDesignTokens, createTheme } from "src/styles"
+import type { BlogDesignType, SchemeType } from "src/types"
 
 const lightDesign = createPublicDesignTokens("light")
 const lightColors = colors.light
 
-export const Global = () => {
+const Global = () => {
   const theme = useTheme()
 
   return (
@@ -227,5 +233,22 @@ export const Global = () => {
         }
       `}
     />
+  )
+}
+
+type Props = {
+  scheme: SchemeType
+  blogDesign?: BlogDesignType
+  children?: ReactNode
+}
+
+export const ThemeProvider = ({ scheme, blogDesign, children }: Props) => {
+  const theme = useMemo(() => createTheme({ scheme, blogDesign }), [blogDesign, scheme])
+
+  return (
+    <_ThemeProvider theme={theme}>
+      <Global />
+      {children}
+    </_ThemeProvider>
   )
 }

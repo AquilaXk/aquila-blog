@@ -6,7 +6,7 @@ import React, {
   useState,
   type ReactNode,
 } from "react"
-import { useIsomorphicLayoutEffect } from "src/hooks/useIsomorphicLayoutEffect"
+import { useIsomorphicLayoutEffect } from "src/libs/react/useIsomorphicLayoutEffect"
 import { getSafeLocalStorage } from "src/libs/storage/safeStorage"
 import { translations, type SiteLanguage, type TranslationKey } from "./translations"
 

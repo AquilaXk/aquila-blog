@@ -154,8 +154,8 @@ test.describe("wave-5 public UX, responsive layout, and hot-path optimizations",
     const modalFocusTrap = readRepoFile("src/design-system/useModalFocusTrap.ts")
     expect(modalFocusTrap).toContain("!container.contains(activeElement)")
 
-    const aboutPage = readRepoFile("src/pages/about.tsx")
-    expect(aboutPage).toContain('adminProfile.aboutProjectSectionTitle?.trim() || "Projects"')
+    const aboutModel = readRepoFile("src/routes/About/AboutPageModel.ts")
+    expect(aboutModel).toContain('adminProfile.aboutProjectSectionTitle?.trim() || "Projects"')
 
     const heroParticles = readRepoFile("src/routes/Company/CompanyHeroParticles.tsx")
     expect(heroParticles).toContain("const syncRect = () => {")

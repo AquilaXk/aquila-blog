@@ -5,7 +5,7 @@
 import { useQuery, useQueryClient } from "src/libs/react-query"
 import { useCallback } from "react"
 import { queryKey } from "src/constants/queryKey"
-import { useIsomorphicLayoutEffect } from "src/hooks/useIsomorphicLayoutEffect"
+import { useIsomorphicLayoutEffect } from "src/libs/react/useIsomorphicLayoutEffect"
 import { SchemeType } from "src/types"
 
 type SetScheme = (scheme: SchemeType) => void

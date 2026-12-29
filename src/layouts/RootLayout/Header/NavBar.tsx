@@ -5,12 +5,14 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/router"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { waitForFeedSearchInputFocus } from "src/routes/Feed/feedSearchFocus"
+import {
+  focusTopicsRailElement,
+  waitForFeedSearchInputFocus,
+} from "src/libs/navigation/feedFocus"
 import { useLanguage } from "src/libs/language"
 import { normalizeKeywordQuery } from "src/libs/query/normalize"
 import { NavBarMobileMenu } from "./NavBarMobileMenu"
 import {
-  focusTopicsRailElement,
   isTypingTarget,
   MenuIcon,
   primaryLinks,

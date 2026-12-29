@@ -42,7 +42,7 @@ import {
 } from "./FeedSortMenuModel"
 import { useFeedExplorerSessionRestore } from "./useFeedExplorerSessionRestore"
 import { useFeedLoadMoreObserver } from "./useFeedLoadMoreObserver"
-import { focusTopicsRailElement } from "src/layouts/RootLayout/Header/NavBarSearchModel"
+import { focusTopicsRailElement } from "src/libs/navigation/feedFocus"
 import { Toast } from "src/design-system/Toast"
 
 type FeedExplorerProps = {

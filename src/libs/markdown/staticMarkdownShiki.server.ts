@@ -15,6 +15,8 @@ import {
   MERMAID_PRERENDER_THEME_KEY,
   escapeHtmlAttr,
   escapeHtmlText,
+  hoistMermaidSvgStyle,
+  injectMermaidStyleIntoSvg,
 } from "@shared/utils"
 import { translations } from "src/libs/language/translations"
 import { CodeLineBitset, parseCodeLineBitset } from "./codeBlockMetaScanner"
@@ -33,7 +35,11 @@ import {
 } from "./mermaidDiagramMeta"
 import { buildInlineMermaidHudHtml } from "./mermaidInlinePanZoom"
 import { toLanguageLabel } from "./renderingCodeModel"
-import { validateSafePrerenderedMermaidSvg } from "./sanitizeMermaidSvg.server"
+import {
+  validateSafeMermaidStyleCss,
+  validateSafePrerenderedMermaidSvg,
+} from "./sanitizeMermaidSvg.server"
+import type { PostStaticAssetCollector } from "./staticSvgSprite.server"
 
 export { escapeHtmlAttr, escapeHtmlText }
 
@@ -251,11 +257,13 @@ export const renderCodeBlockWithShiki = async ({
   rawLanguage,
   title = "",
   highlightSpec = "",
+  assetCollector,
 }: {
   rawSource: string
   rawLanguage: string
   title?: string
   highlightSpec?: string
+  assetCollector?: PostStaticAssetCollector
 }): Promise<string> => {
   const parsed = parseCodeAnnotations(rawSource)
   const bitset = highlightSpec ? parseCodeLineBitset(highlightSpec) : null
@@ -353,13 +361,20 @@ export const renderCodeBlockWithShiki = async ({
     ? `<button type="button" class="aq-code-collapse-toggle" aria-expanded="false">${escapeHtmlText(`${translations.ko.codeExpandPrefix} (${lineCount}${translations.ko.codeLinesUnit})`)}</button>`
     : ""
 
+  const wrapIconHtml = assetCollector
+    ? assetCollector.useIcon("aq-icon-code-wrap", { className: "aq-code-icon" })
+    : CODE_WORD_WRAP_ICON_SVG
+  const copyStackHtml = assetCollector
+    ? `<span class="aq-code-copy-icons" aria-hidden="true">${assetCollector.useIcon("aq-icon-copy", { className: "aq-code-copy-icon" })}${assetCollector.useIcon("aq-icon-check", { className: "aq-code-copy-success-icon" })}</span>`
+    : CODE_COPY_STACK_ICONS_HTML
+
   return [
     `<div ${blockAttrs}>`,
     `<div class="aq-code-toolbar">`,
     `<span class="aq-code-title">${escapeHtmlText(primaryTitle)}</span>`,
     `<div class="aq-code-actions">${langBadgeHtml}`,
-    `<button type="button" class="aq-code-wrap" aria-pressed="false" aria-label="${escapeHtmlAttr(extraLabels.wrapAria)}" title="${escapeHtmlAttr(extraLabels.wrapLabel)}">${CODE_WORD_WRAP_ICON_SVG}</button>`,
-    `<button type="button" class="aq-code-copy" aria-label="${escapeHtmlAttr(translations.ko.codeCopyAria)}" title="${escapeHtmlAttr(translations.ko.codeCopy)}">${CODE_COPY_STACK_ICONS_HTML}</button>`,
+    `<button type="button" class="aq-code-wrap" aria-pressed="false" aria-label="${escapeHtmlAttr(extraLabels.wrapAria)}" title="${escapeHtmlAttr(extraLabels.wrapLabel)}">${wrapIconHtml}</button>`,
+    `<button type="button" class="aq-code-copy" aria-label="${escapeHtmlAttr(translations.ko.codeCopyAria)}" title="${escapeHtmlAttr(translations.ko.codeCopy)}">${copyStackHtml}</button>`,
     `</div>`,
     `<span class="aq-code-live aq-sr-only" aria-live="polite"></span>`,
     `</div>`,
@@ -371,9 +386,18 @@ export const renderCodeBlockWithShiki = async ({
   ].join("")
 }
 
-let cachedMermaidMap: Record<string, string> | null = null
+type PrerenderedMermaidCacheEntry = {
+  svg: string
+  styleId: string | null
+  styleCss: string | null
+}
 
-const loadMermaidSvgCache = (): Record<string, string> => {
+let cachedMermaidMap: Record<string, PrerenderedMermaidCacheEntry> | null = null
+
+const hashMermaidStyleCss = (css: string): string =>
+  crypto.createHash("sha256").update(css).digest("hex").slice(0, 12)
+
+const loadMermaidSvgCache = (): Record<string, PrerenderedMermaidCacheEntry> => {
   if (cachedMermaidMap) return cachedMermaidMap
   const cachePath = path.join(process.cwd(), "content", "mermaid-svg-cache.json")
   if (!fs.existsSync(cachePath)) {
@@ -383,19 +407,39 @@ const loadMermaidSvgCache = (): Record<string, string> => {
   try {
     const parsed = JSON.parse(fs.readFileSync(cachePath, "utf8")) as {
       themeKey?: string
-      svgs?: Record<string, string>
+      styles?: Record<string, string>
+      svgs?: Record<string, string | { svg?: string; styleId?: string | null }>
     }
-    cachedMermaidMap =
-      parsed && parsed.themeKey === MERMAID_PRERENDER_THEME_KEY && parsed.svgs
-        ? parsed.svgs
-        : {}
+    if (!parsed || parsed.themeKey !== MERMAID_PRERENDER_THEME_KEY || !parsed.svgs) {
+      cachedMermaidMap = {}
+      return cachedMermaidMap
+    }
+    const stylesMap = parsed.styles && typeof parsed.styles === "object" ? parsed.styles : {}
+    const resolved: Record<string, PrerenderedMermaidCacheEntry> = {}
+    for (const [hash, rawEntry] of Object.entries(parsed.svgs)) {
+      if (typeof rawEntry === "string") {
+        const hoisted = hoistMermaidSvgStyle(rawEntry, hashMermaidStyleCss)
+        resolved[hash] = {
+          svg: hoisted.svg,
+          styleId: hoisted.styleId,
+          styleCss: hoisted.styleCss,
+        }
+      } else if (rawEntry && typeof rawEntry === "object" && typeof rawEntry.svg === "string") {
+        const styleId = typeof rawEntry.styleId === "string" ? rawEntry.styleId : null
+        const styleCss = styleId && typeof stylesMap[styleId] === "string" ? stylesMap[styleId]! : null
+        resolved[hash] = { svg: rawEntry.svg, styleId, styleCss }
+      }
+    }
+    cachedMermaidMap = resolved
   } catch {
     cachedMermaidMap = {}
   }
   return cachedMermaidMap
 }
 
-export const lookupPrerenderedMermaidSvg = (rawSource: string): string | null => {
+const lookupPrerenderedMermaidAsset = (
+  rawSource: string
+): PrerenderedMermaidCacheEntry | null => {
   const normalized = String(rawSource || "").replace(/\r\n/g, "\n").trim()
   if (!normalized) return null
   const hash = crypto
@@ -404,28 +448,75 @@ export const lookupPrerenderedMermaidSvg = (rawSource: string): string | null =>
     .digest("hex")
     .slice(0, 24)
   const map = loadMermaidSvgCache()
-  return validateSafePrerenderedMermaidSvg(map[hash])
+  const entry = map[hash]
+  if (!entry) return null
+  const safeSvg = validateSafePrerenderedMermaidSvg(entry.svg)
+  if (!safeSvg) return null
+  if (entry.styleCss !== null && !validateSafeMermaidStyleCss(entry.styleCss)) {
+    return null
+  }
+  return {
+    svg: safeSvg,
+    styleId: entry.styleId,
+    styleCss: entry.styleCss,
+  }
 }
 
-export const renderMermaidBlockHtml = (rawSource: string): string => {
+export const lookupPrerenderedMermaidSvg = (rawSource: string): string | null => {
+  const asset = lookupPrerenderedMermaidAsset(rawSource)
+  if (!asset) return null
+  return asset.styleCss ? injectMermaidStyleIntoSvg(asset.svg, asset.styleCss) : asset.svg
+}
+
+export const renderMermaidBlockHtml = (
+  rawSource: string,
+  assetCollector?: PostStaticAssetCollector
+): string => {
   const normalized = String(rawSource || "").replace(/\r\n/g, "\n").trim()
-  const prerenderedSvg = lookupPrerenderedMermaidSvg(normalized)
-  if (prerenderedSvg) {
+  const asset = lookupPrerenderedMermaidAsset(normalized)
+  if (asset) {
+    let stageSvg = asset.svg
+    if (asset.styleId && asset.styleCss) {
+      if (assetCollector) {
+        assetCollector.registerMermaidStyle(asset.styleId, asset.styleCss)
+      } else {
+        stageSvg = injectMermaidStyleIntoSvg(asset.svg, asset.styleCss)
+      }
+    }
     const meta = detectMermaidDiagramType(normalized)
     const stageAria = `${meta.label} 다이어그램 크게 보기`
+    const downloadIcon = assetCollector
+      ? assetCollector.useIcon("aq-icon-mmd-download")
+      : MERMAID_ICON_DOWNLOAD
+    const copyIcon = assetCollector ? assetCollector.useIcon("aq-icon-copy") : MERMAID_ICON_COPY
+    const expandIcon = assetCollector
+      ? assetCollector.useIcon("aq-icon-mmd-expand")
+      : MERMAID_ICON_EXPAND
+    const hudHtml = assetCollector
+      ? buildInlineMermaidHudHtml({
+          zoomOut: assetCollector.useIcon("aq-icon-mmd-zoom-out"),
+          zoomIn: assetCollector.useIcon("aq-icon-mmd-zoom-in"),
+          reset: assetCollector.useIcon("aq-icon-mmd-reset", { size: 15 }),
+          panUp: assetCollector.useIcon("aq-icon-mmd-pan-up", { size: 15 }),
+          panLeft: assetCollector.useIcon("aq-icon-mmd-pan-left", { size: 15 }),
+          panCenter: assetCollector.useIcon("aq-icon-mmd-pan-center", { size: 14 }),
+          panRight: assetCollector.useIcon("aq-icon-mmd-pan-right", { size: 15 }),
+          panDown: assetCollector.useIcon("aq-icon-mmd-pan-down", { size: 15 }),
+        })
+      : buildInlineMermaidHudHtml()
     return [
       `<div class="aq-mermaid aq-mermaid-prerendered" data-aq-mermaid="true" data-mermaid-prerendered="true" data-mermaid-rendered="true" data-mermaid-expandable="true" data-mermaid-type="${escapeHtmlAttr(meta.key)}" data-mermaid-source="${escapeHtmlAttr(normalized)}">`,
       `<span class="aq-mermaid-badge" aria-hidden="true">${escapeHtmlText(meta.label)}</span>`,
       `<div class="aq-mermaid-controls" role="toolbar" aria-label="다이어그램 보기 제어" focusgroup="toolbar wrap">`,
-      `<button type="button" class="aq-mermaid-ctrl-btn aq-mermaid-download-btn" aria-label="SVG 파일 다운로드" title="SVG 파일 다운로드">${MERMAID_ICON_DOWNLOAD}</button>`,
+      `<button type="button" class="aq-mermaid-ctrl-btn aq-mermaid-download-btn" aria-label="SVG 파일 다운로드" title="SVG 파일 다운로드">${downloadIcon}</button>`,
       `<span class="aq-mermaid-ctrl-sep" role="separator" aria-orientation="vertical" aria-hidden="true"></span>`,
-      `<button type="button" class="aq-mermaid-ctrl-btn aq-mermaid-copy-btn" aria-label="Mermaid 원본 코드 복사" title="코드 복사">${MERMAID_ICON_COPY}</button>`,
+      `<button type="button" class="aq-mermaid-ctrl-btn aq-mermaid-copy-btn" aria-label="Mermaid 원본 코드 복사" title="코드 복사">${copyIcon}</button>`,
       `<span class="aq-mermaid-ctrl-sep" role="separator" aria-orientation="vertical" aria-hidden="true"></span>`,
-      `<button type="button" class="aq-mermaid-ctrl-btn aq-mermaid-expand-btn" aria-label="다이어그램 크게 보기" title="다이어그램 크게 보기">${MERMAID_ICON_EXPAND}</button>`,
+      `<button type="button" class="aq-mermaid-ctrl-btn aq-mermaid-expand-btn" aria-label="다이어그램 크게 보기" title="다이어그램 크게 보기">${expandIcon}</button>`,
       `</div>`,
       `<span class="aq-mermaid-live aq-sr-only" aria-live="polite"></span>`,
-      `<div class="aq-mermaid-stage mermaid" tabindex="0" role="button" aria-label="${escapeHtmlAttr(stageAria)}" title="클릭하여 다이어그램 크게 보기">${prerenderedSvg}</div>`,
-      buildInlineMermaidHudHtml(),
+      `<div class="aq-mermaid-stage mermaid" tabindex="0" role="button" aria-label="${escapeHtmlAttr(stageAria)}" title="클릭하여 다이어그램 크게 보기">${stageSvg}</div>`,
+      hudHtml,
       `</div>`,
     ].join("")
   }

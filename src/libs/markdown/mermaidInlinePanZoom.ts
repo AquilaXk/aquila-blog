@@ -45,21 +45,32 @@ export const wasInlineMermaidRecentlyDragged = (diagram: HTMLElement | null): bo
   return inlineControllerMap.get(diagram)?.wasRecentlyDragged() ?? false
 }
 
-export const buildInlineMermaidHudHtml = (): string =>
+export type InlineMermaidHudIcons = {
+  zoomOut: string
+  zoomIn: string
+  reset: string
+  panUp: string
+  panLeft: string
+  panCenter: string
+  panRight: string
+  panDown: string
+}
+
+export const buildInlineMermaidHudHtml = (icons?: InlineMermaidHudIcons): string =>
   [
     `<div class="aq-mermaid-inline-zoom" data-aq-mermaid-hud="true" role="toolbar" aria-label="확대 및 축소 제어" focusgroup="toolbar wrap">`,
-    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-zoom-out" aria-label="다이어그램 축소" title="축소 (-)">${MERMAID_ICON_ZOOM_OUT}</button>`,
+    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-zoom-out" aria-label="다이어그램 축소" title="축소 (-)">${icons?.zoomOut ?? MERMAID_ICON_ZOOM_OUT}</button>`,
     `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-zoom-readout" aria-label="배율과 위치 초기화" title="초기화">100%</button>`,
-    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-zoom-in" aria-label="다이어그램 확대" title="확대 (+)">${MERMAID_ICON_ZOOM_IN}</button>`,
+    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-zoom-in" aria-label="다이어그램 확대" title="확대 (+)">${icons?.zoomIn ?? MERMAID_ICON_ZOOM_IN}</button>`,
     `<span class="aq-mermaid-ctrl-sep" role="separator" aria-orientation="vertical" aria-hidden="true"></span>`,
-    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-reset" aria-label="배율과 위치 초기화" title="초기화">${LUCIDE_ROTATE_CCW_SVG}</button>`,
+    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-reset" aria-label="배율과 위치 초기화" title="초기화">${icons?.reset ?? LUCIDE_ROTATE_CCW_SVG}</button>`,
     `</div>`,
     `<div class="aq-mermaid-inline-pan" data-aq-mermaid-hud="true" role="group" aria-label="다이어그램 방향 이동 제어">`,
-    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-pan-up" aria-label="위로 이동" title="위로 이동">${LUCIDE_CHEVRON_UP_SVG}</button>`,
-    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-pan-left" aria-label="왼쪽으로 이동" title="왼쪽으로 이동">${LUCIDE_CHEVRON_LEFT_SVG}</button>`,
-    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-pan-center" aria-label="중앙 맞춤" title="중앙 맞춤">${LUCIDE_LOCATE_SVG}</button>`,
-    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-pan-right" aria-label="오른쪽으로 이동" title="오른쪽으로 이동">${LUCIDE_CHEVRON_RIGHT_SVG}</button>`,
-    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-pan-down" aria-label="아래로 이동" title="아래로 이동">${LUCIDE_CHEVRON_DOWN_SVG}</button>`,
+    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-pan-up" aria-label="위로 이동" title="위로 이동">${icons?.panUp ?? LUCIDE_CHEVRON_UP_SVG}</button>`,
+    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-pan-left" aria-label="왼쪽으로 이동" title="왼쪽으로 이동">${icons?.panLeft ?? LUCIDE_CHEVRON_LEFT_SVG}</button>`,
+    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-pan-center" aria-label="중앙 맞춤" title="중앙 맞춤">${icons?.panCenter ?? LUCIDE_LOCATE_SVG}</button>`,
+    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-pan-right" aria-label="오른쪽으로 이동" title="오른쪽으로 이동">${icons?.panRight ?? LUCIDE_CHEVRON_RIGHT_SVG}</button>`,
+    `<button type="button" class="aq-mermaid-inline-btn aq-mermaid-inline-pan-down" aria-label="아래로 이동" title="아래로 이동">${icons?.panDown ?? LUCIDE_CHEVRON_DOWN_SVG}</button>`,
     `</div>`,
   ].join("")
 

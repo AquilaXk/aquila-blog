@@ -27,6 +27,7 @@ import {
   renderCodeBlockWithShiki,
   renderMermaidBlockHtml,
 } from "./staticMarkdownShiki.server"
+import type { PostStaticAssetCollector } from "./staticSvgSprite.server"
 import type { MarkdownTableLayout } from "./tableMetadata"
 import type { PostRenderedImageMetadata } from "src/types"
 
@@ -218,7 +219,8 @@ const enhanceHeadingNode = (
 
 const enhancePreNode = async (
   child: StaticHastNode,
-  preBlockPlaceholders: Array<{ token: string; html: string }>
+  preBlockPlaceholders: Array<{ token: string; html: string }>,
+  assetCollector?: PostStaticAssetCollector
 ): Promise<StaticHastNode | null> => {
   const codeChild = child.children?.find((sub) => sub.type === "element" && sub.tagName === "code")
   if (!codeChild) return null
@@ -237,7 +239,7 @@ const enhancePreNode = async (
   if (rawLanguage.toLowerCase() === "mermaid") {
     preBlockPlaceholders.push({
       token,
-      html: renderMermaidBlockHtml(rawSource),
+      html: renderMermaidBlockHtml(rawSource, assetCollector),
     })
   } else {
     const title = extractCodeBlockTitle(meta) || ""
@@ -247,6 +249,7 @@ const enhancePreNode = async (
       rawLanguage,
       title,
       highlightSpec,
+      assetCollector,
     })
     preBlockPlaceholders.push({ token, html: shikiHtml })
   }
@@ -376,6 +379,7 @@ export type StaticPostRehypeOptions = {
   tableLayouts?: ReadonlyArray<MarkdownTableLayout | null>
   tableIndexRef?: { current: number }
   preBlockPlaceholders: Array<{ token: string; html: string }>
+  assetCollector?: PostStaticAssetCollector
 }
 
 const runStaticPostRehypeEnhancement = async (
@@ -392,6 +396,7 @@ const runStaticPostRehypeEnhancement = async (
     tableLayouts,
     tableIndexRef,
     preBlockPlaceholders,
+    assetCollector,
   } = options
 
   const root = tree as unknown as StaticHastNode
@@ -417,7 +422,7 @@ const runStaticPostRehypeEnhancement = async (
         }
 
         if (tag === "pre") {
-          const placeholder = await enhancePreNode(child, preBlockPlaceholders)
+          const placeholder = await enhancePreNode(child, preBlockPlaceholders, assetCollector)
           if (placeholder) {
             nextChildren.push(placeholder)
             continue
@@ -446,7 +451,8 @@ const runStaticPostRehypeEnhancement = async (
           const calloutNode = tryTransformBlockquoteHastToCallout(
             child,
             sentinels,
-            protectedMarkdown
+            protectedMarkdown,
+            assetCollector
           )
           nextChildren.push(calloutNode ?? child)
           continue

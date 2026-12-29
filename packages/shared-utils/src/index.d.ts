@@ -152,6 +152,19 @@ export declare const GITHUB_MERMAID_LIGHT_THEME_VARIABLES: Readonly<
   Record<string, string | boolean>
 >
 export declare const MERMAID_FORBIDDEN_TAGS: readonly string[]
+export declare const MERMAID_HOISTED_STYLE_ATTR: string
+export declare const MERMAID_SVG_STYLE_ID_ATTR: string
+export declare const MERMAID_STYLE_CLASS_PREFIX: string
+export declare const extractMermaidStyleId: (rawSvg: string) => string | null
+export declare const hoistMermaidSvgStyle: (
+  rawSvg: string,
+  hashCss: (normalizedCss: string) => string
+) => {
+  svg: string
+  styleId: string | null
+  styleCss: string | null
+}
+export declare const injectMermaidStyleIntoSvg: (rawSvg: string, styleCss: string) => string
 
 export declare const INVERTED_FIELDS: readonly string[]
 export declare const tokenizeInvertedText: (raw: string) => string[]

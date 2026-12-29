@@ -1,6 +1,11 @@
 /**
  * Standalone SVG & high-DPI PNG exporter for Mermaid diagrams.
  */
+import {
+  MERMAID_HOISTED_STYLE_ATTR,
+  extractMermaidStyleId,
+  injectMermaidStyleIntoSvg,
+} from "@shared/utils"
 import { sanitizeMermaidSvg } from "src/libs/markdown/sanitizeMermaidSvg"
 import { parseSvgViewBoxNumbers } from "./mermaidOverlayControls"
 
@@ -15,6 +20,59 @@ const VIEWBOX_ATTR_RE = /\bviewBox\s*=\s*(?:"([^"]*)"|'([^']*)')/i
 const WIDTH_ATTR_RE = /\bwidth\s*=\s*(?:"([^"]*)"|'([^']*)')/i
 const HEIGHT_ATTR_RE = /\bheight\s*=\s*(?:"([^"]*)"|'([^']*)')/i
 const VOID_HTML_TAG_RE = /<(br|hr|wbr)(\s[^<>]*?)?>/gi
+const DANGEROUS_HOISTED_CSS_RE =
+  /(?:javascript|vbscript)\s*:|data\s*:|expression\s*\(|@import\b|behavior\s*:|-moz-binding\s*:/i
+
+export type PrepareStandaloneMermaidSvgOptions = {
+  hoistedStyles?: ReadonlyMap<string, string> | Readonly<Record<string, string>>
+}
+
+const isSafeHoistedMermaidCss = (css: string): boolean => {
+  const trimmed = css.trim()
+  return Boolean(trimmed) && !trimmed.includes("<") && !DANGEROUS_HOISTED_CSS_RE.test(trimmed)
+}
+
+const resolveHoistedMermaidCss = (
+  styleId: string,
+  options?: PrepareStandaloneMermaidSvgOptions
+): string | null => {
+  if (!styleId || !/^aq-mmd-s-[a-z0-9]+$/i.test(styleId)) return null
+  const provided = options?.hoistedStyles
+  if (provided) {
+    let candidate: string | undefined
+    if (provided instanceof Map) {
+      candidate = provided.get(styleId)
+    } else {
+      const record = provided as Readonly<Record<string, string>>
+      candidate = Object.hasOwn(record, styleId) ? record[styleId] : undefined
+    }
+    if (typeof candidate === "string" && isSafeHoistedMermaidCss(candidate)) {
+      return candidate.trim()
+    }
+  }
+  if (typeof document !== "undefined" && typeof document.querySelector === "function") {
+    const styleEl = document.querySelector(`style[${MERMAID_HOISTED_STYLE_ATTR}="${styleId}"]`)
+    const text = styleEl?.textContent ?? ""
+    if (text && isSafeHoistedMermaidCss(text)) {
+      return text.trim()
+    }
+  }
+  return null
+}
+
+const ensureHoistedMermaidStyleInMarkup = (
+  sanitizedSvg: string,
+  options?: PrepareStandaloneMermaidSvgOptions
+): string => {
+  const styleId = extractMermaidStyleId(sanitizedSvg)
+  if (!styleId) return sanitizedSvg
+  if (/<style\b/i.test(sanitizedSvg) && sanitizedSvg.includes(`.${styleId}`)) {
+    return sanitizedSvg
+  }
+  const hoistedCss = resolveHoistedMermaidCss(styleId, options)
+  if (!hoistedCss) return sanitizedSvg
+  return injectMermaidStyleIntoSvg(sanitizedSvg, hoistedCss)
+}
 
 const normalizeXmlVoidTags = (markup: string): string =>
   markup.replace(VOID_HTML_TAG_RE, (full, tag: string, attrs = "") => {
@@ -69,9 +127,13 @@ const serializeSanitizedSvgToXml = (sanitized: string): string | null => {
   return new XMLSerializer().serializeToString(svgEl)
 }
 
-export const prepareStandaloneMermaidSvg = (rawSvg: string): string => {
-  const sanitized = sanitizeMermaidSvg(rawSvg).trim()
-  if (!sanitized) return ""
+export const prepareStandaloneMermaidSvg = (
+  rawSvg: string,
+  options?: PrepareStandaloneMermaidSvgOptions
+): string => {
+  const sanitizedBase = sanitizeMermaidSvg(rawSvg).trim()
+  if (!sanitizedBase) return ""
+  const sanitized = ensureHoistedMermaidStyleInMarkup(sanitizedBase, options)
 
   const serializedXml = serializeSanitizedSvgToXml(sanitized)
   if (serializedXml) return serializedXml
@@ -162,8 +224,12 @@ const triggerBlobDownload = (blob: Blob, filename: string): boolean => {
   return true
 }
 
-export const downloadMermaidSvg = (rawSvg: string, filename = "mermaid-diagram.svg"): boolean => {
-  const standalone = prepareStandaloneMermaidSvg(rawSvg)
+export const downloadMermaidSvg = (
+  rawSvg: string,
+  filename = "mermaid-diagram.svg",
+  options?: PrepareStandaloneMermaidSvgOptions
+): boolean => {
+  const standalone = prepareStandaloneMermaidSvg(rawSvg, options)
   if (!standalone || typeof Blob === "undefined") return false
   const blob = new Blob([standalone], { type: "image/svg+xml;charset=utf-8" })
   return triggerBlobDownload(blob, filename)
@@ -185,6 +251,7 @@ export type MermaidPngExportOptions = {
   backgroundColor?: string
   pixelRatio?: number
   padding?: number
+  hoistedStyles?: ReadonlyMap<string, string> | Readonly<Record<string, string>>
 }
 
 export const renderMermaidSvgToPngBlob = async (
@@ -192,7 +259,7 @@ export const renderMermaidSvgToPngBlob = async (
   options?: MermaidPngExportOptions
 ): Promise<Blob | null> => {
   if (typeof document === "undefined" || typeof Image === "undefined") return null
-  const standalone = prepareStandaloneMermaidSvg(rawSvg)
+  const standalone = prepareStandaloneMermaidSvg(rawSvg, options)
   if (!standalone) return null
 
   const rootOpenMatch = SVG_ROOT_OPEN_TAG_RE.exec(standalone)

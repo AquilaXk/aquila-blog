@@ -39,6 +39,10 @@ import {
 } from "./staticMarkdownRehypeHelpers.server"
 import { renderStaticSegmentToHtml } from "./staticMarkdownSegments.server"
 import { escapeHtmlAttr } from "./staticMarkdownShiki.server"
+import {
+  createPostStaticAssetCollector,
+  type PostStaticAssetCollector,
+} from "./staticSvgSprite.server"
 import type { MarkdownTableLayout } from "./tableMetadata"
 import type { PostRenderedImageMetadata } from "src/types"
 
@@ -76,6 +80,7 @@ const renderMarkdownChunkToHtml = async ({
   sentinels,
   tableLayouts,
   tableIndexRef,
+  assetCollector,
 }: {
   markdown: string
   headingAllocator: ReturnType<typeof createMarkdownHeadingSlugAllocator>
@@ -85,6 +90,7 @@ const renderMarkdownChunkToHtml = async ({
   sentinels: ReturnType<typeof createProtectedInlineSentinels>
   tableLayouts?: ReadonlyArray<MarkdownTableLayout | null>
   tableIndexRef?: { current: number }
+  assetCollector?: PostStaticAssetCollector
 }): Promise<string> => {
   if (!markdown.trim()) return ""
 
@@ -107,6 +113,7 @@ const renderMarkdownChunkToHtml = async ({
     tableLayouts,
     tableIndexRef,
     preBlockPlaceholders,
+    assetCollector,
   }
 
   const processor = hasMath
@@ -146,6 +153,7 @@ export const renderStaticPostMarkdownToHtml = async ({
     : baseSentinels
 
   const tableIndexRef = { current: 0 }
+  const assetCollector = createPostStaticAssetCollector()
 
   const renderMarkdown = (chunk: string) =>
     renderMarkdownChunkToHtml({
@@ -157,6 +165,7 @@ export const renderStaticPostMarkdownToHtml = async ({
       sentinels,
       tableLayouts: model.tableLayouts,
       tableIndexRef,
+      assetCollector,
     })
 
   const renderNestedSegments = async (chunk: string, depth: number): Promise<string> => {
@@ -176,6 +185,7 @@ export const renderStaticPostMarkdownToHtml = async ({
         renderNestedMarkdown: (inner) => renderNestedSegments(inner, depth + 1),
         imageMetadata,
         isFirstImage: false,
+        assetCollector,
       })
       if (part) nestedParts.push(part)
     }
@@ -193,6 +203,7 @@ export const renderStaticPostMarkdownToHtml = async ({
       renderNestedMarkdown: (inner) => renderNestedSegments(inner, 1),
       imageMetadata,
       isFirstImage,
+      assetCollector,
     })
     if (part) htmlParts.push(part)
   }
@@ -207,6 +218,7 @@ export const renderStaticPostMarkdownToHtml = async ({
         imageMetadata,
         footnoteMarker: "",
         sentinels,
+        assetCollector,
       })
       const refIds = fn.referenceIds.length > 0 ? fn.referenceIds : [`fnref-${fn.number}`]
       const backrefsHtml = refIds
@@ -223,6 +235,11 @@ export const renderStaticPostMarkdownToHtml = async ({
     htmlParts.push(
       `<section class="aq-footnotes" aria-labelledby="aq-footnotes-heading"><h2 id="aq-footnotes-heading">각주</h2><ol>${footnoteItems.join("")}</ol></section>`
     )
+  }
+
+  const assetPrefix = assetCollector.buildPrefixHtml()
+  if (assetPrefix) {
+    htmlParts.unshift(assetPrefix)
   }
 
   return htmlParts.join("\n")

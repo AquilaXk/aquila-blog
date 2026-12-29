@@ -24,6 +24,10 @@ import { normalizeSafeMarkdownUrl } from "./safeMarkdownUrl"
 import type { StaticHastNode } from "./staticMarkdownInline.server"
 import { escapeHtmlAttr, escapeHtmlText } from "./staticMarkdownShiki.server"
 import {
+  toCalloutSpriteIconId,
+  type PostStaticAssetCollector,
+} from "./staticSvgSprite.server"
+import {
   formatReadableFileSize,
   inferLinkProvider,
   resolveEmbedPreviewUrl,
@@ -84,12 +88,14 @@ export const buildCalloutHastElement = ({
   bodyChildren,
   foldable,
   defaultCollapsed,
+  assetCollector,
 }: {
   kind: CalloutKind
   title: string
   bodyChildren: StaticHastNode[]
   foldable?: boolean
   defaultCollapsed?: boolean
+  assetCollector?: PostStaticAssetCollector
 }): StaticHastNode => {
   const resolvedTitle = title || CALLOUT_TITLES_KO[kind]
   const plainTitle = stripInlineTitleMarkdown(resolvedTitle) || CALLOUT_TITLES_KO[kind]
@@ -97,7 +103,11 @@ export const buildCalloutHastElement = ({
     type: "element",
     tagName: "span",
     properties: { className: ["aq-callout-emoji"], ariaHidden: "true" },
-    children: [buildSvgIconHast(CALLOUT_ICON_SHAPES[kind], 18)],
+    children: [
+      assetCollector
+        ? assetCollector.useIconHast(toCalloutSpriteIconId(kind), 18)
+        : buildSvgIconHast(CALLOUT_ICON_SHAPES[kind], 18),
+    ],
   }
   const titleNode: StaticHastNode = {
     type: "element",
@@ -122,7 +132,11 @@ export const buildCalloutHastElement = ({
       type: "element",
       tagName: "span",
       properties: { className: ["aq-callout-fold-chevron"], ariaHidden: "true" },
-      children: [buildSvgIconHast(CHEVRON_SHAPES, 16)],
+      children: [
+        assetCollector
+          ? assetCollector.useIconHast("aq-icon-chevron", 16)
+          : buildSvgIconHast(CHEVRON_SHAPES, 16),
+      ],
     }
     return {
       type: "element",
@@ -257,7 +271,8 @@ const FIRST_LINE_BREAK_SPLIT_RE = /(?:\r?\n|<br\s*\/?>)/i
 export const tryTransformBlockquoteHastToCallout = (
   blockquoteNode: StaticHastNode,
   sentinels: ProtectedInlineSentinels,
-  rawMarkdown: string
+  rawMarkdown: string,
+  assetCollector?: PostStaticAssetCollector
 ): StaticHastNode | null => {
   const children = blockquoteNode.children ?? []
   const firstElementIndex = children.findIndex((child) => !isBlankHastTextNode(child))
@@ -338,6 +353,7 @@ export const tryTransformBlockquoteHastToCallout = (
     bodyChildren,
     foldable: header.foldable,
     defaultCollapsed: header.defaultCollapsed,
+    assetCollector,
   })
 }
 
@@ -361,14 +377,28 @@ export const renderStaticSegmentToHtml = async ({
   renderNestedMarkdown,
   imageMetadata,
   isFirstImage,
+  assetCollector,
 }: {
   segment: MarkdownSegment
   renderMarkdown: (markdown: string) => Promise<string>
   renderNestedMarkdown?: (markdown: string) => Promise<string>
   imageMetadata?: Readonly<Record<string, PostRenderedImageMetadata>>
   isFirstImage: boolean
+  assetCollector?: PostStaticAssetCollector
 }): Promise<string> => {
   const renderContainerBody = renderNestedMarkdown ?? renderMarkdown
+  const chevronSvg = assetCollector
+    ? assetCollector.useIcon("aq-icon-chevron", { size: 16 })
+    : CHEVRON_SVG
+  const globeSvg = assetCollector
+    ? assetCollector.useIcon("aq-icon-globe", { size: 14 })
+    : GLOBE_SVG
+  const arrowUpRightSvg = assetCollector
+    ? assetCollector.useIcon("aq-icon-arrow-up-right", { size: 14 })
+    : ARROW_UP_RIGHT_SVG
+  const fileDownSvg = assetCollector
+    ? assetCollector.useIcon("aq-icon-file-down", { size: 18 })
+    : FILE_DOWN_SVG
   switch (segment.type) {
     case "markdown":
       return renderMarkdown(segment.content)
@@ -376,18 +406,20 @@ export const renderStaticSegmentToHtml = async ({
     case "toggle": {
       const innerHtml = segment.content ? await renderContainerBody(segment.content) : ""
       const titleHtml = renderInlineTitleToHtml(segment.title || translations.ko.markdownToggleLabel)
-      return `<details class="aq-toggle"><summary><span class="aq-toggle__caret" aria-hidden="true">${CHEVRON_SVG}</span><span class="aq-toggle__title">${titleHtml}</span></summary>${innerHtml ? `<div class="aq-toggle__body">${innerHtml}</div>` : ""}</details>`
+      return `<details class="aq-toggle"><summary><span class="aq-toggle__caret" aria-hidden="true">${chevronSvg}</span><span class="aq-toggle__title">${titleHtml}</span></summary>${innerHtml ? `<div class="aq-toggle__body">${innerHtml}</div>` : ""}</details>`
     }
 
     case "callout": {
       const innerHtml = segment.content ? await renderContainerBody(segment.content) : ""
-      const iconSvg = renderSvgIcon(serializeShapes(CALLOUT_ICON_SHAPES[segment.kind]), 18)
+      const iconSvg = assetCollector
+        ? assetCollector.useIcon(toCalloutSpriteIconId(segment.kind), { size: 18 })
+        : renderSvgIcon(serializeShapes(CALLOUT_ICON_SHAPES[segment.kind]), 18)
       const titleText = segment.title || CALLOUT_TITLES_KO[segment.kind]
       const plainTitle = stripInlineTitleMarkdown(titleText) || CALLOUT_TITLES_KO[segment.kind]
       const renderedTitle = renderInlineTitleToHtml(titleText)
       if (segment.foldable) {
         const openAttr = segment.defaultCollapsed ? "" : " open"
-        return `<details class="aq-callout aq-callout-box aq-admonition aq-admonition-${segment.kind}" data-callout="${segment.kind}" data-callout-foldable="true"${openAttr}><summary class="aq-callout-head aq-callout-header"><span class="aq-callout-emoji" aria-hidden="true">${iconSvg}</span><strong class="aq-callout-title">${renderedTitle}</strong><span class="aq-callout-fold-chevron" aria-hidden="true">${CHEVRON_SVG}</span></summary>${innerHtml ? `<div class="aq-callout-box-text aq-callout-body aq-callout-content">${innerHtml}</div>` : ""}</details>`
+        return `<details class="aq-callout aq-callout-box aq-admonition aq-admonition-${segment.kind}" data-callout="${segment.kind}" data-callout-foldable="true"${openAttr}><summary class="aq-callout-head aq-callout-header"><span class="aq-callout-emoji" aria-hidden="true">${iconSvg}</span><strong class="aq-callout-title">${renderedTitle}</strong><span class="aq-callout-fold-chevron" aria-hidden="true">${chevronSvg}</span></summary>${innerHtml ? `<div class="aq-callout-box-text aq-callout-body aq-callout-content">${innerHtml}</div>` : ""}</details>`
       }
       return `<aside class="aq-callout aq-callout-box aq-admonition aq-admonition-${segment.kind}" data-callout="${segment.kind}" data-has-title="true" aria-label="${escapeHtmlAttr(plainTitle)}"><div class="aq-callout-head" data-has-title="true"><span class="aq-callout-emoji" aria-hidden="true">${iconSvg}</span><strong class="aq-callout-title">${renderedTitle}</strong></div>${innerHtml ? `<div class="aq-callout-box-text aq-callout-body aq-callout-content">${innerHtml}</div>` : ""}</aside>`
     }
@@ -401,9 +433,9 @@ export const renderStaticSegmentToHtml = async ({
         normalizePublicPostImageUrl(rawThumb) || normalizePublicExternalThumbnailUrl(rawThumb)
       const inner = [
         `<div class="aq-link-card-copy">`,
-        `<div class="aq-link-card-meta"><span class="aq-link-card-favicon" aria-hidden="true">${GLOBE_SVG}</span>`,
+        `<div class="aq-link-card-meta"><span class="aq-link-card-favicon" aria-hidden="true">${globeSvg}</span>`,
         providerLabel ? `<small>${escapeHtmlText(providerLabel)}</small>` : "",
-        safeUrl ? `<span class="aq-card-external-icon" aria-hidden="true">${ARROW_UP_RIGHT_SVG}</span>` : "",
+        safeUrl ? `<span class="aq-card-external-icon" aria-hidden="true">${arrowUpRightSvg}</span>` : "",
         `</div>`,
         `<strong>${escapeHtmlText(segment.title || safeUrl || translations.ko.markdownBookmarkLabel)}</strong>`,
         segment.description ? `<p>${escapeHtmlText(segment.description)}</p>` : "",
@@ -430,7 +462,7 @@ export const renderStaticSegmentToHtml = async ({
       const frameOrFallback = previewUrl
         ? `<div class="aq-embed-frame"><iframe src="${escapeHtmlAttr(previewUrl)}" title="${escapeHtmlAttr(title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>`
         : `<div class="aq-embed-fallback"><p>${escapeHtmlText(translations.ko.markdownEmbedFallback)}</p></div>`
-      return `<div class="aq-embed-card"${safeUrl ? "" : ' data-disabled="true"'}><div class="aq-embed-header"><div class="aq-embed-copy">${providerLabel ? `<small>${escapeHtmlText(providerLabel)}</small>` : ""}<strong>${escapeHtmlText(title)}</strong></div>${safeUrl ? `<a href="${escapeHtmlAttr(safeUrl)}" target="_blank" rel="noopener noreferrer"><span>${escapeHtmlText(translations.ko.markdownEmbedOpenSource)}</span>${ARROW_UP_RIGHT_SVG}</a>` : ""}</div>${frameOrFallback}${segment.caption ? `<p class="aq-embed-caption">${escapeHtmlText(segment.caption)}</p>` : ""}</div>`
+      return `<div class="aq-embed-card"${safeUrl ? "" : ' data-disabled="true"'}><div class="aq-embed-header"><div class="aq-embed-copy">${providerLabel ? `<small>${escapeHtmlText(providerLabel)}</small>` : ""}<strong>${escapeHtmlText(title)}</strong></div>${safeUrl ? `<a href="${escapeHtmlAttr(safeUrl)}" target="_blank" rel="noopener noreferrer"><span>${escapeHtmlText(translations.ko.markdownEmbedOpenSource)}</span>${arrowUpRightSvg}</a>` : ""}</div>${frameOrFallback}${segment.caption ? `<p class="aq-embed-caption">${escapeHtmlText(segment.caption)}</p>` : ""}</div>`
     }
 
     case "file": {
@@ -448,7 +480,7 @@ export const renderStaticSegmentToHtml = async ({
           : safeUrl && isVideo
             ? `<div class="aq-media-player"><video controls preload="metadata" src="${escapeHtmlAttr(safeUrl)}"></video></div>`
             : ""
-      const body = `<div class="aq-file-card-main"><span class="aq-file-card-icon" aria-hidden="true">${FILE_DOWN_SVG}</span><div class="aq-link-card-copy">${meta ? `<small>${escapeHtmlText(meta)}</small>` : ""}<strong>${escapeHtmlText(segment.name || translations.ko.markdownAttachmentLabel)}</strong>${safeUrl ? `<span>${escapeHtmlText(safeUrl)}</span>` : ""}</div></div>${safeUrl ? `<span class="aq-card-external-icon" aria-hidden="true">${ARROW_UP_RIGHT_SVG}</span>` : ""}`
+      const body = `<div class="aq-file-card-main"><span class="aq-file-card-icon" aria-hidden="true">${fileDownSvg}</span><div class="aq-link-card-copy">${meta ? `<small>${escapeHtmlText(meta)}</small>` : ""}<strong>${escapeHtmlText(segment.name || translations.ko.markdownAttachmentLabel)}</strong>${safeUrl ? `<span>${escapeHtmlText(safeUrl)}</span>` : ""}</div></div>${safeUrl ? `<span class="aq-card-external-icon" aria-hidden="true">${arrowUpRightSvg}</span>` : ""}`
       const desc = segment.description ? `<p>${escapeHtmlText(segment.description)}</p>` : ""
       if (!safeUrl) {
         return `<div class="aq-file-card" data-disabled="true" aria-disabled="true"><div class="aq-file-card__body">${body}</div>${desc}</div>`

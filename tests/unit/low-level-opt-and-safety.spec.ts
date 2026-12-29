@@ -5,14 +5,18 @@ import { pathToFileURL } from "node:url"
 import { expect, test } from "@playwright/test"
 import {
   KO_COLLATOR,
+  MERMAID_HOISTED_STYLE_ATTR,
   decomposeHangulJamo,
   extractHangulChoseong,
+  extractMermaidStyleId,
+  hoistMermaidSvgStyle,
   isChoseongOnlyToken,
   normalizeSafeProfileLinkHref,
   parseRetryAfterMs,
   tokenizeInvertedText,
 } from "@shared/utils"
 import { getRenderableProfileLinkHref } from "../../src/constants/profileCardLinks"
+import { prepareStandaloneMermaidSvg } from "../../src/libs/markdown/mermaidOverlayExport"
 import { isUnicodeWhitespaceCode } from "../../src/libs/markdown/asciiScannerTable"
 import {
   CodeLineBitset,
@@ -649,5 +653,102 @@ test.describe("low-level optimizations and fail-closed safety edge cases", () =>
     expect(plainHtml).toContain("<strong>bold</strong>")
     expect(plainHtml).toContain("$5 price tag.")
     expect(plainHtml).not.toContain("katex")
+  })
+
+  test("M2 deduplicates repeated code/callout/chevron icons via per-post SVG sprite and hoists/re-injects Mermaid styles", async () => {
+    const html = await renderStaticPostMarkdownToHtml({
+      content: [
+        "```ts\nconst a = 1\n```",
+        "",
+        "```ts\nconst b = 2\n```",
+        "",
+        "> [!TIP]+ 첫 번째 팁",
+        "> 내용 1",
+        "",
+        "> [!TIP]+ 두 번째 팁",
+        "> 내용 2",
+      ].join("\n"),
+    })
+
+    // Single hidden sprite sheet with <symbol> definitions per post
+    const spriteMatches = html.match(/<svg aria-hidden="true" hidden><defs>/g) ?? []
+    expect(spriteMatches).toHaveLength(1)
+    expect(html).toContain('<symbol id="aq-icon-code-wrap"')
+    expect(html).toContain('<symbol id="aq-icon-copy"')
+    expect(html).toContain('<symbol id="aq-icon-check"')
+    expect(html).toContain('<symbol id="aq-icon-callout-tip"')
+    expect(html).toContain('<symbol id="aq-icon-chevron"')
+
+    // Icons use <use href="#..."/> instead of duplicating full SVG path payloads
+    expect((html.match(/<use href="#aq-icon-copy"\/>/g) ?? []).length).toBe(2)
+    expect((html.match(/<use href="#aq-icon-callout-tip"\/>/g) ?? []).length).toBe(2)
+    expect((html.match(/<use href="#aq-icon-chevron"\/>/g) ?? []).length).toBe(2)
+
+    // Mermaid style hoisting & standalone SVG/PNG export style re-injection
+    const sampleRawSvg =
+      '<svg id="aq-mmd-deadbeef" class="flowchart" viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">' +
+      "<style>#aq-mmd-deadbeef{font-size:14px;fill:#0f1724;}#aq-mmd-deadbeef .node rect{fill:#f8fafc;}</style>" +
+      '<g class="node"><rect width="100" height="40"/></g></svg>'
+
+    const hoisted = hoistMermaidSvgStyle(sampleRawSvg, () => "abc123def456")
+    expect(hoisted.styleId).toBe("aq-mmd-s-abc123def456")
+    expect(hoisted.styleCss).toContain(".aq-mmd-s-abc123def456{font-size:14px;fill:#0f1724;}")
+    expect(hoisted.styleCss).not.toContain("#aq-mmd-deadbeef")
+    expect(hoisted.svg).not.toContain("<style")
+    expect(hoisted.svg).toContain('data-mermaid-style-id="aq-mmd-s-abc123def456"')
+    expect(extractMermaidStyleId(hoisted.svg)).toBe("aq-mmd-s-abc123def456")
+
+    // prepareStandaloneMermaidSvg re-injects hoisted CSS via explicit map
+    const standaloneFromMap = prepareStandaloneMermaidSvg(hoisted.svg, {
+      hoistedStyles: { [hoisted.styleId!]: hoisted.styleCss! },
+    })
+    expect(standaloneFromMap).toContain(`<style>${hoisted.styleCss}</style>`)
+    expect(standaloneFromMap).toContain('xmlns="http://www.w3.org/2000/svg"')
+
+    // prepareStandaloneMermaidSvg also re-injects hoisted CSS from live DOM <style data-aq-mermaid-style="...">
+    const prevDoc = Object.getOwnPropertyDescriptor(globalThis, "document")
+    try {
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        writable: true,
+        value: {
+          querySelector: (selector: string) =>
+            selector === `style[${MERMAID_HOISTED_STYLE_ATTR}="${hoisted.styleId}"]`
+              ? { textContent: hoisted.styleCss }
+              : null,
+        },
+      })
+      const standaloneFromDom = prepareStandaloneMermaidSvg(hoisted.svg)
+      expect(standaloneFromDom).toContain(`<style>${hoisted.styleCss}</style>`)
+    } finally {
+      if (prevDoc) {
+        Object.defineProperty(globalThis, "document", prevDoc)
+      } else {
+        delete (globalThis as Record<string, unknown>).document
+      }
+    }
+
+    // Real multi-diagram post renders hoisted <style> once across repeated pre-rendered diagrams
+    const cachePath = path.join(REPO_ROOT, "content", "mermaid-svg-cache.json")
+    const postsDir = path.join(REPO_ROOT, "content", "posts")
+    const postWithMermaid = fs
+      .readdirSync(postsDir)
+      .sort()
+      .map((f) => fs.readFileSync(path.join(postsDir, f), "utf8"))
+      .find((body) => (body.match(/```mermaid\b/g) ?? []).length >= 4)
+    expect(postWithMermaid).toBeTruthy()
+    expect(fs.existsSync(cachePath)).toBe(true)
+    const renderedMultiMermaid = await renderStaticPostMarkdownToHtml({
+      content: postWithMermaid!,
+    })
+    const hoistedStyleCount = (
+      renderedMultiMermaid.match(/<style data-aq-mermaid-style="aq-mmd-s-[a-z0-9]+">/g) ?? []
+    ).length
+    const diagramSvgCount = (
+      renderedMultiMermaid.match(/data-mermaid-style-id="aq-mmd-s-[a-z0-9]+"/g) ?? []
+    ).length
+    expect(diagramSvgCount).toBeGreaterThanOrEqual(2)
+    expect(hoistedStyleCount).toBeGreaterThanOrEqual(1)
+    expect(hoistedStyleCount).toBeLessThan(diagramSvgCount)
   })
 })

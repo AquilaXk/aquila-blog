@@ -5,18 +5,22 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
 import dynamic from "next/dynamic"
 import styled from "@emotion/styled"
+import { srOnlyClassStyles } from "src/design-system/srOnly"
 import { boxShadowColor } from "src/design-system/tokens"
 import { copyTextToClipboard } from "src/libs/clipboard"
-import { useLanguage } from "src/libs/language"
+import { useLanguage, type SiteLanguage, type TranslationKey } from "src/libs/language"
 import useInlineColorEffect from "src/libs/markdown/hooks/useInlineColorEffect"
 import useMermaidEffect from "src/libs/markdown/hooks/useMermaidEffect"
 import useResponsiveTableEffect from "src/libs/markdown/hooks/useResponsiveTableEffect"
 import { openImageLightboxOverlay } from "src/libs/markdown/imageLightboxOverlay"
+import { syncInlineMermaidHudLabels } from "src/libs/markdown/mermaidInlinePanZoom"
+import { resolveOverlayTranslations } from "src/libs/markdown/mermaidOverlayControls"
 import { useTrustedHtmlCodeBlocksEffect } from "src/libs/markdown/useTrustedHtmlCodeBlocksEffect"
 import type { InternalLinkPreviewItem } from "src/libs/markdown/internalWikilinkResolver"
 import { zIndexes } from "src/styles/zIndexes"
@@ -38,6 +42,8 @@ type ActiveLinkPopover = {
   preview: InternalLinkPreviewItem
   top: number
   left: number
+  anchorTop: number
+  anchorBottom: number
 }
 
 const normalizeInternalHrefKey = (rawHref: string): string => {
@@ -47,6 +53,120 @@ const normalizeInternalHrefKey = (rawHref: string): string => {
     return `/posts/${encodeURIComponent(decodeURIComponent(pathOnly.slice("/posts/".length)).normalize("NFC"))}`
   } catch {
     return pathOnly
+  }
+}
+
+const resolveImageCaption = (img: HTMLImageElement): string =>
+  img.closest("figure")?.querySelector("figcaption")?.textContent?.trim() || ""
+
+const isCoarsePointerDevice = (): boolean =>
+  typeof window !== "undefined" &&
+  window.matchMedia?.("(pointer: coarse)")?.matches === true
+
+const DIRECT_TEXT_I18N_KEYS = new Set<string>([
+  "markdownFootnotesHeading",
+  "markdownToggleLabel",
+  "markdownBookmarkLabel",
+  "markdownEmbedLabel",
+  "markdownEmbedOpenSource",
+  "markdownEmbedFallback",
+  "markdownAttachmentLabel",
+  "calloutTitleSummary",
+  "calloutTitleInfo",
+  "calloutTitleTip",
+  "calloutTitleWarning",
+  "calloutTitleDanger",
+  "calloutTitleExample",
+  "calloutTitleOutline",
+  "calloutTitleImportant",
+  "calloutTitleSuccess",
+  "calloutTitleQuestion",
+  "calloutTitleQuote",
+])
+
+export const syncStaticPostHtmlI18n = (
+  root: HTMLElement,
+  language: SiteLanguage,
+  t: (key: TranslationKey) => string
+): void => {
+  const overlayT = resolveOverlayTranslations({
+    documentElement: { lang: language },
+  } as unknown as Document)
+
+  for (const el of root.querySelectorAll<HTMLElement>("[data-i18n-key]")) {
+    const key = el.getAttribute("data-i18n-key") || ""
+    const arg = el.getAttribute("data-i18n-arg") || ""
+    if (!key) continue
+
+    if (key === "markdownFootnoteBackrefAria") {
+      const base = t("markdownFootnoteBackrefAria")
+      el.setAttribute("aria-label", arg ? `${base} (${arg})` : base)
+      continue
+    }
+    if (key === "markdownFootnoteRefPrefix") {
+      const base = t("markdownFootnoteRefPrefix")
+      el.setAttribute("aria-label", arg ? `${base} ${arg}` : base)
+      continue
+    }
+    if (key === "markdownTableScrollAria") {
+      el.setAttribute("aria-label", t("markdownTableScrollAria"))
+      continue
+    }
+    if (key === "headingCopyAnchorAria") {
+      const label = t("headingCopyAnchorAria")
+      el.setAttribute("aria-label", label)
+      el.setAttribute("title", label)
+      continue
+    }
+    if (key === "markdownBlockedImage") {
+      const label = t("markdownBlockedImage")
+      el.setAttribute("aria-label", label)
+      el.textContent = label
+      continue
+    }
+    if (key === "mermaidToolbarAria") {
+      el.setAttribute("aria-label", overlayT.mermaidToolbarAria)
+      continue
+    }
+    if (key === "mermaidDownloadSvgAria") {
+      el.setAttribute("aria-label", overlayT.mermaidDownloadSvgAria)
+      el.setAttribute("title", overlayT.mermaidDownloadSvgAria)
+      continue
+    }
+    if (key === "mermaidCopyCodeAria") {
+      el.setAttribute("aria-label", overlayT.mermaidCopyCodeAria)
+      el.setAttribute("title", overlayT.mermaidCopyCode)
+      continue
+    }
+    if (key === "mermaidExpandAria") {
+      el.setAttribute("aria-label", overlayT.mermaidExpandAria)
+      el.setAttribute("title", overlayT.mermaidExpandAria)
+      continue
+    }
+    if (key === "mermaidStageHint") {
+      const stageAria = arg
+        ? language === "en"
+          ? `Expand ${arg} diagram`
+          : `${arg} 다이어그램 크게 보기`
+        : overlayT.mermaidExpandAria
+      el.setAttribute("aria-label", stageAria)
+      el.setAttribute("title", overlayT.mermaidStageHint)
+      continue
+    }
+    if (DIRECT_TEXT_I18N_KEYS.has(key)) {
+      const translated = t(key as TranslationKey)
+      if (el.tagName === "ASIDE") {
+        el.setAttribute("aria-label", translated)
+      } else {
+        el.textContent = translated
+      }
+    }
+  }
+
+  for (const diagram of root.querySelectorAll<HTMLElement>(
+    '.aq-mermaid[data-mermaid-prerendered="true"]'
+  )) {
+    syncInlineMermaidHudLabels(diagram, overlayT)
   }
 }
 
@@ -60,8 +180,10 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
 }) => {
   const { t, language } = useLanguage()
   const [activePopover, setActivePopover] = useState<ActiveLinkPopover | null>(null)
+  const [anchorAnnouncement, setAnchorAnnouncement] = useState("")
   const hidePopoverTimerRef = useRef<number | null>(null)
   const activeAnchorRef = useRef<HTMLAnchorElement | null>(null)
+  const popoverRef = useRef<HTMLDivElement | null>(null)
   const popoverId = `aq-link-preview-${useId().replace(/:/g, "")}`
 
   useMermaidEffect(rootRef, renderKey, !disableMermaid, {
@@ -75,25 +197,51 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
   useEffect(() => {
     const root = rootRef.current
     if (!root) return
+    syncStaticPostHtmlI18n(root, language, t)
+  }, [language, renderKey, rootRef, t])
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const zoomLabel = t("markdownZoomImageAria")
     const images = root.querySelectorAll<HTMLImageElement>("img")
+    const loadCleanups: Array<() => void> = []
+
     for (const img of images) {
+      if (img.style.backgroundImage && img.style.backgroundImage !== "none") {
+        const clearLqip = () => {
+          img.style.backgroundImage = "none"
+        }
+        if (img.complete && img.naturalWidth > 0) {
+          clearLqip()
+        } else {
+          img.addEventListener("load", clearLqip, { once: true })
+          loadCleanups.push(() => img.removeEventListener("load", clearLqip))
+        }
+      }
+
       if (img.closest("a, .aq-link-card-thumb, .aq-embed-thumb")) continue
       img.tabIndex = 0
       img.setAttribute("role", "button")
       img.setAttribute("data-zoomable", "true")
-      if (!img.getAttribute("aria-label")) {
-        img.setAttribute(
-          "aria-label",
-          img.alt ? `${img.alt} — 이미지 크게 보기` : "이미지 크게 보기"
-        )
-      }
+      img.setAttribute("aria-label", img.alt ? `${img.alt} — ${zoomLabel}` : zoomLabel)
     }
-  }, [renderKey, rootRef])
+
+    return () => {
+      for (const cleanup of loadCleanups) cleanup()
+    }
+  }, [language, renderKey, rootRef, t])
 
   useEffect(() => {
     const root = rootRef.current
     if (!root) return
     const copiedResetTimers = new Map<HTMLButtonElement, number>()
+    let liveClearTimer: number | null = null
+
+    const setAnchorIconSymbol = (btn: HTMLButtonElement, symbol: string) => {
+      const iconSpan = btn.querySelector<HTMLElement>('span[aria-hidden="true"]')
+      if (iconSpan) iconSpan.textContent = symbol
+    }
 
     const onClick = (event: MouseEvent) => {
       const target = event.target
@@ -108,6 +256,18 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
           window.history?.replaceState?.(null, "", `#${headingId}`)
           void copyTextToClipboard(nextUrl.toString())
           anchorBtn.setAttribute("data-copied", "true")
+          setAnchorIconSymbol(anchorBtn, "✓")
+          setAnchorAnnouncement("")
+          window.requestAnimationFrame(() => {
+            setAnchorAnnouncement(t("headingCopiedToast"))
+          })
+          if (liveClearTimer !== null) {
+            window.clearTimeout(liveClearTimer)
+          }
+          liveClearTimer = window.setTimeout(() => {
+            liveClearTimer = null
+            setAnchorAnnouncement("")
+          }, 1600)
           const prevTimer = copiedResetTimers.get(anchorBtn)
           if (prevTimer !== undefined) {
             window.clearTimeout(prevTimer)
@@ -115,6 +275,7 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
           const timerId = window.setTimeout(() => {
             copiedResetTimers.delete(anchorBtn)
             anchorBtn.removeAttribute("data-copied")
+            setAnchorIconSymbol(anchorBtn, "#")
           }, 1200)
           copiedResetTimers.set(anchorBtn, timerId)
         }
@@ -123,7 +284,12 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
 
       const img = target.closest<HTMLImageElement>('img[data-zoomable="true"]')
       if (img && img.src && !img.closest("a")) {
-        openImageLightboxOverlay({ src: img.src, alt: img.alt || "", trigger: img })
+        openImageLightboxOverlay({
+          src: img.src,
+          alt: img.alt || "",
+          caption: resolveImageCaption(img),
+          trigger: img,
+        })
       }
     }
 
@@ -135,7 +301,12 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
       }
       event.preventDefault()
       if (target.src) {
-        openImageLightboxOverlay({ src: target.src, alt: target.alt || "", trigger: target })
+        openImageLightboxOverlay({
+          src: target.src,
+          alt: target.alt || "",
+          caption: resolveImageCaption(target),
+          trigger: target,
+        })
       }
     }
 
@@ -144,12 +315,17 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
     return () => {
       root.removeEventListener("click", onClick)
       root.removeEventListener("keydown", onKeyDown)
-      for (const timerId of copiedResetTimers.values()) {
+      if (liveClearTimer !== null) {
+        window.clearTimeout(liveClearTimer)
+      }
+      for (const [btn, timerId] of copiedResetTimers.entries()) {
         window.clearTimeout(timerId)
+        btn.removeAttribute("data-copied")
+        setAnchorIconSymbol(btn, "#")
       }
       copiedResetTimers.clear()
     }
-  }, [renderKey, rootRef])
+  }, [renderKey, rootRef, t])
 
   const clearHidePopoverTimer = useCallback(() => {
     if (hidePopoverTimerRef.current !== null) {
@@ -193,10 +369,25 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
         preview,
         top,
         left: clampedLeft,
+        anchorTop: rect.top,
+        anchorBottom: rect.bottom,
       })
     },
     [clearActiveAnchorDescribedBy, clearHidePopoverTimer, internalLinkPreviews, popoverId]
   )
+
+  useLayoutEffect(() => {
+    const node = popoverRef.current
+    if (!activePopover || !node || typeof window === "undefined") return
+    const measuredHeight = node.getBoundingClientRect().height
+    if (measuredHeight <= 0) return
+    const viewportH = window.innerHeight
+    const fitsBelow = activePopover.anchorBottom + 8 + measuredHeight <= viewportH - 12
+    const adjustedTop = fitsBelow
+      ? activePopover.anchorBottom + 8
+      : Math.max(12, activePopover.anchorTop - measuredHeight - 8)
+    node.style.top = `${adjustedTop}px`
+  }, [activePopover])
 
   const scheduleHidePopover = useCallback(() => {
     clearHidePopoverTimer()
@@ -213,6 +404,7 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
       return
     }
     const onPointerOver = (event: MouseEvent) => {
+      if (isCoarsePointerDevice()) return
       const target = event.target
       if (!(target instanceof Element)) return
       const anchor = target.closest<HTMLAnchorElement>('a[href^="/posts/"]')
@@ -220,6 +412,7 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
       showPopoverForAnchor(anchor)
     }
     const onPointerOut = (event: MouseEvent) => {
+      if (isCoarsePointerDevice()) return
       const target = event.target
       if (!(target instanceof Element)) return
       const anchor = target.closest<HTMLAnchorElement>('a[href^="/posts/"]')
@@ -281,8 +474,14 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
   return (
     <>
       {hasMath ? <DynamicKatexStylesheet /> : null}
+      <LiveRegionShell>
+        <span className="srOnly" role="status" aria-live="polite" aria-atomic="true">
+          {anchorAnnouncement}
+        </span>
+      </LiveRegionShell>
       {activePopover ? (
         <LinkPreviewPopover
+          ref={popoverRef}
           id={popoverId}
           role="tooltip"
           data-ui="internal-link-popover"
@@ -318,7 +517,11 @@ const StaticPostHtmlClientEnhancer = memo(StaticPostHtmlClientEnhancerComponent)
 
 export default StaticPostHtmlClientEnhancer
 
-const LinkPreviewPopover = styled.aside`
+const LiveRegionShell = styled.div`
+  ${srOnlyClassStyles}
+`
+
+const LinkPreviewPopover = styled.div`
   position: fixed;
   z-index: ${zIndexes.hoverCard};
   width: min(320px, calc(100vw - 32px));

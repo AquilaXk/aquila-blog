@@ -2,7 +2,6 @@ import type { GetStaticProps } from "next"
 import { CONFIG } from "site.config"
 import MetaConfig, { resolveMetadataImageUrl } from "src/components/MetaConfig"
 import type { AdminProfile } from "src/hooks/useAdminProfile"
-import type { StaticAdminProfileSeedSource } from "src/libs/adminProfileSource"
 import { useLanguage, type SiteLanguage } from "src/libs/language"
 import { buildPostOgImagePath, OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH } from "src/libs/og/ogUrl"
 import { buildSeriesPageJsonLd } from "src/libs/seoJsonLd"
@@ -25,7 +24,6 @@ type SeriesPageProps = {
   initialSeriesGroups: SeriesArchiveGroup[]
   initialStatus: SeriesArchiveStatus
   initialAdminProfile: AdminProfile | null
-  initialAdminProfileSource: StaticAdminProfileSeedSource
   initialLanguage?: SiteLanguage
 }
 
@@ -39,7 +37,6 @@ export const getStaticProps: GetStaticProps<SeriesPageProps> = async () => {
       initialSeriesGroups,
       initialStatus: "ready",
       initialAdminProfile,
-      initialAdminProfileSource: "published",
     },
   }
 }

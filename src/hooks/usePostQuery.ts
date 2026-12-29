@@ -20,11 +20,6 @@ const extractPostRouteParamFromAsPath = (asPath: string): string => {
   return normalizePostRouteSegment(canonicalMatch[1])
 }
 
-export const resolvePostQueryData = (
-  post: PostDetail | null | undefined,
-  _isRefetchError: boolean
-): PostDetail | null | undefined => post
-
 const usePostQuery = (initialPost?: PostDetail | null) => {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -44,8 +39,6 @@ const usePostQuery = (initialPost?: PostDetail | null) => {
     queryFn: async () => seededPost ?? null,
     enabled: false,
     initialData: seededPost ?? undefined,
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
   })
 
   const post = initialPost ?? query.data ?? undefined

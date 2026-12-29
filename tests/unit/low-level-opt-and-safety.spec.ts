@@ -32,7 +32,7 @@ import {
   isPrivateIpv4Number,
   isPublicExternalHostname,
 } from "../../src/libs/network/publicHostSafety"
-import { QueryClient, hashQueryKey } from "../../src/libs/react-query/store"
+import { MAX_QUERY_CACHE_ENTRIES, QueryClient, hashQueryKey } from "../../src/libs/react-query/store"
 import { createStaticInvertedIndex } from "../../src/libs/staticContent/staticInvertedIndex"
 import { buildStaticFeedSnapshot, resetStaticContentLoaderCache } from "../../src/libs/staticContent/contentLoader.server"
 import {
@@ -218,6 +218,34 @@ test.describe("low-level optimizations and fail-closed safety edge cases", () =>
     unsubA()
     unsubB()
     unsubC()
+  })
+
+  test("QueryClient enforces 128-key LRU cap while keeping recently read and subscribed keys", () => {
+    const client = new QueryClient()
+    const pinnedKey = ["pinned", 0] as const
+    const touchedKey = ["touched", 1] as const
+    client.setQueryData(pinnedKey, "pinned-val")
+    client.setQueryData(touchedKey, "touched-val")
+
+    const unsubPinned = client.subscribe(hashQueryKey(pinnedKey), () => {})
+
+    for (let i = 2; i < MAX_QUERY_CACHE_ENTRIES + 20; i += 1) {
+      if (i === 50) {
+        expect(client.getQueryData(touchedKey)).toBe("touched-val")
+      }
+      client.setQueryData(["bulk", i], i)
+    }
+
+    expect(client.dehydrate().queries.length).toBeLessThanOrEqual(MAX_QUERY_CACHE_ENTRIES)
+    expect(client.getQueryData(pinnedKey)).toBe("pinned-val")
+    expect(client.getQueryData(touchedKey)).toBe("touched-val")
+    expect(client.getQueryData(["bulk", 2])).toBeUndefined()
+    expect(client.getQueryData(["bulk", MAX_QUERY_CACHE_ENTRIES + 19])).toBe(
+      MAX_QUERY_CACHE_ENTRIES + 19
+    )
+
+    unsubPinned()
+    client.clear()
   })
 
   test("createStaticInvertedIndex preserves fractional tf and fieldLengths without Uint32 truncation", () => {

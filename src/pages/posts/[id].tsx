@@ -2,16 +2,14 @@ import type { GetStaticPaths, GetStaticProps } from "next"
 import dynamic from "next/dynamic"
 import styled from "@emotion/styled"
 import MetaConfig from "src/components/MetaConfig"
-import { setAdminProfileCache, type AdminProfile } from "src/hooks/useAdminProfile"
+import type { AdminProfile } from "src/hooks/useAdminProfile"
 import usePostQuery from "src/hooks/usePostQuery"
-import type { StaticAdminProfileSeedSource } from "src/libs/adminProfileSource"
 import { useLanguage } from "src/libs/language"
 import type {
   BacklinkItem,
   InternalLinkPreviewItem,
 } from "src/libs/markdown/internalWikilinkResolver"
 import { getOrRenderCachedStaticPostArtifacts } from "src/libs/markdown/staticMarkdownRenderer.server"
-import { createQueryClient, dehydrate } from "src/libs/react-query"
 import {
   collectStaticPostRouteSegments,
   loadStaticAdminProfile,
@@ -27,32 +25,21 @@ import { resolvePostDetailRenderState } from "src/routes/Detail/postDetailRender
 import type {
   NextPageWithLayout,
   PostDetail as PostDetailType,
-  PostRenderedImageMetadata,
   TPost,
 } from "src/types"
 
 const CustomError = dynamic(() => import("src/routes/Error"))
-const PostDetailErrorFallback = dynamic(() =>
-  import("src/routes/Detail/PostDetailFallbackStates").then((mod) => mod.PostDetailErrorFallback)
-)
-const PostDetailLoadingFallback = dynamic(() =>
-  import("src/routes/Detail/PostDetailFallbackStates").then((mod) => mod.PostDetailLoadingFallback)
-)
 
 type CanonicalPostPageProps = {
   initialPost: PostDetailType
   initialToc?: TocItem[]
   initialAdminProfile: AdminProfile
-  initialAdminProfileSource: StaticAdminProfileSeedSource
-  initialInternalLinkTargets?: Record<string, string>
   initialBacklinks?: BacklinkItem[]
   initialInternalLinkPreviews?: Record<string, InternalLinkPreviewItem>
-  initialImageMetadata?: Record<string, PostRenderedImageMetadata>
   initialAdjacentPosts: StaticAdjacentPosts
   initialRelatedByTagPosts: TPost[]
   initialRelatedByAuthorPosts: TPost[]
   initialSeriesItems: PublicSeriesPostItem[]
-  dehydratedState: unknown
 }
 
 export const getStaticPaths: GetStaticPaths = async () => {
@@ -71,8 +58,6 @@ export const getStaticProps: GetStaticProps<CanonicalPostPageProps> = async ({ p
   }
 
   const initialAdminProfile = loadStaticAdminProfile()
-  const queryClient = createQueryClient()
-  setAdminProfileCache(queryClient, initialAdminProfile)
 
   const {
     headings,
@@ -111,22 +96,14 @@ export const getStaticProps: GetStaticProps<CanonicalPostPageProps> = async ({ p
       initialPost: post,
       ...(initialToc.length > 0 ? { initialToc } : {}),
       initialAdminProfile,
-      initialAdminProfileSource: "published",
-      ...(Object.keys(bundle.internalLinkTargets).length > 0
-        ? { initialInternalLinkTargets: bundle.internalLinkTargets }
-        : {}),
       ...(bundle.backlinks.length > 0 ? { initialBacklinks: bundle.backlinks } : {}),
       ...(Object.keys(bundle.internalLinkPreviews).length > 0
         ? { initialInternalLinkPreviews: bundle.internalLinkPreviews }
-        : {}),
-      ...(Object.keys(bundle.renderedImageMetadata).length > 0
-        ? { initialImageMetadata: bundle.renderedImageMetadata }
         : {}),
       initialAdjacentPosts: bundle.adjacentPosts,
       initialRelatedByTagPosts: bundle.relatedByTagPosts,
       initialRelatedByAuthorPosts: bundle.relatedByAuthorPosts,
       initialSeriesItems: bundle.seriesItems,
-      dehydratedState: dehydrate(queryClient),
     },
   }
 }
@@ -134,35 +111,21 @@ export const getStaticProps: GetStaticProps<CanonicalPostPageProps> = async ({ p
 const CanonicalPostPage: NextPageWithLayout<CanonicalPostPageProps> = ({
   initialPost,
   initialToc,
-  initialInternalLinkTargets,
   initialBacklinks,
   initialInternalLinkPreviews,
-  initialImageMetadata,
   initialAdjacentPosts,
   initialRelatedByTagPosts,
   initialRelatedByAuthorPosts,
   initialSeriesItems,
 }) => {
   const { language } = useLanguage()
-  const { post, isNotFound, isError, isPending, refetch } = usePostQuery(initialPost)
+  const { post, isNotFound } = usePostQuery(initialPost)
   const renderState = resolvePostDetailRenderState({
     isNotFound,
-    isError,
-    isPending,
     hasPost: Boolean(post),
   })
 
-  if (renderState === "not_found") return <CustomError />
-
-  if (renderState === "error") {
-    return <PostDetailErrorFallback onRetry={() => void refetch()} />
-  }
-
-  if (renderState === "loading") {
-    return <PostDetailLoadingFallback />
-  }
-
-  if (!post) return <CustomError />
+  if (renderState !== "ready" || !post) return <CustomError />
 
   const meta = {
     ...buildPostDetailMetadata(post, { language }),
@@ -176,10 +139,8 @@ const CanonicalPostPage: NextPageWithLayout<CanonicalPostPageProps> = ({
         <PostDetail
           initialPost={post}
           initialToc={initialToc}
-          initialInternalLinkTargets={initialInternalLinkTargets}
           initialBacklinks={initialBacklinks}
           initialInternalLinkPreviews={initialInternalLinkPreviews}
-          initialImageMetadata={initialImageMetadata}
           initialAdjacentPosts={initialAdjacentPosts}
           initialRelatedByTagPosts={initialRelatedByTagPosts}
           initialRelatedByAuthorPosts={initialRelatedByAuthorPosts}

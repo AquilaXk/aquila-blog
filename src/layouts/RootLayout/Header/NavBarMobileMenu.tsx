@@ -7,9 +7,9 @@ import {
   MobileMenuLayer,
   MobileMenuPanel,
 } from "./NavBarMobileMenu.styles"
+import { focusTopicsRailElement } from "src/libs/navigation/feedFocus"
 import {
   CloseGlyph,
-  focusTopicsRailElement,
   GlobeIcon,
   primaryLinks,
   SearchIcon,

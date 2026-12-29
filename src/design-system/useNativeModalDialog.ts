@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react"
-import { useIsomorphicLayoutEffect } from "src/hooks/useIsomorphicLayoutEffect"
+import { useIsomorphicLayoutEffect } from "src/libs/react/useIsomorphicLayoutEffect"
 
 export type NativeModalDialogOptions = {
   open: boolean

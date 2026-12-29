@@ -2,7 +2,6 @@ import { type InfiniteData, useQueryClient } from "src/libs/react-query"
 import type { NextRouter } from "next/router"
 import {
   type Dispatch,
-  type MutableRefObject,
   type SetStateAction,
   useCallback,
   useEffect,
@@ -16,7 +15,6 @@ import {
   FEED_EXPLORER_ORDER,
   getFeedExplorerRestoreKey,
   resolveRestorePageCap,
-  scheduleIdleRevalidate,
   shouldRestoreFeedExplorerSession,
   toFeedExplorerInfiniteQueryKey,
   toRestoredPage,
@@ -36,6 +34,21 @@ import type { FeedSortMode } from "./FeedSortMenuModel"
 
 export { shouldApplyRestoredFeedSession }
 
+type PendingRestoreSnapshot = {
+  pages: FeedExplorerSnapshotPage[]
+  pageParams: FeedExplorerSnapshotPageParam[] | null
+}
+
+type FeedRestoreFsm =
+  | { phase: "idle" }
+  | {
+      phase: "restoring"
+      state: FeedExplorerRestoreState
+      targetPages: number
+      pendingSnapshot: PendingRestoreSnapshot | null
+    }
+  | { phase: "restored" }
+
 type UseFeedExplorerSessionRestoreOptions = {
   currentTag: string | undefined
   fetchNextPage: () => Promise<unknown>
@@ -52,9 +65,8 @@ type UseFeedExplorerSessionRestoreOptions = {
 }
 
 type UseFeedExplorerSessionRestoreResult = {
-  hasRestoredScrollRef: MutableRefObject<boolean>
+  cancelRestore: () => void
   restoreScrollY: number
-  restoreStateRef: MutableRefObject<FeedExplorerRestoreState | null>
 }
 
 export const useFeedExplorerSessionRestore = ({
@@ -72,20 +84,11 @@ export const useFeedExplorerSessionRestore = ({
   sortMode,
 }: UseFeedExplorerSessionRestoreOptions): UseFeedExplorerSessionRestoreResult => {
   const queryClient = useQueryClient()
-  const restoreStateRef = useRef<FeedExplorerRestoreState | null>(null)
-  const restoreQueryPagesRef = useRef<FeedExplorerSnapshotPage[] | null>(null)
-  const restoreQueryPageParamsRef = useRef<FeedExplorerSnapshotPageParam[] | null>(null)
-  const hasHydratedQuerySnapshotRef = useRef(false)
-  const hasAppliedRestoreSnapshotRef = useRef(false)
-  const hasScheduledIdleRevalidateRef = useRef(false)
-  const restoreTargetPagesRef = useRef(1)
-  const hasInitializedRestoreRef = useRef(false)
+  const fsmRef = useRef<FeedRestoreFsm>({ phase: "idle" })
   const [restoreScrollY, setRestoreScrollY] = useState(0)
-  const hasRestoredScrollRef = useRef(false)
   const lastStructureFingerprintRef = useRef("")
   const lastScrollBucketRef = useRef(-1)
   const initializedAsPathRef = useRef<string | null>(null)
-  const cancelIdlePersistRef = useRef<(() => void) | null>(null)
   const restoreSnapshotRef = useRef({
     q: "",
     tag: "",
@@ -96,6 +99,10 @@ export const useFeedExplorerSessionRestore = ({
     () => getFeedExplorerRestoreKey(currentTag || "", FEED_EXPLORE_PAGE_SIZE, FEED_EXPLORER_ORDER, sortMode),
     [currentTag, sortMode]
   )
+
+  const cancelRestore = useCallback(() => {
+    fsmRef.current = { phase: "restored" }
+  }, [])
 
   useEffect(() => {
     restoreSnapshotRef.current = {
@@ -108,20 +115,27 @@ export const useFeedExplorerSessionRestore = ({
   useEffect(() => {
     if (!router.isReady) return
     if (initializedAsPathRef.current && initializedAsPathRef.current !== router.asPath) {
-      restoreStateRef.current = null
-      restoreQueryPagesRef.current = null
-      restoreQueryPageParamsRef.current = null
-      hasRestoredScrollRef.current = true
+      fsmRef.current = { phase: "restored" }
       setRestoreScrollY(0)
       initializedAsPathRef.current = router.asPath
     }
   }, [router.asPath, router.isReady])
 
   useEffect(() => {
-    if (!router.isReady || hasInitializedRestoreRef.current) return
-    if (typeof window === "undefined") return
+    if (!router.isReady || typeof window === "undefined") return
+    const current = fsmRef.current
+    switch (current.phase) {
+      case "restoring":
+      case "restored":
+        return
+      case "idle":
+        break
+      default: {
+        const _exhaustive: never = current
+        return _exhaustive
+      }
+    }
 
-    hasInitializedRestoreRef.current = true
     initializedAsPathRef.current = router.asPath
     pruneSafeSessionExplorerStorage()
 
@@ -130,94 +144,78 @@ export const useFeedExplorerSessionRestore = ({
       routerQuery: router.query,
       currentTag: currentTag || "",
     })
-    if (!resolved) return
+    if (!resolved) {
+      fsmRef.current = { phase: "restored" }
+      return
+    }
 
     const { effectiveRestored, hasExplicitRouteSort, hasExplicitRouteQ, restoredPages, restoredPageParams } =
       resolved
-    restoreStateRef.current = effectiveRestored
+    fsmRef.current = {
+      phase: "restoring",
+      state: effectiveRestored,
+      targetPages: Math.min(resolveRestorePageCap(), Math.max(1, effectiveRestored.loadedPages)),
+      pendingSnapshot: restoredPages
+        ? { pages: restoredPages, pageParams: restoredPageParams }
+        : null,
+    }
     setRestoreScrollY(effectiveRestored.scrollY)
-    restoreTargetPagesRef.current = Math.min(
-      resolveRestorePageCap(),
-      Math.max(1, effectiveRestored.loadedPages)
-    )
     if (effectiveRestored.q.length > 0 && !hasExplicitRouteQ) {
       setQ(effectiveRestored.q)
     }
     if (effectiveRestored.sortMode && !hasExplicitRouteSort) {
       setSortMode?.(effectiveRestored.sortMode, effectiveRestored.q)
     }
-    if (restoredPages) {
-      restoreQueryPagesRef.current = restoredPages
-      restoreQueryPageParamsRef.current = restoredPageParams
-    }
   }, [currentTag, restoreStorageKey, router.asPath, router.isReady, router.query, setQ, setSortMode])
 
   useEffect(() => {
-    if (hasHydratedQuerySnapshotRef.current) return
+    const current = fsmRef.current
+    switch (current.phase) {
+      case "idle":
+      case "restored":
+        return
+      case "restoring": {
+        const snapshot = current.pendingSnapshot
+        if (!snapshot || snapshot.pages.length === 0) return
 
-    const restored = restoreStateRef.current
-    const restoredPages = restoreQueryPagesRef.current
-    if (!restored || !restoredPages || restoredPages.length === 0) return
+        const activeTag = currentTag || ""
+        if (current.state.tag !== activeTag || current.state.q !== normalizedQuery) return
+        if (!shouldRestoreFeedExplorerSession(sortMode)) return
 
-    const activeTag = currentTag || ""
-    if (restored.tag !== activeTag || restored.q !== normalizedQuery) return
-    if (!shouldRestoreFeedExplorerSession(sortMode)) return
+        const restoreQueryKey = toFeedExplorerInfiniteQueryKey({
+          kw: normalizedQuery,
+          tag: activeTag,
+          pageSize: FEED_EXPLORE_PAGE_SIZE,
+          order: FEED_EXPLORER_ORDER,
+          sortMode,
+        })
 
-    const restoreQueryKey = toFeedExplorerInfiniteQueryKey({
-      kw: normalizedQuery,
-      tag: activeTag,
-      pageSize: FEED_EXPLORE_PAGE_SIZE,
-      order: FEED_EXPLORER_ORDER,
-      sortMode,
-    })
+        const existingPages =
+          queryClient.getQueryData<InfiniteData<ExplorePostsPage>>(restoreQueryKey)?.pages
+        if (!existingPages || existingPages.length === 0) {
+          queryClient.setQueryData<InfiniteData<ExplorePostsPage>>(restoreQueryKey, {
+            pages: snapshot.pages.map(toRestoredPage),
+            pageParams:
+              snapshot.pageParams?.length === snapshot.pages.length
+                ? snapshot.pageParams
+                : toRestoredPageParams({
+                    savedAt: current.state.savedAt,
+                    pages: snapshot.pages,
+                  }),
+          })
+        }
 
-    const existingPages = queryClient.getQueryData<InfiniteData<ExplorePostsPage>>(restoreQueryKey)?.pages
-    if (existingPages && existingPages.length > 0) {
-      hasHydratedQuerySnapshotRef.current = true
-      return
+        fsmRef.current = {
+          ...current,
+          pendingSnapshot: null,
+        }
+        return
+      }
+      default: {
+        const _exhaustive: never = current
+        return _exhaustive
+      }
     }
-
-    queryClient.setQueryData<InfiniteData<ExplorePostsPage>>(restoreQueryKey, {
-      pages: restoredPages.map(toRestoredPage),
-      pageParams:
-        restoreQueryPageParamsRef.current?.length === restoredPages.length
-          ? restoreQueryPageParamsRef.current
-          : toRestoredPageParams({ savedAt: restored.savedAt, pages: restoredPages }),
-    })
-    hasHydratedQuerySnapshotRef.current = true
-    hasAppliedRestoreSnapshotRef.current = true
-  }, [currentTag, normalizedQuery, queryClient, sortMode])
-
-  useEffect(() => {
-    if (
-      hasScheduledIdleRevalidateRef.current ||
-      !hasAppliedRestoreSnapshotRef.current ||
-      !restoreQueryPagesRef.current?.length ||
-      !shouldRestoreFeedExplorerSession(sortMode)
-    ) {
-      return
-    }
-
-    const restored = restoreStateRef.current
-    const activeTag = currentTag || ""
-    if (restored?.tag !== activeTag || restored.q !== normalizedQuery) return
-
-    const restoreQueryKey = toFeedExplorerInfiniteQueryKey({
-      kw: normalizedQuery,
-      tag: activeTag,
-      pageSize: FEED_EXPLORE_PAGE_SIZE,
-      order: FEED_EXPLORER_ORDER,
-      sortMode,
-    })
-
-    hasScheduledIdleRevalidateRef.current = true
-    return scheduleIdleRevalidate(() => {
-      void queryClient.invalidateQueries({
-        queryKey: restoreQueryKey,
-        exact: true,
-        refetchType: "active",
-      })
-    })
   }, [currentTag, normalizedQuery, queryClient, sortMode])
 
   const persistFeedExplorerState = useCallback(() => {
@@ -249,10 +247,6 @@ export const useFeedExplorerSessionRestore = ({
         window.clearTimeout(scrollTimerId)
         scrollTimerId = null
       }
-      if (cancelIdlePersistRef.current) {
-        cancelIdlePersistRef.current()
-        cancelIdlePersistRef.current = null
-      }
       persistFeedExplorerState()
     }
 
@@ -276,10 +270,6 @@ export const useFeedExplorerSessionRestore = ({
 
     return () => {
       if (scrollTimerId !== null) window.clearTimeout(scrollTimerId)
-      if (cancelIdlePersistRef.current) {
-        cancelIdlePersistRef.current()
-        cancelIdlePersistRef.current = null
-      }
       window.removeEventListener("scroll", handleScroll)
       window.removeEventListener("pagehide", flushPersist)
       window.removeEventListener("beforeunload", flushPersist)
@@ -291,22 +281,33 @@ export const useFeedExplorerSessionRestore = ({
   useEffect(() => {
     if (!shouldRestoreFeedExplorerSession(sortMode)) return
 
-    const restoreState = restoreStateRef.current
-    if (!restoreState || hasRestoredScrollRef.current) return
-    if (restoreState.tag !== (currentTag || "") || restoreState.q !== normalizedQuery) return
+    const current = fsmRef.current
+    switch (current.phase) {
+      case "idle":
+      case "restored":
+        return
+      case "restoring": {
+        if (current.state.tag !== (currentTag || "") || current.state.q !== normalizedQuery) return
 
-    const targetPages = restoreTargetPagesRef.current
-    if (loadedPagesCount < targetPages && hasNextPage && !isFetchingNextPage) {
-      void fetchNextPage()
-      return
+        if (loadedPagesCount < current.targetPages && hasNextPage && !isFetchingNextPage) {
+          void fetchNextPage()
+          return
+        }
+
+        if (isInitialLoading) return
+
+        const targetScrollY = current.state.scrollY
+        fsmRef.current = { phase: "restored" }
+        window.requestAnimationFrame(() => {
+          window.scrollTo({ top: targetScrollY, behavior: "auto" })
+        })
+        return
+      }
+      default: {
+        const _exhaustive: never = current
+        return _exhaustive
+      }
     }
-
-    if (isInitialLoading) return
-
-    hasRestoredScrollRef.current = true
-    window.requestAnimationFrame(() => {
-      window.scrollTo({ top: restoreState.scrollY, behavior: "auto" })
-    })
   }, [
     currentTag,
     fetchNextPage,
@@ -319,8 +320,7 @@ export const useFeedExplorerSessionRestore = ({
   ])
 
   return {
-    hasRestoredScrollRef,
+    cancelRestore,
     restoreScrollY,
-    restoreStateRef,
   }
 }

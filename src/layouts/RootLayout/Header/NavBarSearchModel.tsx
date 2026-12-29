@@ -3,7 +3,6 @@
  * - lucide-icons/lucide (icons/{search,menu,x,globe}.svg, ISC License, Copyright (c) Lucide Contributors)
  */
 import type { NextRouter } from "next/router"
-import { getPreferredScrollBehavior } from "src/design-system/motion"
 
 export const primaryLinks = [
   ["notes", "Notes", "/", "navNotes"],
@@ -153,43 +152,3 @@ export const waitForFeedSearchRoute = (router: NextRouter) =>
       settle(() => reject(error instanceof Error ? error : new Error(String(error))))
     })
   })
-
-let clearTopicsHighlightTimer: ReturnType<typeof setTimeout> | null = null
-
-const MOBILE_TOPICS_SELECTOR =
-  '[data-topics-mobile="true"], .mobileTags, [data-ui="feed-tag-chip-rail"]'
-
-const isElementVisible = (el: HTMLElement | null): el is HTMLElement =>
-  Boolean(el && el.offsetParent !== null)
-
-export const focusTopicsRailElement = (): boolean => {
-  if (typeof document === "undefined") return false
-  const topicsRoot = document.getElementById("topics")
-  const desktopPanel = topicsRoot?.querySelector?.<HTMLElement>(".desktopPanel") ?? null
-  const isDesktopVisible =
-    isElementVisible(topicsRoot) && (!desktopPanel || isElementVisible(desktopPanel))
-  const mobileRail =
-    topicsRoot?.querySelector?.<HTMLElement>(MOBILE_TOPICS_SELECTOR) ??
-    document.querySelector?.<HTMLElement>(MOBILE_TOPICS_SELECTOR) ??
-    null
-  const target = isDesktopVisible ? topicsRoot : mobileRail ?? topicsRoot
-  if (!target) return false
-
-  target.scrollIntoView?.({ behavior: getPreferredScrollBehavior(), block: "nearest" })
-  const highlightTarget = topicsRoot ?? target
-  highlightTarget.setAttribute?.("data-topics-highlighted", "true")
-  if (clearTopicsHighlightTimer) {
-    clearTimeout(clearTopicsHighlightTimer)
-  }
-  clearTopicsHighlightTimer = setTimeout(() => {
-    highlightTarget.removeAttribute?.("data-topics-highlighted")
-    clearTopicsHighlightTimer = null
-  }, 1400)
-
-  const focusScope = isDesktopVisible ? desktopPanel ?? target : target
-  const firstFocusable = focusScope.querySelector?.<HTMLElement>(
-    "button, a, input, [tabindex]:not([tabindex='-1'])"
-  )
-  ;(firstFocusable ?? target).focus?.({ preventScroll: true })
-  return true
-}

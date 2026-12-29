@@ -8,14 +8,13 @@ import {
 import { normalizeKeywordQuery, normalizeTagQuery } from "src/libs/query/normalize"
 import type { PostSummarySource, TPost } from "src/types"
 
-// 임의·조정 가능 값: 피드 복원 스냅샷 TTL·페이지/바이트/키 상한과 유휴 재검증·스크롤 버킷(실측 근거 없음)
+// 임의·조정 가능 값: 피드 복원 스냅샷 TTL·페이지/바이트/키 상한과 스크롤 버킷(실측 근거 없음)
 export const FEED_EXPLORER_RESTORE_TTL_MS = 15 * 60_000
 export const FEED_EXPLORER_RESTORE_MAX_PAGES = 8
 export const FEED_EXPLORER_ORDER: "asc" | "desc" = "desc"
 export const FEED_EXPLORER_SNAPSHOT_MAX_PAGES = 4
 export const FEED_EXPLORER_SNAPSHOT_MAX_BYTES = 260_000
 export const FEED_EXPLORER_RESTORE_MAX_KEYS = 4
-export const FEED_EXPLORER_IDLE_REVALIDATE_TIMEOUT_MS = 1200
 export const FEED_EXPLORER_SCROLL_BUCKET_PX = 36
 export type FeedExplorerRestoreState = {
   q: string
@@ -73,12 +72,6 @@ export type FeedExplorerSnapshotPage = {
 export type NavigatorConnectionLike = {
   saveData?: boolean
   effectiveType?: string
-}
-
-export type IdleCallbackHandle = number
-export type IdleCallbackDeadlineLike = {
-  didTimeout: boolean
-  timeRemaining: () => number
 }
 
 export const getFeedExplorerRestoreKey = (
@@ -317,36 +310,6 @@ export const isCursorOnlyPublicFeedRestoreSnapshot = (
       (index === 0 && pageParam === null) ||
       (index > 0 && typeof pageParam === "string" && pageParam.trim().length > 0)
   )
-}
-
-export const scheduleIdleRevalidate = (callback: () => void) => {
-  if (typeof window === "undefined") return () => {}
-
-  const idleWindow = window as Window & {
-    requestIdleCallback?: (
-      cb: (deadline: IdleCallbackDeadlineLike) => void,
-      options?: { timeout?: number }
-    ) => IdleCallbackHandle
-    cancelIdleCallback?: (id: IdleCallbackHandle) => void
-  }
-
-  if (typeof idleWindow.requestIdleCallback === "function") {
-    const idleId = idleWindow.requestIdleCallback(
-      () => {
-        callback()
-      },
-      { timeout: FEED_EXPLORER_IDLE_REVALIDATE_TIMEOUT_MS }
-    )
-
-    return () => {
-      if (typeof idleWindow.cancelIdleCallback === "function") {
-        idleWindow.cancelIdleCallback(idleId)
-      }
-    }
-  }
-
-  const timeoutId = window.setTimeout(callback, FEED_EXPLORER_IDLE_REVALIDATE_TIMEOUT_MS)
-  return () => window.clearTimeout(timeoutId)
 }
 
 export const parseFeedExplorerRestoreSnapshot = (raw: string | null): FeedExplorerRestoreSnapshot | null => {

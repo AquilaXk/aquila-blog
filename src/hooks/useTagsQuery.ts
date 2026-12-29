@@ -36,10 +36,7 @@ export const useTagsQuery = () => {
     queryKey: queryKey.tags(),
     queryFn: ({ signal }) => getStaticTagCounts(signal),
     select: toTagsQueryData,
-    staleTime: Infinity,
     retry: 1,
-    refetchOnWindowFocus: false,
-    refetchOnMount: false,
   })
 
   return data ?? EMPTY_TAGS_QUERY_DATA

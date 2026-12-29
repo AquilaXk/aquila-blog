@@ -8,7 +8,7 @@ import Link from "next/link"
 import styled from "@emotion/styled"
 import { useLanguage } from "src/libs/language"
 
-const currentYear = new Date().getFullYear()
+const COPYRIGHT_YEAR = Number.isFinite(Number(CONFIG.since)) ? Number(CONFIG.since) : 2026
 
 type Props = {
   className?: string
@@ -56,7 +56,7 @@ const Footer: React.FC<Props> = ({ className }) => {
         <div className="metaRow">
           <span>{CONFIG.profile.name}</span>
           <span aria-hidden="true">•</span>
-          <span>© {currentYear}</span>
+          <span>© {COPYRIGHT_YEAR}</span>
           <span aria-hidden="true">•</span>
           <Link href="/">{CONFIG.blog.title}</Link>
           <span aria-hidden="true">•</span>

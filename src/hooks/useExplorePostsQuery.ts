@@ -71,11 +71,7 @@ const useExplorePostsQuery = ({
         signal,
       })
     },
-    staleTime: Infinity,
     retry: 1,
-    refetchOnMount: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
     initialPageParam: INITIAL_PAGE_PARAM,
     getNextPageParam: (lastPage) => {
       if (lastPage.posts.length === 0) return undefined

@@ -296,7 +296,7 @@ const ownershipRules = [
   },
   {
     file: "src/layouts/RootLayout/Header/NavBar.tsx",
-    required: ['from "src/routes/Feed/feedSearchFocus"'],
+    required: ['from "src/libs/navigation/feedFocus"'],
     forbidden: [/\bNotificationBell\b/, /\bAuthEntryModal\b/, /\buseAuthSession\b/, /\btoLoginPath\b/],
     hint: "The public navigation must stay independent from authentication and notifications.",
   },

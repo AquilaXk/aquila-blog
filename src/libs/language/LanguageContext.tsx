@@ -6,7 +6,7 @@ import React, {
   useState,
   type ReactNode,
 } from "react"
-import { useIsomorphicLayoutEffect } from "src/hooks/useIsomorphicLayoutEffect"
+import { useIsomorphicLayoutEffect } from "src/libs/react/useIsomorphicLayoutEffect"
 import { getSafeLocalStorage } from "src/libs/storage/safeStorage"
 import { translations, type SiteLanguage, type TranslationKey } from "./translations"
 
@@ -42,21 +42,27 @@ export const getClientStoredLanguage = (): SiteLanguage | null => {
     if (fromCookie) return fromCookie
     const fromStorage = getClientStorage()?.getItem(LANGUAGE_STORAGE_KEY)
     if (fromStorage) return parseLanguagePreference(`${LANGUAGE_COOKIE_KEY}=${fromStorage}`)
-  } catch {}
+  } catch {
+    // 쿠키·스토리지 접근이 차단된 환경(사설 모드·샌드박스 iframe)에서는 기본 언어로 폴백한다.
+  }
   return null
 }
 
 export const setClientStoredLanguage = (lang: SiteLanguage): void => {
   try {
     getClientStorage()?.setItem(LANGUAGE_STORAGE_KEY, lang)
-  } catch {}
+  } catch {
+    // localStorage 쓰기가 차단되거나 용량 초과인 경우 메모리 상태만 유지한다.
+  }
   try {
     const doc = getClientDoc()
     if (doc) {
       doc.cookie = `${LANGUAGE_COOKIE_KEY}=${lang}; path=/; max-age=31536000; SameSite=Lax`
       if (doc.documentElement) doc.documentElement.lang = lang === "ko" ? "ko-KR" : "en-US"
     }
-  } catch {}
+  } catch {
+    // 쿠키 쓰기나 문서 속성 갱신이 제한된 환경에서는 예외를 전파하지 않는다.
+  }
 }
 
 export const LanguageContext = createContext<LanguageContextValue>({
@@ -76,7 +82,9 @@ const syncDocumentLanguageAttributes = (lang: SiteLanguage): void => {
     } else if (typeof docEl.setAttribute === "function") {
       docEl.setAttribute("data-aquila-lang", lang)
     }
-  } catch {}
+  } catch {
+    // 비표준 DOM 목(mock)이나 읽기 전용 문서 환경에서는 속성 동기화를 생략한다.
+  }
 }
 
 const clearPendingLanguageBootstrap = (): void => {
@@ -90,7 +98,9 @@ const clearPendingLanguageBootstrap = (): void => {
       const styles = doc.querySelectorAll('style[data-aquila-lang-bootstrap-style="true"]')
       styles.forEach((node) => node.parentNode?.removeChild(node))
     }
-  } catch {}
+  } catch {
+    // 초기 부트스트랩 스타일 노드가 이미 제거되었거나 DOM 접근이 제한된 경우 무시한다.
+  }
 }
 
 export const LanguageProvider: React.FC<{

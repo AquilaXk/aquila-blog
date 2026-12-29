@@ -88,11 +88,6 @@ export const StyledWrapper = styled.div`
     min-width: 0;
   }
 
-  .relatedPrefetchTrigger {
-    width: 100%;
-    height: 1px;
-  }
-
   .postSidebar {
     min-width: 0;
     align-self: stretch;
@@ -518,7 +513,6 @@ export const StyledWrapper = styled.div`
     .likeButton,
     .shareButton,
     .shareFeedbackPill,
-    .relatedPrefetchTrigger,
     button[aria-label="Back to top"],
     button[aria-label="맨 위로 이동"],
     nav[aria-label="이전 및 다음 글"],

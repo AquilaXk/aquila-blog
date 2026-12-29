@@ -1,4 +1,4 @@
-import { useMemo, type RefObject } from "react"
+import { useMemo } from "react"
 import type { PostDetail as PostDetailType, TPost } from "src/types"
 import { isEligibleForAdjacentLookup } from "./PostDetailNavigationModel"
 
@@ -9,7 +9,6 @@ export type StaticAdjacentPosts = {
 
 type UsePostDetailRelatedPostsArgs = {
   data?: PostDetailType
-  prefetchTriggerRef: RefObject<HTMLDivElement | null>
   initialAdjacentPosts?: StaticAdjacentPosts
   initialRelatedByTagPosts?: TPost[]
   initialRelatedByAuthorPosts?: TPost[]
@@ -46,7 +45,5 @@ export const usePostDetailRelatedPosts = ({
     relatedByAuthorPosts,
     relatedByTagPosts,
     shouldFetchRelated,
-    showRelatedAuthorSkeleton: false,
-    showRelatedTagSkeleton: false,
   }
 }

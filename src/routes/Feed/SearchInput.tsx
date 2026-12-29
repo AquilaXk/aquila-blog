@@ -13,11 +13,11 @@ import {
   MOBILE_TOUCH_TARGET_MIN_PX,
   TOUCH_TOKEN_BUNDLE_REVISION,
 } from "./feedUiTokens"
-import { FEED_SEARCH_INPUT_ID } from "./feedSearchFocus"
+import { FEED_SEARCH_INPUT_ID } from "src/libs/navigation/feedFocus"
 
 import { useLanguage } from "src/libs/language"
 
-export { FEED_SEARCH_INPUT_ID } from "./feedSearchFocus"
+export { FEED_SEARCH_INPUT_ID } from "src/libs/navigation/feedFocus"
 
 interface Props extends InputHTMLAttributes<HTMLInputElement> {
   inputRef?: Ref<HTMLInputElement>

@@ -21,6 +21,8 @@ import {
 } from "../../src/libs/markdown/codeBlockMetaScanner"
 import { createDocumentFootnoteModel } from "../../src/libs/markdown/renderingFootnoteModel"
 import { extractPlainTextFromHtmlFragment } from "../../src/libs/markdown/renderingHtmlModel"
+import { validateSafePrerenderedMermaidSvg } from "../../src/libs/markdown/sanitizeMermaidSvg.server"
+import { renderStaticPostMarkdownToHtml } from "../../src/libs/markdown/staticMarkdownRenderer.server"
 import {
   ipv4ToNumber,
   isPrivateIpv4Number,
@@ -587,5 +589,65 @@ test.describe("low-level optimizations and fail-closed safety edge cases", () =>
       g.window = prevWindow
       g.fetch = prevFetch
     }
+  })
+
+  test("SEC-1 validateSafePrerenderedMermaidSvg accepts all real cached SVGs and rejects malicious SVG payloads fail-closed", () => {
+    // All real pre-rendered SVGs in content/mermaid-svg-cache.json must pass
+    const cachePath = path.join(REPO_ROOT, "content", "mermaid-svg-cache.json")
+    const cache = JSON.parse(fs.readFileSync(cachePath, "utf8")) as {
+      svgs: Record<string, string | { svg: string }>
+    }
+    const entries = Object.values(cache.svgs)
+    expect(entries.length).toBeGreaterThan(0)
+    for (const entry of entries) {
+      const svg = typeof entry === "string" ? entry : entry.svg
+      expect(validateSafePrerenderedMermaidSvg(svg)).not.toBeNull()
+    }
+
+    // Legitimate SVG containing benign text mentioning onClick / javascript in text node stays valid
+    const benignTextSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><g><text>onClick = handler</text></g></svg>'
+    expect(validateSafePrerenderedMermaidSvg(benignTextSvg)).toBe(benignTextSvg)
+
+    // Malicious payloads must be rejected fail-closed (return null)
+    const maliciousPayloads = [
+      '<svg><script>alert(1)</script></svg>',
+      '<svg><foreignObject><script>alert(1)</script></foreignObject></svg>',
+      '<svg><iframe src="https://evil.test"></iframe></svg>',
+      '<svg><object data="https://evil.test"></object></svg>',
+      '<svg><embed src="https://evil.test"></embed></svg>',
+      '<svg onload="alert(1)"><rect width="10" height="10"/></svg>',
+      '<svg><g><image href="x" onerror=alert(1) /></g></svg>',
+      '<svg><a href="javascript:alert(1)"><text>x</text></a></svg>',
+      '<svg><a xlink:href="&#x6a;avascript:alert(1)"><text>x</text></a></svg>',
+      '<svg><a href="vbscript:msgbox(1)"><text>x</text></a></svg>',
+      '<svg><a href="data:text/html,<script>alert(1)</script>"><text>x</text></a></svg>',
+      '<svg><style>@import url(https://evil.test/x.css);</style></svg>',
+      '<svg><style>rect{background:url(javascript:alert(1))}</style></svg>',
+      '<svg><use href="https://evil.test/sprite.svg#x"/></svg>',
+      '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg>&xxe;</svg>',
+      'not-an-svg<svg></svg>',
+      '<svg><rect width="10"</svg>',
+    ]
+    for (const payload of maliciousPayloads) {
+      expect(validateSafePrerenderedMermaidSvg(payload)).toBeNull()
+    }
+  })
+
+  test("L4 frozen unified processors render concurrent math and non-math chunks independently via vfile.data", async () => {
+    const [mathHtml, plainHtml] = await Promise.all([
+      renderStaticPostMarkdownToHtml({
+        content: "# Title\n\nInline math $x^2 + y^2 = z^2$ and escaped \\=.\n\n```ts\nconst a = 1\n```",
+      }),
+      renderStaticPostMarkdownToHtml({
+        content: "# Plain\n\nNormal **bold** and $5 price tag.\n\n- item 1",
+      }),
+    ])
+    expect(mathHtml).toContain("katex")
+    expect(mathHtml).toContain("=")
+    expect(mathHtml).toContain("aq-code-block")
+    expect(plainHtml).toContain("<strong>bold</strong>")
+    expect(plainHtml).toContain("$5 price tag.")
+    expect(plainHtml).not.toContain("katex")
   })
 })

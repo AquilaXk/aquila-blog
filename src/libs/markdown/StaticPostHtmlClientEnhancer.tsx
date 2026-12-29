@@ -93,6 +93,7 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
   useEffect(() => {
     const root = rootRef.current
     if (!root) return
+    const copiedResetTimers = new Map<HTMLButtonElement, number>()
 
     const onClick = (event: MouseEvent) => {
       const target = event.target
@@ -107,7 +108,15 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
           window.history?.replaceState?.(null, "", `#${headingId}`)
           void copyTextToClipboard(nextUrl.toString())
           anchorBtn.setAttribute("data-copied", "true")
-          window.setTimeout(() => anchorBtn.removeAttribute("data-copied"), 1200)
+          const prevTimer = copiedResetTimers.get(anchorBtn)
+          if (prevTimer !== undefined) {
+            window.clearTimeout(prevTimer)
+          }
+          const timerId = window.setTimeout(() => {
+            copiedResetTimers.delete(anchorBtn)
+            anchorBtn.removeAttribute("data-copied")
+          }, 1200)
+          copiedResetTimers.set(anchorBtn, timerId)
         }
         return
       }
@@ -135,6 +144,10 @@ const StaticPostHtmlClientEnhancerComponent: FC<StaticPostHtmlClientEnhancerProp
     return () => {
       root.removeEventListener("click", onClick)
       root.removeEventListener("keydown", onKeyDown)
+      for (const timerId of copiedResetTimers.values()) {
+        window.clearTimeout(timerId)
+      }
+      copiedResetTimers.clear()
     }
   }, [renderKey, rootRef])
 

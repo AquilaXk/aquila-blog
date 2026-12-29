@@ -283,7 +283,7 @@ export const attachInlineMermaidPanZoom = (diagram: HTMLElement): (() => void) =
 
   const panZoom = attachInteractiveDiagramPanZoom({
     stage,
-    canvas: svg as unknown as HTMLElement,
+    canvas: svg,
     minScale: INLINE_MERMAID_MIN_ZOOM,
     maxScale: INLINE_MERMAID_MAX_ZOOM,
     wheelRequiresModifier: true,

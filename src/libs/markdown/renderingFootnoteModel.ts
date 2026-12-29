@@ -2,8 +2,10 @@ import remarkGfm from "remark-gfm"
 import remarkMath from "remark-math"
 import remarkParse from "remark-parse"
 import { hashString } from "src/libs/markdown/renderingCodeModel"
-import type { MarkdownSegment } from "src/libs/markdown/renderingTypes"
+import type { MarkdownFootnote, MarkdownSegment } from "src/libs/markdown/renderingTypes"
 import { unified } from "unified"
+
+export type { MarkdownFootnote } from "src/libs/markdown/renderingTypes"
 
 type MarkdownAstNode = {
   type: string
@@ -18,14 +20,6 @@ type DefinitionRecord = { node: MarkdownAstNode; raw: string; blockquoteDepth: n
 type ReferenceRecord = { segmentIndex: number; node: MarkdownAstNode }
 type CombinedSegmentRange = { segmentIndex: number; start: number; end: number }
 type SourcePatch = { start: number; end: number; replacement: string }
-
-export type MarkdownFootnote = Readonly<{
-  identifier: string
-  number: number
-  content: string
-  targetId: string
-  referenceIds: readonly string[]
-}>
 
 export type DocumentFootnoteModel = Readonly<{
   footnotes: readonly MarkdownFootnote[]

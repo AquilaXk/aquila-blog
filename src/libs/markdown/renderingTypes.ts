@@ -1,8 +1,15 @@
 import type { MarkdownTableLayout } from "src/libs/markdown/tableMetadata"
-import type { MarkdownFootnote } from "src/libs/markdown/renderingFootnoteModel"
 import type { CalloutKind } from "src/libs/markdown/calloutRegistry"
 
 export type { CalloutKind } from "src/libs/markdown/calloutRegistry"
+
+export type MarkdownFootnote = Readonly<{
+  identifier: string
+  number: number
+  content: string
+  targetId: string
+  referenceIds: readonly string[]
+}>
 
 export type MarkdownSegment =
   | { type: "markdown"; content: string }

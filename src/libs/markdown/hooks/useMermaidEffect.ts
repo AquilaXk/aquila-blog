@@ -1,5 +1,4 @@
 import { RefObject, useEffect } from "react"
-import useScheme from "src/hooks/useScheme"
 import { copyTextToClipboard } from "src/libs/clipboard"
 import { useLanguage } from "src/libs/language"
 import {
@@ -88,13 +87,12 @@ const useMermaidEffect = (
   enabled = true,
   options?: MermaidEffectOptions
 ) => {
-  const [scheme] = useScheme()
   const { language } = useLanguage()
   const shouldLogMermaidWarnings = process.env.NODE_ENV !== "production"
   const observeMutations = options?.observeMutations ?? true
   const allowDesktopWideLane = options?.allowDesktopWideLane ?? true
   const lazyViewport = options?.lazyViewport ?? false
-  const effectiveScheme = options?.forceScheme ?? (scheme === "dark" ? "dark" : "light")
+  const effectiveScheme = options?.forceScheme ?? "light"
 
   useEffect(() => {
     if (!enabled) return

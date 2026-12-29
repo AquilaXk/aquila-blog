@@ -125,3 +125,13 @@ export const remarkRestoreProtectedInlineTokens: Plugin<[ProtectedMarkdownState]
     collectDefinedIdentifiers(tree, definedIds)
     walkMdastRestoreProtectedTokens(tree, state, definedIds)
   }
+
+export const remarkRestoreProtectedInlineTokensFromVFile: Plugin<[]> =
+  () =>
+  (tree: unknown, file: { data?: Record<string, unknown> }): void => {
+    const state = file.data?.protectedState as ProtectedMarkdownState | undefined
+    if (!state || state.tokens.length === 0) return
+    const definedIds = new Set<string>()
+    collectDefinedIdentifiers(tree, definedIds)
+    walkMdastRestoreProtectedTokens(tree, state, definedIds)
+  }

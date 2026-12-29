@@ -378,9 +378,10 @@ export type StaticPostRehypeOptions = {
   preBlockPlaceholders: Array<{ token: string; html: string }>
 }
 
-export const createRehypeEnhanceStaticPostPlugin = (
+const runStaticPostRehypeEnhancement = async (
+  tree: unknown,
   options: StaticPostRehypeOptions
-): Plugin<[]> => {
+): Promise<void> => {
   const {
     headingAllocator,
     internalLinkTargets,
@@ -393,82 +394,94 @@ export const createRehypeEnhanceStaticPostPlugin = (
     preBlockPlaceholders,
   } = options
 
-  return () => async (tree) => {
-    const root = tree as unknown as StaticHastNode
-    const walk = async (node: StaticHastNode, inCodeOrPre: boolean): Promise<void> => {
-      if (!Array.isArray(node.children)) return
-      const parentTag = node.type === "element" ? (node.tagName || "").toLowerCase() : ""
-      const allowSoftBreaks = !inCodeOrPre && INLINE_SOFT_BREAK_PARENT_TAGS.has(parentTag)
+  const root = tree as unknown as StaticHastNode
+  const walk = async (node: StaticHastNode, inCodeOrPre: boolean): Promise<void> => {
+    if (!Array.isArray(node.children)) return
+    const parentTag = node.type === "element" ? (node.tagName || "").toLowerCase() : ""
+    const allowSoftBreaks = !inCodeOrPre && INLINE_SOFT_BREAK_PARENT_TAGS.has(parentTag)
 
-      const nextChildren: StaticHastNode[] = []
-      for (const child of node.children) {
-        if (child.type === "text" && typeof child.value === "string" && !inCodeOrPre) {
-          nextChildren.push(child)
+    const nextChildren: StaticHastNode[] = []
+    for (const child of node.children) {
+      if (child.type === "text" && typeof child.value === "string" && !inCodeOrPre) {
+        nextChildren.push(child)
+        continue
+      }
+
+      if (child.type === "element") {
+        const tag = child.tagName || ""
+
+        if (HEADING_TAGS.has(tag)) {
+          await walk(child, false)
+          nextChildren.push(enhanceHeadingNode(child, headingAllocator, sentinels))
           continue
         }
 
-        if (child.type === "element") {
-          const tag = child.tagName || ""
-
-          if (HEADING_TAGS.has(tag)) {
-            await walk(child, false)
-            nextChildren.push(enhanceHeadingNode(child, headingAllocator, sentinels))
+        if (tag === "pre") {
+          const placeholder = await enhancePreNode(child, preBlockPlaceholders)
+          if (placeholder) {
+            nextChildren.push(placeholder)
             continue
           }
-
-          if (tag === "pre") {
-            const placeholder = await enhancePreNode(child, preBlockPlaceholders)
-            if (placeholder) {
-              nextChildren.push(placeholder)
-              continue
-            }
-          }
-
-          if (tag === "a") {
-            await walk(child, false)
-            nextChildren.push(enhanceLinkNode(child, footnoteMarkerPrefix))
-            continue
-          }
-
-          if (tag === "img") {
-            nextChildren.push(enhanceImageNode(child, imageMetadata))
-            continue
-          }
-
-          if (tag === "table") {
-            await walk(child, false)
-            nextChildren.push(wrapTableNode(child, tableLayouts, tableIndexRef))
-            continue
-          }
-
-          if (tag === "blockquote") {
-            await walk(child, false)
-            const calloutNode = tryTransformBlockquoteHastToCallout(
-              child,
-              sentinels,
-              protectedMarkdown
-            )
-            nextChildren.push(calloutNode ?? child)
-            continue
-          }
-
-          await walk(child, inCodeOrPre || tag === "code" || tag === "pre")
         }
 
-        nextChildren.push(child)
+        if (tag === "a") {
+          await walk(child, false)
+          nextChildren.push(enhanceLinkNode(child, footnoteMarkerPrefix))
+          continue
+        }
+
+        if (tag === "img") {
+          nextChildren.push(enhanceImageNode(child, imageMetadata))
+          continue
+        }
+
+        if (tag === "table") {
+          await walk(child, false)
+          nextChildren.push(wrapTableNode(child, tableLayouts, tableIndexRef))
+          continue
+        }
+
+        if (tag === "blockquote") {
+          await walk(child, false)
+          const calloutNode = tryTransformBlockquoteHastToCallout(
+            child,
+            sentinels,
+            protectedMarkdown
+          )
+          nextChildren.push(calloutNode ?? child)
+          continue
+        }
+
+        await walk(child, inCodeOrPre || tag === "code" || tag === "pre")
       }
 
-      node.children = inCodeOrPre
-        ? nextChildren
-        : transformStaticInlineChildren(
-            nextChildren,
-            internalLinkTargets,
-            allowSoftBreaks,
-            sentinels
-          )
+      nextChildren.push(child)
     }
 
-    await walk(root, false)
-    restoreProtectedSentinelsInTree(root, sentinels)
+    node.children = inCodeOrPre
+      ? nextChildren
+      : transformStaticInlineChildren(
+          nextChildren,
+          internalLinkTargets,
+          allowSoftBreaks,
+          sentinels
+        )
   }
+
+  await walk(root, false)
+  restoreProtectedSentinelsInTree(root, sentinels)
 }
+
+export const createRehypeEnhanceStaticPostPlugin = (
+  options: StaticPostRehypeOptions
+): Plugin<[]> => () => async (tree) => {
+  await runStaticPostRehypeEnhancement(tree, options)
+}
+
+export const rehypeEnhanceStaticPostFromVFile: Plugin<[]> =
+  () =>
+  async (tree: unknown, file: { data?: Record<string, unknown> }): Promise<void> => {
+    const options = file.data?.rehypeOptions as StaticPostRehypeOptions | undefined
+    if (!options) return
+    await runStaticPostRehypeEnhancement(tree, options)
+  }

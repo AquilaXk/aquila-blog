@@ -33,6 +33,7 @@ import {
 } from "./mermaidDiagramMeta"
 import { buildInlineMermaidHudHtml } from "./mermaidInlinePanZoom"
 import { toLanguageLabel } from "./renderingCodeModel"
+import { validateSafePrerenderedMermaidSvg } from "./sanitizeMermaidSvg.server"
 
 export { escapeHtmlAttr, escapeHtmlText }
 
@@ -403,8 +404,7 @@ export const lookupPrerenderedMermaidSvg = (rawSource: string): string | null =>
     .digest("hex")
     .slice(0, 24)
   const map = loadMermaidSvgCache()
-  const svg = map[hash]
-  return typeof svg === "string" && svg.includes("<svg") ? svg : null
+  return validateSafePrerenderedMermaidSvg(map[hash])
 }
 
 export const renderMermaidBlockHtml = (rawSource: string): string => {

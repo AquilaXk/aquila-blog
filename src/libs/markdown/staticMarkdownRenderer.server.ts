@@ -20,8 +20,8 @@ import {
   escapeNonPandocSingleDollars,
   hasValidMarkdownMath,
   protectEscapedInlineSyntax,
-  remarkRestoreProtectedInlineTokens,
 } from "./inlineMathGuardModel"
+import { remarkRestoreProtectedInlineTokensFromVFile } from "./inlineMathGuardRestore"
 import {
   createMarkdownDocumentInsights,
   createMarkdownHeadingSlugAllocator,
@@ -33,8 +33,9 @@ import {
   normalizeContentHtmlForMermaid,
 } from "./renderingHtmlModel"
 import {
-  createRehypeEnhanceStaticPostPlugin,
+  rehypeEnhanceStaticPostFromVFile,
   remarkConvertSafeBrHtmlToBreak,
+  type StaticPostRehypeOptions,
 } from "./staticMarkdownRehypeHelpers.server"
 import { renderStaticSegmentToHtml } from "./staticMarkdownSegments.server"
 import { escapeHtmlAttr } from "./staticMarkdownShiki.server"
@@ -43,6 +44,28 @@ import type { PostRenderedImageMetadata } from "src/types"
 
 // 임의·조정 가능 값: 중첩 토글·콜아웃 재귀 분할의 스택 안전 상한(Fail-Closed).
 const MAX_NESTED_SEGMENT_DEPTH = 4
+
+const FROZEN_STATIC_MARKDOWN_PROCESSOR = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkRestoreProtectedInlineTokensFromVFile)
+  .use(remarkConvertSafeBrHtmlToBreak)
+  .use(remarkRehype, { allowDangerousHtml: false })
+  .use(rehypeEnhanceStaticPostFromVFile)
+  .use(rehypeStringify, { allowDangerousHtml: false })
+  .freeze()
+
+const FROZEN_STATIC_MATH_MARKDOWN_PROCESSOR = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkMath)
+  .use(remarkRestoreProtectedInlineTokensFromVFile)
+  .use(remarkConvertSafeBrHtmlToBreak)
+  .use(remarkRehype, { allowDangerousHtml: false })
+  .use(rehypeKatex)
+  .use(rehypeEnhanceStaticPostFromVFile)
+  .use(rehypeStringify, { allowDangerousHtml: false })
+  .freeze()
 
 const renderMarkdownChunkToHtml = async ({
   markdown,
@@ -74,7 +97,7 @@ const renderMarkdownChunkToHtml = async ({
   const preBlockPlaceholders: Array<{ token: string; html: string }> = []
   const footnoteMarkerPrefix = footnoteMarker ? `${footnoteMarker}:` : ""
 
-  const rehypeEnhanceStaticPost = createRehypeEnhanceStaticPostPlugin({
+  const rehypeOptions: StaticPostRehypeOptions = {
     headingAllocator,
     internalLinkTargets,
     imageMetadata,
@@ -84,20 +107,21 @@ const renderMarkdownChunkToHtml = async ({
     tableLayouts,
     tableIndexRef,
     preBlockPlaceholders,
-  })
-
-  const processor = unified().use(remarkParse).use(remarkGfm)
-  if (hasMath) processor.use(remarkMath)
-  if (protectedState.tokens.length > 0) {
-    processor.use(remarkRestoreProtectedInlineTokens, protectedState)
   }
-  processor.use(remarkConvertSafeBrHtmlToBreak)
-  processor.use(remarkRehype, { allowDangerousHtml: false })
-  if (hasMath) processor.use(rehypeKatex)
-  processor.use(rehypeEnhanceStaticPost)
-  processor.use(rehypeStringify, { allowDangerousHtml: false })
 
-  let html = String(await processor.process(protectedState.markdown))
+  const processor = hasMath
+    ? FROZEN_STATIC_MATH_MARKDOWN_PROCESSOR
+    : FROZEN_STATIC_MARKDOWN_PROCESSOR
+
+  let html = String(
+    await processor.process({
+      value: protectedState.markdown,
+      data: {
+        protectedState,
+        rehypeOptions,
+      },
+    })
+  )
   for (const item of preBlockPlaceholders) {
     html = html.replace(item.token, () => item.html)
   }

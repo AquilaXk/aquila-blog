@@ -6,19 +6,19 @@ const preview: Preview = {
   globalTypes: {
     scheme: {
       name: "Theme",
-      defaultValue: "dark",
+      defaultValue: "light",
       toolbar: {
         icon: "mirror",
         items: [
-          { value: "dark", title: "Dark" },
           { value: "light", title: "Light" },
+          { value: "dark", title: "Dark" },
         ],
       },
     },
   },
   decorators: [
     (Story, context) => (
-      <ThemeProvider scheme={context.globals.scheme === "light" ? "light" : "dark"}>
+      <ThemeProvider scheme={context.globals.scheme === "dark" ? "dark" : "light"}>
         <div style={{ width: "100%", minHeight: "100vh", padding: "2rem" }}>
           <Story />
         </div>

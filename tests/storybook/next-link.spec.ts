@@ -23,10 +23,16 @@ const expectStoryLinkRouteWithoutNavigation = async (page: Page, storyId: string
   expect(page.url()).toBe(new URL(storyUrl, page.url()).toString())
 }
 
-test("AdminHubSurface Default renders its admin posts link", async ({ page }) => {
-  await expectStoryLink(page, "admin-adminhubsurface--default", "/admin/posts")
+test("PostCard Regular renders its canonical post and tag links", async ({ page }) => {
+  await expectStoryLink(page, "feed-postcard--regular", "/posts/kotlin-hexagonal-503")
+  await expectStoryLink(page, "feed-postcard--regular", "/?tag=Kotlin")
 })
 
-test("AdminHubSurface Default records its legacy route without leaving the story", async ({ page }) => {
-  await expectStoryLinkRouteWithoutNavigation(page, "admin-adminhubsurface--default", "/admin/posts")
+test("PostCard Regular records link routes without leaving the story iframe", async ({ page }) => {
+  await expectStoryLinkRouteWithoutNavigation(
+    page,
+    "feed-postcard--regular",
+    "/posts/kotlin-hexagonal-503"
+  )
+  await expectStoryLinkRouteWithoutNavigation(page, "feed-postcard--regular", "/?tag=Kotlin")
 })

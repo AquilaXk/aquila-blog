@@ -12,7 +12,14 @@ const failOnUnsupported =
   process.env.STORYBOOK_GATE_FAIL_ON_UNSUPPORTED === "1" || (enforcement === "strict" && !allowUnsupported)
 const startedAt = Date.now()
 const nodeMajor = Number(process.versions.node.split(".")[0] || "0")
-const nodeRange = { min: 18, max: 22 }
+// 근거·제약 고정 값: Storybook 10 / Vite 8 최소 지원 Node 메이저 버전 하한(상한 미고정).
+const MIN_NODE_MAJOR = 18
+
+const resolveStorybookBin = (rootDir) => {
+  const binName = process.platform === "win32" ? "storybook.cmd" : "storybook"
+  const localBin = path.join(rootDir, "node_modules", ".bin", binName)
+  return fs.existsSync(localBin) ? localBin : binName
+}
 
 const ensureReportDir = () => {
   fs.mkdirSync(reportDir, { recursive: true })
@@ -53,8 +60,8 @@ const finishWithReport = ({ status, reason, exitCode }) => {
   })
 }
 
-if (nodeMajor < nodeRange.min || nodeMajor > nodeRange.max) {
-  const reason = `unsupported-node:${process.version} (supported: ${nodeRange.min}-${nodeRange.max})`
+if (nodeMajor < MIN_NODE_MAJOR) {
+  const reason = `unsupported-node:${process.version} (supported: >=${MIN_NODE_MAJOR})`
   console.warn(`[storybook-gate] ${reason}`)
 
   finishWithReport({
@@ -70,7 +77,8 @@ if (nodeMajor < nodeRange.min || nodeMajor > nodeRange.max) {
   process.exit(0)
 }
 
-const result = spawnSync(process.platform === "win32" ? "storybook.cmd" : "storybook", ["build"], {
+const storybookBin = resolveStorybookBin(cwd)
+const result = spawnSync(storybookBin, ["build"], {
   cwd,
   stdio: "inherit",
   env: {

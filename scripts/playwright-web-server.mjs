@@ -43,7 +43,15 @@ const MIME_TYPES = {
   ".ttf": "font/ttf",
 }
 
-const watchedEntries = ["src", "content", "public", "package.json", "next.config.js", "site.config.js"]
+const watchedEntries = [
+  "src",
+  "packages",
+  "content",
+  "public",
+  "package.json",
+  "next.config.js",
+  "site.config.js",
+]
 
 const getLatestMtimeMs = (targetPath) => {
   if (!fs.existsSync(targetPath)) return 0

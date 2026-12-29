@@ -8,6 +8,8 @@ const siteConfigAdapterPath = fileURLToPath(new URL("./site-config.ts", import.m
 const nextFontLocalAdapterPath = fileURLToPath(new URL("./next-font-local.ts", import.meta.url))
 const nextLinkAdapterPath = fileURLToPath(new URL("./next-link.tsx", import.meta.url))
 const nextRouterAdapterPath = fileURLToPath(new URL("./next-router.ts", import.meta.url))
+const sharedUiTokensPath = fileURLToPath(new URL("../packages/shared-ui-tokens/src/index.js", import.meta.url))
+const sharedUtilsPath = fileURLToPath(new URL("../packages/shared-utils/src/index.mjs", import.meta.url))
 
 const config: StorybookConfig = {
   stories: ["../src/**/*.stories.@(ts|tsx)"],
@@ -26,6 +28,8 @@ const config: StorybookConfig = {
       publicDir: false,
       resolve: {
         alias: {
+          "@shared/ui-tokens": sharedUiTokensPath,
+          "@shared/utils": sharedUtilsPath,
           "next/font/local": nextFontLocalAdapterPath,
           "next/link": nextLinkAdapterPath,
           "next/router": nextRouterAdapterPath,

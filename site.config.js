@@ -1,6 +1,66 @@
 // 사이트 정본 URL. NEXT_PUBLIC_SITE_URL 기본값이자 isProd 판정 기준이다.
 const PRODUCTION_SITE_URL = "https://www.aquilaxk.site"
-const INJECTED_SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/+$/, "")
+const NOTION_UUID_RE =
+  /(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})/i
+
+/**
+ * Validates optional site/Notion/Giscus environment variables at boot/build time.
+ * Fails closed on invalid `NEXT_PUBLIC_SITE_URL` schemes while keeping offline builds
+ * with empty env vars intact and warning on malformed Notion UUIDs or partial Giscus config.
+ *
+ * @param {NodeJS.ProcessEnv} [env]
+ * @param {(message: string) => void} [warn]
+ */
+const validateSiteConfig = (env = process.env, warn = console.warn) => {
+  const warnings = []
+
+  const rawSiteUrl = String(env.NEXT_PUBLIC_SITE_URL || "").trim()
+  if (rawSiteUrl) {
+    let parsed
+    try {
+      parsed = new URL(rawSiteUrl)
+    } catch {
+      throw new Error(`[site.config] Invalid NEXT_PUBLIC_SITE_URL: "${rawSiteUrl}"`)
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new Error(
+        `[site.config] Unsupported NEXT_PUBLIC_SITE_URL scheme "${parsed.protocol}" (expected http: or https:)`
+      )
+    }
+  }
+
+  for (const key of ["NOTION_DATABASE_ID", "NOTION_DATA_SOURCE_ID", "NOTION_PROFILE_PAGE_ID"]) {
+    const rawId = String(env[key] || "").trim()
+    if (rawId && !NOTION_UUID_RE.test(rawId)) {
+      warnings.push(
+        `[site.config] ${key}="${rawId}" does not match a Notion UUID format (32-hex or hyphenated UUID).`
+      )
+    }
+  }
+
+  const giscusKeys = [
+    "NEXT_PUBLIC_GISCUS_REPO",
+    "NEXT_PUBLIC_GISCUS_REPO_ID",
+    "NEXT_PUBLIC_GISCUS_CATEGORY",
+    "NEXT_PUBLIC_GISCUS_CATEGORY_ID",
+  ]
+  const configuredGiscus = giscusKeys.filter((key) => Boolean(String(env[key] || "").trim()))
+  if (configuredGiscus.length > 0 && configuredGiscus.length < giscusKeys.length) {
+    const missing = giscusKeys.filter((key) => !configuredGiscus.includes(key))
+    warnings.push(
+      `[site.config] Partial Giscus configuration detected (${configuredGiscus.length}/4 set); comments stay disabled until missing keys are provided: ${missing.join(", ")}`
+    )
+  }
+
+  for (const message of warnings) {
+    if (typeof warn === "function") warn(message)
+  }
+  return { warnings }
+}
+
+validateSiteConfig(process.env)
+
+const INJECTED_SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "")
 const SITE_URL = INJECTED_SITE_URL || PRODUCTION_SITE_URL
 const CANONICAL_NOTION_DATABASE_ID = "42ededd9-d0ff-8124-b408-c3dc5700cbd4"
 const CANONICAL_NOTION_DATA_SOURCE_ID = "42ededd9-d0ff-8190-aa02-000bf4eaab45"
@@ -117,4 +177,4 @@ const CONFIG = {
   isProd: INJECTED_SITE_URL === PRODUCTION_SITE_URL,
 }
 
-module.exports = { CONFIG }
+module.exports = { CONFIG, validateSiteConfig }

@@ -108,11 +108,21 @@ export const StyledWrapper = styled.header`
 
   .headerDate {
     margin: 0;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    column-gap: 0.25rem;
+    row-gap: 0.125rem;
     font-size: 1rem;
     line-height: 1.5rem;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     color: var(--aq-muted);
+
+    > time {
+      white-space: nowrap;
+    }
   }
 
   .headerModified,

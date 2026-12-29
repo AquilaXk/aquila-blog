@@ -483,3 +483,67 @@ export const FormatChip = styled.span`
   font-size: 0.75rem;
   font-weight: 600;
 `
+
+export const DocumentEngineGrid = styled.ul`
+  list-style: none;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+
+  @media (max-width: ${breakpoint.lg - 1}px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @media (max-width: ${breakpoint.sm - 1}px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+`
+
+export const DocumentEngineCard = styled.a`
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1.125rem 1.25rem;
+  border-radius: 1rem;
+  border: 1px solid ${light.border};
+  background: ${light.surface};
+  box-shadow: ${light.cardShadowSm};
+  text-decoration: none;
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+
+  &:hover {
+    border-color: ${light.borderBrand};
+    background: ${light.surfaceScaffold};
+    box-shadow: ${light.hoverRing};
+  }
+
+  .engineTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .engineTitle {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 1rem;
+    font-weight: 700;
+    color: ${light.onSignature};
+  }
+
+  .engineFormats {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: ${light.inkMuted};
+  }
+
+  p {
+    margin: 0;
+    color: ${light.inkSecondary};
+    font-size: 0.875rem;
+    line-height: 1.55;
+    word-break: keep-all;
+  }
+`

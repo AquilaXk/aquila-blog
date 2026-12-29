@@ -90,8 +90,79 @@ export const ShowcaseSpecList = styled.ul`
   }
 `
 
-export const ShowcaseActionPill = styled.a`
+export const ShowcaseSubProjects = styled.div`
+  width: 100%;
+  margin-top: 0.375rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid ${light.gridBorder};
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+
+  .subProjectsHeading {
+    margin: 0;
+    color: ${light.inkMuted};
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+`
+
+export const ShowcaseSubProjectList = styled.ul`
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+`
+
+export const ShowcaseSubProjectLink = styled.a`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.6875rem;
+  border-radius: 0.625rem;
+  border: 1px solid ${light.border};
+  background: ${light.surface};
+  color: ${light.inkPrimary};
+  font-size: 0.75rem;
+  text-decoration: none;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+
+  .engineName {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-weight: 700;
+    color: ${light.onSignature};
+  }
+
+  .engineFormats {
+    color: ${light.inkSecondary};
+    font-weight: 500;
+  }
+
+  &:hover {
+    border-color: ${light.borderBrand};
+    background: ${light.surfaceBrand};
+    box-shadow: ${light.hoverRing};
+  }
+
+  @media (pointer: coarse) {
+    min-height: ${control.lg}px;
+    padding: 0.375rem 0.75rem;
+  }
+`
+
+export const ShowcaseActionRow = styled.div`
   margin-top: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+`
+
+export const ShowcaseActionPill = styled.a`
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -111,6 +182,28 @@ export const ShowcaseActionPill = styled.a`
     border-color: ${light.borderStrong};
     background: ${light.surfaceScaffold};
     box-shadow: ${light.hoverRing};
+  }
+`
+
+export const ShowcaseSecondaryPill = styled.a`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: ${control.lg}px;
+  padding: 0 1.0625rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: ${light.inkSecondary};
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+
+  &:hover {
+    border-color: ${light.border};
+    background: ${light.surfaceScaffold};
+    color: ${light.inkPrimary};
   }
 `
 

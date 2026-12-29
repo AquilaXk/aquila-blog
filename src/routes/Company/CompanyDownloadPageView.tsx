@@ -2,17 +2,18 @@ import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "r
 import { CONFIG } from "site.config"
 import BrandMark, { ArrowRightGlyph } from "src/components/branding/BrandMark"
 import {
-  EASYOFFICE_LATEST_RELEASE_URL,
-  EASYOFFICE_OS_MAP,
-  EASYOFFICE_OS_PLATFORMS,
-  EASYOFFICE_RELEASES_URL,
-  EASYOFFICE_REPO_URL,
-  EASYOFFICE_STUDIO_MODULES,
+  CONSORS_OFFICE_LATEST_RELEASE_URL,
+  CONSORS_OFFICE_OS_MAP,
+  CONSORS_OFFICE_OS_PLATFORMS,
+  CONSORS_OFFICE_RELEASES_URL,
+  CONSORS_OFFICE_REPO_URL,
+  CONSORS_OFFICE_SITE_URL,
+  CONSORS_OFFICE_STUDIO_MODULES,
   detectClientDownloadOs,
-  resolveEasyOfficeAssetUrl,
+  resolveConsorsOfficeAssetUrl,
   resolvePlatformChecksums,
+  type ConsorsOfficeReleaseInfo,
   type DownloadOsKey,
-  type EasyOfficeReleaseInfo,
 } from "src/routes/Company/CompanyDownloadModel"
 import {
   AppleOsGlyph,
@@ -28,8 +29,10 @@ import {
   BLOG_HOME_URL,
   COMPANY_FOOTER_LINK_GROUPS,
   COMPANY_SURFACE,
+  CONSORS_OFFICE_DOCUMENT_ENGINES,
   CONTACT_MAILTO,
-  EASYCONVERT_URL,
+  FILEFAIRY_SITE_URL,
+  FILEFAIRY_URL,
   resolveCompanySubpageFooterHref,
 } from "src/routes/Company/CompanyPageModel"
 import * as S from "src/routes/Company/CompanyPage.styles"
@@ -42,7 +45,7 @@ type Props = {
   hasExplicitOsQuery: boolean
   surfaceUrl: string
   companyUrl: string
-  release?: EasyOfficeReleaseInfo | null
+  release?: ConsorsOfficeReleaseInfo | null
 }
 
 const renderOsGlyph = (os: DownloadOsKey, size = 17) => {
@@ -101,10 +104,10 @@ const CompanyDownloadPageView: React.FC<Props> = ({
   }
 
   const handleOsTabListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const count = EASYOFFICE_OS_PLATFORMS.length
+    const count = CONSORS_OFFICE_OS_PLATFORMS.length
     if (count === 0) return
 
-    const currentIndex = EASYOFFICE_OS_PLATFORMS.findIndex((platform) => platform.os === activeOs)
+    const currentIndex = CONSORS_OFFICE_OS_PLATFORMS.findIndex((platform) => platform.os === activeOs)
     const safeIndex = currentIndex >= 0 ? currentIndex : 0
     let nextIndex: number | null = null
 
@@ -120,7 +123,7 @@ const CompanyDownloadPageView: React.FC<Props> = ({
 
     if (nextIndex === null) return
     event.preventDefault()
-    const nextPlatform = EASYOFFICE_OS_PLATFORMS[nextIndex]
+    const nextPlatform = CONSORS_OFFICE_OS_PLATFORMS[nextIndex]
     if (!nextPlatform) return
     handleSelectOs(nextPlatform.os)
     const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
@@ -157,12 +160,12 @@ const CompanyDownloadPageView: React.FC<Props> = ({
     }
   }
 
-  const currentPlatform = EASYOFFICE_OS_MAP[activeOs]
+  const currentPlatform = CONSORS_OFFICE_OS_MAP[activeOs]
   const platformChecksums = resolvePlatformChecksums(activeOs, release)
   const releaseSummaryHref =
-    release && release.releaseUrl.startsWith(`${EASYOFFICE_RELEASES_URL}/tag/`)
+    release && release.releaseUrl.startsWith(`${CONSORS_OFFICE_RELEASES_URL}/tag/`)
       ? release.releaseUrl
-      : EASYOFFICE_LATEST_RELEASE_URL
+      : CONSORS_OFFICE_LATEST_RELEASE_URL
   const versionChipLabel = release ? `${release.tag} · ${release.publishedDate}` : "최신 정식 릴리스"
 
   return (
@@ -196,10 +199,10 @@ const CompanyDownloadPageView: React.FC<Props> = ({
           </span>
           <span>
             {release
-              ? `EasyOffice ${release.tag} 정식 배포 (${release.publishedDate}) — macOS · Windows · Linux 설치 파일 및 서명 체크섬`
-              : "EasyOffice 데스크탑 정식 릴리스 — macOS · Windows · Linux 설치 파일 및 서명 체크섬"}
+              ? `ConsorsOffice ${release.tag} 정식 배포 (${release.publishedDate}) — macOS · Windows · Linux 설치 파일 및 서명 체크섬`
+              : "ConsorsOffice 데스크탑 정식 릴리스 — macOS · Windows · Linux 설치 파일 및 서명 체크섬"}
           </span>
-          <a href={releaseSummaryHref}>
+          <a href={releaseSummaryHref} target="_blank" rel="noopener noreferrer">
             <span>{release ? "릴리스 노트 보기" : "최신 릴리스 보기"}</span>
             <ArrowRightGlyph size={13} />
           </a>
@@ -210,22 +213,35 @@ const CompanyDownloadPageView: React.FC<Props> = ({
         <D.DownloadHeaderBand>
           <D.DownloadHeaderRow>
             <h1>
-              EasyOffice
+              ConsorsOffice
               <span>다운로드</span>
             </h1>
-            <D.SecondaryActionPill href={EASYOFFICE_RELEASES_URL}>
-              이전 릴리스 보기
-            </D.SecondaryActionPill>
+            <D.CtaRow style={{ marginTop: 0 }}>
+              <D.SecondaryActionPill
+                href={CONSORS_OFFICE_SITE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                ConsorsOffice 프로젝트 사이트
+              </D.SecondaryActionPill>
+              <D.SecondaryActionPill
+                href={CONSORS_OFFICE_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                이전 릴리스 보기
+              </D.SecondaryActionPill>
+            </D.CtaRow>
           </D.DownloadHeaderRow>
         </D.DownloadHeaderBand>
 
         <D.StickyOsNav aria-label="운영체제 선택">
           <D.StickyOsNavInner
             role="tablist"
-            aria-label="EasyOffice 지원 운영체제"
+            aria-label="ConsorsOffice 지원 운영체제"
             onKeyDown={handleOsTabListKeyDown}
           >
-            {EASYOFFICE_OS_PLATFORMS.map((platform) => {
+            {CONSORS_OFFICE_OS_PLATFORMS.map((platform) => {
               const selected = platform.os === activeOs
               return (
                 <D.OsTabButton
@@ -251,18 +267,23 @@ const CompanyDownloadPageView: React.FC<Props> = ({
         <D.DownloadSectionBand id="desktop-app" role="tabpanel" aria-labelledby={`os-tab-${activeOs}`}>
           <D.DownloadSectionInner>
             <D.SectionHeaderRow>
-              <h2 id="easyoffice-desktop-heading">EasyOffice Desktop</h2>
-              <D.VersionChip href={releaseSummaryHref} data-ui="easyoffice-release-version">
+              <h2 id="consorsoffice-desktop-heading">ConsorsOffice Desktop</h2>
+              <D.VersionChip
+                href={releaseSummaryHref}
+                data-ui="consorsoffice-release-version"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 {versionChipLabel}
               </D.VersionChip>
             </D.SectionHeaderRow>
             <D.SectionDescription>
-              문서·시트·슬라이드·PDF·한글(HWP/HWPX) 파일을 외부 서버 전송 없이 기기 안에서 여는 오프라인
-              올인원 오피스입니다.
+              자체 Pure-Rust 문서 엔진 5종으로 문서·시트·슬라이드·PDF·한글(HWP/HWPX)·Pages 파일을 외부 서버
+              전송 없이 기기 안에서 여는 오프라인 올인원 오피스입니다.
             </D.SectionDescription>
             <D.CtaRow>
               {currentPlatform.actions.map((action) => {
-                const actionHref = resolveEasyOfficeAssetUrl(action.assetName, release)
+                const actionHref = resolveConsorsOfficeAssetUrl(action.assetName, release)
                 return action.variant === "primary" ? (
                   <D.PrimaryActionPill key={action.label} href={actionHref}>
                     <DownloadGlyph size={16} />
@@ -283,11 +304,17 @@ const CompanyDownloadPageView: React.FC<Props> = ({
           </D.DownloadSectionInner>
         </D.DownloadSectionBand>
 
-        <D.DownloadSectionBand id="verify-install" aria-labelledby="easyoffice-verify-heading">
+        <D.DownloadSectionBand id="verify-install" aria-labelledby="consorsoffice-verify-heading">
           <D.DownloadSectionInner>
             <D.SectionHeaderRow>
-              <h2 id="easyoffice-verify-heading">설치 및 체크섬 검증</h2>
-              <D.VersionChip href={EASYOFFICE_REPO_URL}>Rust · Tauri v2</D.VersionChip>
+              <h2 id="consorsoffice-verify-heading">설치 및 체크섬 검증</h2>
+              <D.VersionChip
+                href={CONSORS_OFFICE_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Rust · Tauri v2
+              </D.VersionChip>
             </D.SectionHeaderRow>
             <D.SectionDescription>
               릴리스에 포함된 SHA-256 체크섬 파일과 대조하거나 터미널에서 패키지를 바로 설치할 수
@@ -318,7 +345,7 @@ const CompanyDownloadPageView: React.FC<Props> = ({
               })}
             </D.SnippetList>
             {release && platformChecksums.length > 0 && (
-              <D.SnippetList data-ui="easyoffice-release-checksums">
+              <D.SnippetList data-ui="consorsoffice-release-checksums">
                 {platformChecksums.map((entry) => {
                   const checksumId = `checksum-${entry.assetName}`
                   const isCopied = copiedId === checksumId
@@ -347,11 +374,15 @@ const CompanyDownloadPageView: React.FC<Props> = ({
           </D.DownloadSectionInner>
         </D.DownloadSectionBand>
 
-        <D.DownloadSectionBand id="studio-modules" aria-labelledby="easyoffice-modules-heading">
+        <D.DownloadSectionBand id="studio-modules" aria-labelledby="consorsoffice-modules-heading">
           <D.DownloadSectionInner>
             <D.SectionHeaderRow>
-              <h2 id="easyoffice-modules-heading">내장 스튜디오 모듈</h2>
-              <D.VersionChip href={`${EASYOFFICE_REPO_URL}/blob/main/docs/product-spec.md`}>
+              <h2 id="consorsoffice-modules-heading">내장 스튜디오 모듈</h2>
+              <D.VersionChip
+                href={`${CONSORS_OFFICE_REPO_URL}/blob/main/docs/product-spec.md`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 6개 통합 워크스페이스
               </D.VersionChip>
             </D.SectionHeaderRow>
@@ -359,7 +390,7 @@ const CompanyDownloadPageView: React.FC<Props> = ({
               단일 앱 설치만으로 아래 모든 문서·데이터 편집기와 로컬 변환 도구를 바로 사용할 수 있습니다.
             </D.SectionDescription>
             <D.StudioModulesGrid>
-              {EASYOFFICE_STUDIO_MODULES.map((mod) => (
+              {CONSORS_OFFICE_STUDIO_MODULES.map((mod) => (
                 <D.StudioModuleCardWrap key={mod.id} data-spotlight="true">
                   <div className="moduleHead">
                     <span className="moduleIcon">
@@ -369,7 +400,11 @@ const CompanyDownloadPageView: React.FC<Props> = ({
                     <D.FormatChip>{mod.badge}</D.FormatChip>
                   </div>
                   <p>{mod.description}</p>
-                  <D.SecondaryActionPill href={mod.actionHref}>
+                  <D.SecondaryActionPill
+                    href={mod.actionHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     {mod.actionLabel}
                   </D.SecondaryActionPill>
                 </D.StudioModuleCardWrap>
@@ -378,22 +413,72 @@ const CompanyDownloadPageView: React.FC<Props> = ({
           </D.DownloadSectionInner>
         </D.DownloadSectionBand>
 
-        <D.DownloadSectionBand id="web-convert-api" aria-labelledby="easyconvert-link-heading">
+        <D.DownloadSectionBand id="document-engines" aria-labelledby="consorsoffice-engines-heading">
           <D.DownloadSectionInner>
             <D.SectionHeaderRow>
-              <h2 id="easyconvert-link-heading">설치 없이 웹·API 파일 변환</h2>
-              <D.VersionChip href={EASYCONVERT_URL}>308개 포맷</D.VersionChip>
+              <h2 id="consorsoffice-engines-heading">내장 Pure-Rust 문서 엔진 5종</h2>
+              <D.VersionChip
+                href={CONSORS_OFFICE_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Rust · WebAssembly
+              </D.VersionChip>
             </D.SectionHeaderRow>
             <D.SectionDescription>
-              로컬 데스크탑 앱 외에 영상·오디오·CAD·카메라 RAW 등 13개 분류 308개 포맷 변환이
-              필요하다면 브라우저와 OpenAPI 3.1 REST API로 바로 실행할 수 있습니다.
+              ConsorsOffice의 포맷 파싱과 렌더링을 맡는 5개 오픈소스 엔진을 독립 크레이트와 CLI·WebAssembly
+              SDK로도 공개합니다.
+            </D.SectionDescription>
+            <D.DocumentEngineGrid role="list" aria-label="ConsorsOffice 내장 문서 엔진 목록">
+              {CONSORS_OFFICE_DOCUMENT_ENGINES.map((engine) => (
+                <li key={engine.id}>
+                  <D.DocumentEngineCard
+                    href={engine.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${engine.name} (${engine.formats}) GitHub 저장소`}
+                  >
+                    <div className="engineTop">
+                      <span className="engineTitle">{engine.name}</span>
+                      <span className="engineFormats">{engine.formats}</span>
+                    </div>
+                    <p>{engine.summary}</p>
+                  </D.DocumentEngineCard>
+                </li>
+              ))}
+            </D.DocumentEngineGrid>
+          </D.DownloadSectionInner>
+        </D.DownloadSectionBand>
+
+        <D.DownloadSectionBand id="web-convert-api" aria-labelledby="filefairy-link-heading">
+          <D.DownloadSectionInner>
+            <D.SectionHeaderRow>
+              <h2 id="filefairy-link-heading">설치 없이 웹·API 파일 변환</h2>
+              <D.VersionChip href={FILEFAIRY_URL} target="_blank" rel="noopener noreferrer">
+                333개 포맷
+              </D.VersionChip>
+            </D.SectionHeaderRow>
+            <D.SectionDescription>
+              로컬 데스크탑 앱 외에 영상·오디오·CAD·카메라 RAW·36개 언어 OCR 등 13개 분류 333개 포맷 변환이
+              필요하다면 FileFairy 웹 서비스와 OpenAPI 3.1 REST API·MCP로 바로 실행할 수 있습니다.
             </D.SectionDescription>
             <D.CtaRow>
-              <D.SecondaryActionPill href={EASYCONVERT_URL}>
-                <span>EasyConvert 웹 서비스 열기</span>
+              <D.SecondaryActionPill href={FILEFAIRY_URL} target="_blank" rel="noopener noreferrer">
+                <span>FileFairy 웹 서비스 열기</span>
                 <ArrowRightGlyph size={15} />
               </D.SecondaryActionPill>
-              <D.SecondaryActionPill href={`${EASYOFFICE_REPO_URL}/blob/main/docs/DEVELOPMENT.md`}>
+              <D.SecondaryActionPill
+                href={FILEFAIRY_SITE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                FileFairy 프로젝트 사이트
+              </D.SecondaryActionPill>
+              <D.SecondaryActionPill
+                href={`${CONSORS_OFFICE_REPO_URL}/blob/main/docs/DEVELOPMENT.md`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 소스에서 직접 빌드하기
               </D.SecondaryActionPill>
             </D.CtaRow>
@@ -426,7 +511,7 @@ const CompanyDownloadPageView: React.FC<Props> = ({
         </Sec.FooterWordmarkBanner>
         <S.FooterBottomBar>
           <span>© {CONFIG.since} {COMPANY_SURFACE.name}</span>
-          <span>EasySubway · EasyOffice · EasyConvert · AquilaLog</span>
+          <span>ConsorsOffice · FileFairy · EasySubway · AquilaLog</span>
         </S.FooterBottomBar>
       </S.SurfaceFooter>
     </S.CompanySurface>

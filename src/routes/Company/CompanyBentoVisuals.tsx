@@ -35,8 +35,8 @@ const ROUTE_ITEMS: readonly {
 ]
 
 const LOCAL_FILES: readonly { icon: CompanyIconName; name: string; size: string; active?: boolean }[] = [
-  { icon: "file-text", name: "proposal.hwpx", size: "Local Only", active: true },
-  { icon: "table-2", name: "metrics-q4.xlsx", size: "313 Fn" },
+  { icon: "file-text", name: "proposal.hwpx", size: "hwp2x", active: true },
+  { icon: "table-2", name: "metrics-q4.xlsx", size: "528 Fn" },
   { icon: "presentation", name: "deck-2026.pptx", size: "0B Sent" },
 ]
 
@@ -99,7 +99,7 @@ const SandboxConvertBentoStage = () => (
   <BentoStage aria-hidden="true">
     <BeamGraphWrap>
       <div className="beamCol">
-        <span className="beamNode">308 Formats</span>
+        <span className="beamNode">333 Formats</span>
         <span className="beamNode">HWPX / PDF</span>
       </div>
       <svg className="beamConnectorSvg" viewBox="0 0 60 40" fill="none" aria-hidden="true" focusable="false">
@@ -150,7 +150,7 @@ const OperationsBentoStage = () => (
   <BentoStage aria-hidden="true">
     <UptimePanel>
       <div className="uptimeHeader">
-        <span>Blue / Green Switch</span>
+        <span>Static · Container Deploy</span>
         <span className="uptimePill">
           <CheckGlyph size={11} />
           <span>200 OK</span>
@@ -165,8 +165,8 @@ const OperationsBentoStage = () => (
         ))}
       </div>
       <div className="uptimeMeta">
-        <span>BLUE Active</span>
-        <span>GREEN Standby</span>
+        <span>CI Gate Passed</span>
+        <span>Live Verified</span>
       </div>
     </UptimePanel>
   </BentoStage>

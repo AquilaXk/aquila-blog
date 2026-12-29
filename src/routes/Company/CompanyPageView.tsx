@@ -39,9 +39,9 @@ const NAV_ITEMS = [
 ] as const
 
 const OPS_ITEMS = [
-  "홈서버·클라우드 기반 무중단 배포 및 실시간 헬스체크 관제",
+  "GitHub Pages 정적 배포와 자체 컨테이너 호스팅·헬스체크 관제",
   "접근성·번들 예산·디자인 토큰·SSRF 자동 CI 검증 게이트",
-  "격리 샌드박스 실행과 입력 바이트·해상도 상한 검증",
+  "리눅스 네임스페이스·Landlock 격리 실행과 입력 바이트·해상도 상한 검증",
   "가입 없이 바로 시작하는 웹·앱 경험과 처리 후 파일 자동 삭제",
 ] as const
 
@@ -125,8 +125,8 @@ const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl, showSurfaceHeader 
                   <span>소프트웨어를 만듭니다</span>
                 </S.HeroTitle>
                 <S.HeroLead>
-                  무장애 지하철 길찾기, 오프라인 올인원 오피스, 308개 포맷 파일 변환 웹·API까지 직접 설계하고
-                  운영하는 인프라 위에 제품을 올립니다.
+                  오프라인 올인원 오피스와 Pure-Rust 문서 엔진 5종, 333개 포맷 파일 변환, 무장애 지하철
+                  길찾기까지 직접 설계한 기반 위에 제품을 올립니다.
                 </S.HeroLead>
                 <S.HeroActions>
                   <S.PrimaryCta href="#work">
@@ -162,9 +162,9 @@ const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl, showSurfaceHeader 
           <S.GridContainer>
             <Sec.ShowcaseHead data-reveal data-reveal-group="work-head">
               <S.SectionEyebrow>운영 중인 제품</S.SectionEyebrow>
-              <S.SectionHeading>회사가 지금 만들고 운영하는 것</S.SectionHeading>
+              <S.SectionHeading>지금 만들고 운영하는 소프트웨어</S.SectionHeading>
               <S.SectionLead>
-                모바일 앱, 크로스플랫폼 데스크탑 오피스, 대용량 웹·API 파이프라인과 기술 저널을 자체 표준으로 구축합니다.
+                크로스플랫폼 데스크탑 오피스와 Pure-Rust 문서 엔진, 대용량 파일 변환 웹·API, 무장애 모바일 앱과 정적 기술 저널을 자체 표준으로 구축합니다.
               </S.SectionLead>
             </Sec.ShowcaseHead>
             <Sec.ShowcaseStack>
@@ -175,15 +175,57 @@ const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl, showSurfaceHeader 
                     <h3>{product.title}</h3>
                     <p className="paneSummary">{product.summary}</p>
                     <p className="paneDescription">{product.description}</p>
-                    <Sec.ShowcaseSpecList aria-label={`${product.title} 주요 사양`}>
+                    <Sec.ShowcaseSpecList role="list" aria-label={`${product.title} 주요 사양`}>
                       {product.specs.map((spec) => (
                         <li key={spec}>{spec}</li>
                       ))}
                     </Sec.ShowcaseSpecList>
-                    <Sec.ShowcaseActionPill href={product.action.href}>
-                      <span>{product.action.label}</span>
-                      <ArrowRightGlyph size={15} />
-                    </Sec.ShowcaseActionPill>
+                    {product.subProjects ? (
+                      <Sec.ShowcaseSubProjects data-ui={`company-subprojects-${product.id}`}>
+                        <p className="subProjectsHeading">{product.subProjects.heading}</p>
+                        <Sec.ShowcaseSubProjectList
+                          role="list"
+                          aria-label={`${product.title} 하위 문서 엔진`}
+                        >
+                          {product.subProjects.items.map((engine) => (
+                            <li key={engine.id}>
+                              <Sec.ShowcaseSubProjectLink
+                                href={engine.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`${engine.name} (${engine.formats}) GitHub 저장소`}
+                              >
+                                <span className="engineName">{engine.name}</span>
+                                <span className="engineFormats">{engine.formats}</span>
+                              </Sec.ShowcaseSubProjectLink>
+                            </li>
+                          ))}
+                        </Sec.ShowcaseSubProjectList>
+                      </Sec.ShowcaseSubProjects>
+                    ) : null}
+                    <Sec.ShowcaseActionRow>
+                      <Sec.ShowcaseActionPill
+                        href={product.action.href}
+                        {...(product.action.external
+                          ? { target: "_blank", rel: "noopener noreferrer" }
+                          : {})}
+                      >
+                        <span>{product.action.label}</span>
+                        <ArrowRightGlyph size={15} />
+                      </Sec.ShowcaseActionPill>
+                      {product.secondaryAction ? (
+                        <Sec.ShowcaseSecondaryPill
+                          href={product.secondaryAction.href}
+                          aria-label={`${product.title} ${product.secondaryAction.label}`}
+                          {...(product.secondaryAction.external
+                            ? { target: "_blank", rel: "noopener noreferrer" }
+                            : {})}
+                        >
+                          <span>{product.secondaryAction.label}</span>
+                          <ArrowRightGlyph size={14} />
+                        </Sec.ShowcaseSecondaryPill>
+                      ) : null}
+                    </Sec.ShowcaseActionRow>
                   </Sec.ShowcaseCopy>
                   <Sec.ShowcaseStage $tone={product.stageTone} data-spotlight="true">
                     {product.frame.kind === "android" ? (
@@ -218,7 +260,7 @@ const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl, showSurfaceHeader 
                 <S.SectionEyebrow>핵심 역량</S.SectionEyebrow>
                 <S.SectionHeading>제품에 실제로 들어간 판단</S.SectionHeading>
               </div>
-              <p>모빌리티 앱, 오프라인 데스크탑 오피스, 대용량 파일 변환 엔진과 기술 블로그를 직접 개발하고 운영합니다.</p>
+              <p>오프라인 데스크탑 오피스, Pure-Rust 문서 엔진, 대용량 파일 변환 파이프라인, 모빌리티 앱과 정적 기술 블로그를 직접 개발하고 운영합니다.</p>
             </Sec.SplitHeader>
             <CompanyFeatureCarousel />
           </S.GridContainer>
@@ -337,12 +379,12 @@ const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl, showSurfaceHeader 
                   <span className="proofBadge">Public</span>
                 </div>
                 <p className="proofDesc">
-                  작은 팀이 끝까지 검증하고 운영하는 공개 소프트웨어 제품과 엔지니어링 기록을 제공합니다.
+                  직접 설계하고 끝까지 검증·운영하는 공개 소프트웨어 제품과 오픈소스 문서 엔진, 엔지니어링 기록을 제공합니다.
                 </p>
                 <dl className="proofStats">
                   <div>
-                    <dt>운영 서비스</dt>
-                    <dd>4개 서비스</dd>
+                    <dt>공개 제품</dt>
+                    <dd>4개 · 5엔진</dd>
                   </div>
                   <div>
                     <dt>데이터 보호</dt>
@@ -350,7 +392,7 @@ const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl, showSurfaceHeader 
                   </div>
                 </dl>
                 <div className="proofFoot">
-                  <span>Blue-Green Infrastructure</span>
+                  <span>Open Source · Local-First</span>
                   <span>Seoul</span>
                 </div>
               </Sec.DarkProofCard>
@@ -382,7 +424,7 @@ const CompanyPageView: React.FC<Props> = ({ news, surfaceUrl, showSurfaceHeader 
         <FooterWordmarkBannerText />
         <S.FooterBottomBar>
           <span>© {CONFIG.since} {COMPANY_SURFACE.name}</span>
-          <span>EasySubway · EasyOffice · EasyConvert · AquilaLog</span>
+          <span>ConsorsOffice · FileFairy · EasySubway · AquilaLog</span>
         </S.FooterBottomBar>
       </S.SurfaceFooter>
     </S.CompanySurface>

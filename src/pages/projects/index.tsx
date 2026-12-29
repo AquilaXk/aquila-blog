@@ -48,7 +48,7 @@ const ProjectsPage: NextPageWithLayout<ProjectsPageProps> = ({ canonicalUrl, new
   <>
     <MetaConfig
       title={`${COMPANY_SURFACE.name} · 일상의 문턱을 낮추는 소프트웨어`}
-      description="Aquila Software는 무장애 지하철 길찾기 EasySubway, 오프라인 올인원 오피스 EasyOffice, 파일 변환 서비스 EasyConvert와 기술 블로그 AquilaLog를 직접 개발하고 운영합니다."
+      description="Aquila Software는 오프라인 올인원 오피스 ConsorsOffice와 Pure-Rust 문서 엔진 5종, 파일 변환 플랫폼 FileFairy, 무장애 지하철 길찾기 EasySubway, 정적 기술 블로그 AquilaLog를 직접 개발하고 운영합니다."
       type="website"
       url={canonicalUrl}
       canonicalUrl={canonicalUrl}

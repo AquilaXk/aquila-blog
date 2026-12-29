@@ -103,6 +103,11 @@ test.describe("Static GitHub Pages export smoke suite", () => {
       "href",
       "https://www.aquilaxk.site/projects"
     )
+    const subprojects = page.locator('[data-ui="company-subprojects-consorsoffice"]')
+    await expect(subprojects).toBeVisible()
+    for (const engine of ["hwp2x", "docx4", "xlsx6", "pptx5", "pgx2"]) {
+      await expect(subprojects).toContainText(engine)
+    }
     await expect(page.locator('a[href="/easysubway"]').first()).toBeVisible()
     await page.locator('a[href="/easysubway"]').first().click()
     await expect(page).toHaveURL(/\/easysubway$/)

@@ -3,8 +3,8 @@ import MetaConfig, { resolveMetadataImageUrl } from "src/components/MetaConfig"
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, STATIC_DEFAULT_OG_IMAGE_PATH } from "src/libs/og/ogUrl"
 import { resolveCompanySubpageUrl } from "src/libs/publicSurfaceUrl"
 import {
+  type ConsorsOfficeReleaseInfo,
   type DownloadOsKey,
-  type EasyOfficeReleaseInfo,
 } from "src/routes/Company/CompanyDownloadModel"
 import { COMPANY_SURFACE } from "src/routes/Company/CompanyPageModel"
 import CompanyDownloadPageView from "src/routes/Company/CompanyDownloadPageView"
@@ -15,7 +15,7 @@ type DownloadPageProps = {
   companyUrl: string
   initialOs: DownloadOsKey
   hasExplicitOsQuery: boolean
-  release: EasyOfficeReleaseInfo | null
+  release: ConsorsOfficeReleaseInfo | null
 }
 
 export const getStaticProps: GetStaticProps<DownloadPageProps> = async () => ({
@@ -39,10 +39,10 @@ const DownloadPage: NextPageWithLayout<DownloadPageProps> = ({
     <MetaConfig
       title={
         release
-          ? `EasyOffice 다운로드 (${release.tag}) | Aquila Software`
-          : "EasyOffice 다운로드 | Aquila Software"
+          ? `ConsorsOffice 다운로드 (${release.tag}) | Aquila Software`
+          : "ConsorsOffice 다운로드 | Aquila Software"
       }
-      description="macOS 유니버설(.dmg), Windows x64(.exe), Linux(.deb·.rpm·AppImage)용 오프라인 올인원 오피스 EasyOffice 설치 파일과 체크섬 검증 명령을 제공합니다."
+      description="macOS Apple Silicon·Intel(.dmg), Windows x64(.exe), Linux(.deb·.rpm·AppImage)용 오프라인 올인원 오피스 ConsorsOffice 설치 파일과 체크섬 검증 명령을 제공합니다."
       type="website"
       url={canonicalUrl}
       canonicalUrl={canonicalUrl}

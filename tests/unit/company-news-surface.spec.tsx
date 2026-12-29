@@ -39,7 +39,8 @@ import {
   COMPANY_FOOTER_LINK_GROUPS,
   COMPANY_PRODUCT_SHOWCASES,
   COMPANY_STATS,
-  EASYCONVERT_URL,
+  CONSORS_OFFICE_DOCUMENT_ENGINES,
+  FILEFAIRY_URL,
   PRODUCT_URL,
   resolveCompanySubpageFooterHref,
   toCompanyNewsThumbnail,
@@ -57,11 +58,11 @@ import {
   type CompanyIconName,
 } from "../../src/routes/Company/CompanyIcons"
 import {
-  EASYOFFICE_OS_PLATFORMS,
-  EASYOFFICE_STUDIO_MODULES,
+  CONSORS_OFFICE_OS_PLATFORMS,
+  CONSORS_OFFICE_STUDIO_MODULES,
   detectClientDownloadOs,
   normalizeDownloadOs,
-  resolveEasyOfficeAssetUrl,
+  resolveConsorsOfficeAssetUrl,
   resolvePlatformChecksums,
 } from "../../src/routes/Company/CompanyDownloadModel"
 
@@ -322,7 +323,7 @@ test("COMPANY_STATS는 중복 100% 수치 없이 4개 고유 운영 지표를 �
   expect(COMPANY_STATS).toHaveLength(4)
   const statValues = COMPANY_STATS.map((stat) => stat.value)
   expect(new Set(statValues).size).toBe(4)
-  expect(statValues).toEqual(["4개", "308개 포맷", "313종 함수", "20개 노선"])
+  expect(statValues).toEqual(["4개 제품", "333개 포맷", "528종 함수", "5대 권역"])
   expect(statValues).not.toContain("100%")
 
   expect(COMPANY_FOOTER_LINK_GROUPS).toHaveLength(2)
@@ -330,26 +331,40 @@ test("COMPANY_STATS는 중복 100% 수치 없이 4개 고유 운영 지표를 �
   expect(PRODUCT_URL).toBe("/easysubway")
   expect(BLOG_HOME_URL).toBe("/")
   expect(COMPANY_FOOTER_LINK_GROUPS[0].links).toEqual([
+    { label: "ConsorsOffice 다운로드", href: "/download" },
+    { label: "FileFairy", href: FILEFAIRY_URL },
     { label: "EasySubway", href: PRODUCT_URL },
-    { label: "EasyOffice 다운로드", href: "/download" },
-    { label: "EasyConvert", href: EASYCONVERT_URL },
     { label: "AquilaLog 기술 블로그", href: BLOG_HOME_URL },
   ])
 })
 
-test("COMPANY_PRODUCT_SHOWCASES는 EasySubway·EasyOffice·EasyConvert·AquilaLog 4종과 실재하는 정적 프리뷰 자산을 정의한다", () => {
+test("COMPANY_PRODUCT_SHOWCASES는 ConsorsOffice·FileFairy·EasySubway·AquilaLog 4종과 ConsorsOffice 하위 문서 엔진 5종 및 실재하는 정적 프리뷰 자산을 정의한다", () => {
   expect(COMPANY_PRODUCT_SHOWCASES.map((item) => item.id)).toEqual([
+    "consorsoffice",
+    "filefairy",
     "easysubway",
-    "easyoffice",
-    "easyconvert",
     "aquilalog",
   ])
   expect(COMPANY_PRODUCT_SHOWCASES.map((item) => item.action.href)).toEqual([
-    "/easysubway",
     "/download",
     "https://convert.aquilaxk.site",
+    "/easysubway",
     "/",
   ])
+  const consorsOfficeShowcase = COMPANY_PRODUCT_SHOWCASES.find((item) => item.id === "consorsoffice")
+  expect(consorsOfficeShowcase?.subProjects?.items.map((engine) => engine.id)).toEqual([
+    "hwp2x",
+    "docx4",
+    "xlsx6",
+    "pptx5",
+    "pgx2",
+  ])
+  expect(CONSORS_OFFICE_DOCUMENT_ENGINES).toHaveLength(5)
+  for (const engine of CONSORS_OFFICE_DOCUMENT_ENGINES) {
+    expect(engine.href).toMatch(/^https:\/\/github\.com\/AquilaXk\//)
+    expect(engine.formats.trim().length).toBeGreaterThan(2)
+  }
+
   const aquilaLogShowcase = COMPANY_PRODUCT_SHOWCASES.find((item) => item.id === "aquilalog")
   expect(aquilaLogShowcase?.frame).toEqual({ kind: "window", chromeLabel: "www.aquilaxk.site" })
 
@@ -374,7 +389,7 @@ test("COMPANY_PRODUCT_SHOWCASES는 EasySubway·EasyOffice·EasyConvert·AquilaLo
   }
 })
 
-test("EasyOffice 다운로드 모델은 OS 판별·릴리스 자산 URL·스튜디오 모듈 6종을 정본으로 정의한다", () => {
+test("ConsorsOffice 다운로드 모델은 OS 판별·릴리스 자산 URL·스튜디오 모듈 6종을 정본으로 정의한다", () => {
   expect(normalizeDownloadOs("mac")).toBe("macos")
   expect(normalizeDownloadOs("Windows")).toBe("windows")
   expect(normalizeDownloadOs("linux")).toBe("linux")
@@ -385,40 +400,41 @@ test("EasyOffice 다운로드 모델은 OS 판별·릴리스 자산 URL·스튜�
   expect(detectClientDownloadOs("Mozilla/5.0 (X11; Ubuntu; Linux x86_64)")).toBe("linux")
   expect(detectClientDownloadOs("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)")).toBe("macos")
 
-  expect(EASYOFFICE_OS_PLATFORMS.map((p) => p.os)).toEqual(["macos", "windows", "linux"])
-  expect(EASYOFFICE_OS_PLATFORMS[0].actions[0].href).toContain("EasyOffice-macos-universal.dmg")
-  expect(EASYOFFICE_OS_PLATFORMS[1].actions[0].href).toContain("EasyOffice-windows-x64-setup.exe")
-  expect(EASYOFFICE_OS_PLATFORMS[2].actions.map((a) => a.href)).toEqual([
+  expect(CONSORS_OFFICE_OS_PLATFORMS.map((p) => p.os)).toEqual(["macos", "windows", "linux"])
+  expect(CONSORS_OFFICE_OS_PLATFORMS[0].actions[0].href).toContain("EasyOffice-macos-arm64.dmg")
+  expect(CONSORS_OFFICE_OS_PLATFORMS[0].actions[1].href).toContain("EasyOffice-macos-x64.dmg")
+  expect(CONSORS_OFFICE_OS_PLATFORMS[1].actions[0].href).toContain("EasyOffice-windows-x64-setup.exe")
+  expect(CONSORS_OFFICE_OS_PLATFORMS[2].actions.map((a) => a.href)).toEqual([
     expect.stringContaining("EasyOffice-linux-x64.deb"),
     expect.stringContaining("EasyOffice-linux-arm64.deb"),
     expect.stringContaining("EasyOffice-linux-x64.rpm"),
     expect.stringContaining("EasyOffice-linux-x64.AppImage"),
   ])
-  for (const platform of EASYOFFICE_OS_PLATFORMS) {
+  for (const platform of CONSORS_OFFICE_OS_PLATFORMS) {
     expect(platform.requirements.length).toBeGreaterThan(10)
     expect(platform.snippets.length).toBeGreaterThanOrEqual(1)
   }
 
-  expect(EASYOFFICE_STUDIO_MODULES).toHaveLength(6)
+  expect(CONSORS_OFFICE_STUDIO_MODULES).toHaveLength(6)
 
   const sampleRelease = {
-    version: "0.1.0",
-    tag: "v0.1.0",
-    publishedDate: "2026.11.12",
-    releaseUrl: "https://github.com/AquilaXk/easyoffice/releases/tag/v0.1.0",
+    version: "0.2.3",
+    tag: "v0.2.3",
+    publishedDate: "2026.11.22",
+    releaseUrl: "https://github.com/AquilaXk/ConsorsOffice/releases/tag/v0.2.3",
     checksums: {
-      "EasyOffice-macos-universal.dmg": "a".repeat(64),
+      "EasyOffice-macos-arm64.dmg": "a".repeat(64),
       "EasyOffice-windows-x64-setup.exe": "b".repeat(64),
     },
   }
-  expect(resolveEasyOfficeAssetUrl("EasyOffice-macos-universal.dmg", sampleRelease)).toBe(
-    "https://github.com/AquilaXk/easyoffice/releases/download/v0.1.0/EasyOffice-macos-universal.dmg"
+  expect(resolveConsorsOfficeAssetUrl("EasyOffice-macos-arm64.dmg", sampleRelease)).toBe(
+    "https://github.com/AquilaXk/ConsorsOffice/releases/download/v0.2.3/EasyOffice-macos-arm64.dmg"
   )
-  expect(resolveEasyOfficeAssetUrl("EasyOffice-macos-universal.dmg", null)).toBe(
-    "https://github.com/AquilaXk/easyoffice/releases/latest/download/EasyOffice-macos-universal.dmg"
+  expect(resolveConsorsOfficeAssetUrl("EasyOffice-macos-arm64.dmg", null)).toBe(
+    "https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/EasyOffice-macos-arm64.dmg"
   )
   expect(resolvePlatformChecksums("macos", sampleRelease)).toEqual([
-    { assetName: "EasyOffice-macos-universal.dmg", sha256: "a".repeat(64) },
+    { assetName: "EasyOffice-macos-arm64.dmg", sha256: "a".repeat(64) },
   ])
   expect(resolvePlatformChecksums("windows", null)).toEqual([])
 })
@@ -624,10 +640,10 @@ test("업스트림 UI·SVG 개편 후 Bento 프리뷰 6종·Safari/Android 목�
     unwrapPw(
       (CompanySafariFrame as unknown as (props: Record<string, unknown>) => unknown)({
         chromeLabel: "convert.aquilaxk.site",
-        src: "/company/easyconvert-home.webp",
-        alt: "EasyConvert",
-        width: 1200,
-        height: 800,
+        src: "/company/filefairy-home.webp",
+        alt: "FileFairy",
+        width: 1600,
+        height: 911,
       })
     )
   )

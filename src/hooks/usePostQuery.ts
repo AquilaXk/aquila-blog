@@ -39,8 +39,6 @@ const usePostQuery = (initialPost?: PostDetail | null) => {
     queryFn: async () => seededPost ?? null,
     enabled: false,
     initialData: seededPost ?? undefined,
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
   })
 
   const post = initialPost ?? query.data ?? undefined

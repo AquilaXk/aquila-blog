@@ -2,8 +2,9 @@ import { expect, test } from "@playwright/test"
 import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-import { act, createElement } from "react"
+import { act, createElement, StrictMode } from "react"
 import { createRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import {
   createStaticInvertedIndex,
   isValidSerializedInvertedIndex,
@@ -730,6 +731,58 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
         expect(raceState?.isFetchingNextPage).toBe(false)
         expect(raceState?.isFetchNextPageError).toBe(false)
       }
+
+      // 7. HydrationBoundary stays pure during SSR/StrictMode render (zero render-time client mutation)
+      const ssrSource = createQueryClient()
+      ssrSource.setQueryData(["ssr-pure"], "ssr-value")
+      const ssrSnapshot = dehydrate(ssrSource)
+      const ssrClient = createQueryClient()
+      const SsrReader = () => {
+        const q = useQuery<string>({
+          queryKey: ["ssr-pure"],
+          queryFn: async () => "network-fallback",
+          enabled: false,
+        })
+        return createElement("output", null, q.data ?? "missing")
+      }
+      const html = renderToString(
+        createElement(
+          QueryClientProvider,
+          { client: ssrClient },
+          createElement(HydrationBoundary, { state: ssrSnapshot }, createElement(SsrReader))
+        )
+      )
+      expect(html).toBe("<output>ssr-value</output>")
+      // Render must not mutate external QueryClient store directly.
+      expect(ssrClient.getQueryData(["ssr-pure"])).toBeUndefined()
+
+      // Under StrictMode commit, HydrationBoundary hydrates client once and does not resurrect cleared entries.
+      const strictClient = createQueryClient()
+      let strictRead: string | undefined
+      const StrictReader = () => {
+        const q = useQuery<string>({
+          queryKey: ["ssr-pure"],
+          queryFn: async () => "network-fallback",
+          enabled: false,
+        })
+        strictRead = q.data
+        return null
+      }
+      await act(async () => {
+        root.render(
+          createElement(
+            StrictMode,
+            null,
+            createElement(
+              QueryClientProvider,
+              { client: strictClient },
+              createElement(HydrationBoundary, { state: ssrSnapshot }, createElement(StrictReader))
+            )
+          )
+        )
+      })
+      expect(strictRead).toBe("ssr-value")
+      expect(strictClient.getQueryData(["ssr-pure"])).toBe("ssr-value")
     })
   })
 

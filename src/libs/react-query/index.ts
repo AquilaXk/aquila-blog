@@ -12,16 +12,21 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react"
+import { useIsomorphicLayoutEffect } from "src/libs/react/useIsomorphicLayoutEffect"
 import {
   createQueryClient,
+  createQueryEntry,
   dehydrate,
   hashQueryKey,
+  MAX_QUERY_CACHE_ENTRIES,
+  parseDehydratedEntries,
   QueryClient,
   type DehydratedQuery,
   type DehydratedState,
   type FetchHandle,
   type InfiniteData,
   type QueryClientOptions,
+  type QueryEntry,
   type QueryKey,
 } from "./store"
 
@@ -29,6 +34,7 @@ export {
   createQueryClient,
   dehydrate,
   hashQueryKey,
+  MAX_QUERY_CACHE_ENTRIES,
   QueryClient,
   type DehydratedQuery,
   type DehydratedState,
@@ -38,8 +44,23 @@ export {
   type QueryKey,
 }
 
+type HydratedOverlay = {
+  state: object
+  entries: ReadonlyMap<string, QueryEntry>
+}
+
 const FALLBACK_CLIENT = new QueryClient()
 const QueryClientContext = createContext<QueryClient>(FALLBACK_CLIENT)
+const HydratedOverlayContext = createContext<HydratedOverlay | null>(null)
+
+const getActiveOverlayEntry = (
+  client: QueryClient,
+  overlay: HydratedOverlay | null,
+  keyHash: string
+): QueryEntry | undefined => {
+  if (!overlay || client.hasHydratedState(overlay.state)) return undefined
+  return overlay.entries.get(keyHash)
+}
 
 export const QueryClientProvider = ({
   client,
@@ -49,6 +70,11 @@ export const QueryClientProvider = ({
   children?: ReactNode
 }) => createElement(QueryClientContext.Provider, { value: client }, children)
 
+/**
+ * Pure during render (React 19 StrictMode / concurrent safe): children read dehydrated entries
+ * through HydratedOverlayContext during SSR and initial render, and the external QueryClient is
+ * hydrated in the commit phase via useIsomorphicLayoutEffect.
+ */
 export const HydrationBoundary = ({
   state,
   children,
@@ -57,22 +83,33 @@ export const HydrationBoundary = ({
   children?: ReactNode
 }) => {
   const client = useContext(QueryClientContext)
-  const hydratedRef = useRef<unknown>(null)
-  const pendingNotifyKeysRef = useRef<string[]>([])
-  if (state && hydratedRef.current !== state) {
-    const hydratedKeys = client.hydrate(state, { notify: false })
-    if (hydratedKeys.length > 0) {
-      pendingNotifyKeysRef.current.push(...hydratedKeys)
+  const parentOverlay = useContext(HydratedOverlayContext)
+
+  const overlayValue = useMemo<HydratedOverlay | null>(() => {
+    if (!state || typeof state !== "object") return parentOverlay
+    const parsed = parseDehydratedEntries(state)
+    if (!parsed) return parentOverlay
+    if (!parentOverlay) return { state, entries: parsed }
+    const merged = new Map(parentOverlay.entries)
+    for (const [keyHash, entry] of parsed.entries()) {
+      if (!merged.has(keyHash)) {
+        merged.set(keyHash, entry)
+      }
     }
-    hydratedRef.current = state
-  }
-  useEffect(() => {
-    if (pendingNotifyKeysRef.current.length === 0) return
-    const keysToNotify = pendingNotifyKeysRef.current
-    pendingNotifyKeysRef.current = []
-    client.notifyKeys(keysToNotify)
+    return { state, entries: merged }
+  }, [parentOverlay, state])
+
+  useIsomorphicLayoutEffect(() => {
+    if (!state || typeof state !== "object") return
+    if (client.hasHydratedState(state)) return
+    client.hydrate(state, { notify: true })
   }, [client, state])
-  return createElement(QueryClientContext.Provider, { value: client }, children)
+
+  return createElement(
+    HydratedOverlayContext.Provider,
+    { value: overlayValue },
+    createElement(QueryClientContext.Provider, { value: client }, children)
+  )
 }
 
 export const useQueryClient = (): QueryClient => useContext(QueryClientContext)
@@ -107,19 +144,17 @@ type UseQueryOptions<TData, TSelected = TData> = {
   enabled?: boolean
   initialData?: TData | (() => TData | undefined)
   select?: (data: TData) => TSelected
-  staleTime?: number
   retry?: boolean | number
-  refetchOnWindowFocus?: boolean
-  refetchOnMount?: boolean
 }
 
 export const useQuery = <TData = unknown, TSelected = TData>(
   options: UseQueryOptions<TData, TSelected>
 ) => {
   const client = useQueryClient()
+  const hydratedOverlay = useContext(HydratedOverlayContext)
   const keyHash = hashQueryKey(options.queryKey)
   const enabled = options.enabled ?? true
-  const retryCount = resolveRetryCount(options.retry)
+  const retryCount = resolveRetryCount(options.retry ?? client.getDefaultRetry())
   const queryFnRef = useRef(options.queryFn)
   queryFnRef.current = options.queryFn
   const mountAbortRef = useRef<AbortController | null>(null)
@@ -128,7 +163,11 @@ export const useQuery = <TData = unknown, TSelected = TData>(
     (onStoreChange: () => void) => client.subscribe(keyHash, onStoreChange),
     [client, keyHash]
   )
-  const getSnapshot = useCallback(() => client.getEntry(keyHash), [client, keyHash])
+  const getSnapshot = useCallback(() => {
+    const entry = client.getEntry(keyHash)
+    if (entry.data !== undefined) return entry
+    return getActiveOverlayEntry(client, hydratedOverlay, keyHash) ?? entry
+  }, [client, hydratedOverlay, keyHash])
   const entry = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
   const hasEntryData = entry.data !== undefined
@@ -151,11 +190,17 @@ export const useQuery = <TData = unknown, TSelected = TData>(
         return undefined
       }
       const current = client.getEntry(keyHash)
-      client.setEntry(keyHash, {
-        ...current,
-        isFetching: true,
-        isRefetchError: false,
-      })
+      client.setEntry(
+        keyHash,
+        createQueryEntry({
+          status: current.status,
+          data: current.data,
+          error: current.error,
+          fetchPhase: "fetching",
+          isFetchNextPageError: current.isFetchNextPageError,
+          isRefetchError: false,
+        })
+      )
       try {
         const result = await runWithRetry(
           (signal) => Promise.resolve(queryFnRef.current({ signal })),
@@ -165,29 +210,27 @@ export const useQuery = <TData = unknown, TSelected = TData>(
         if (!handle.isCurrent()) {
           return undefined
         }
-        client.setEntry(keyHash, {
-          status: "success",
-          data: result,
-          error: null,
-          isFetching: false,
-          isFetchingNextPage: false,
-          isFetchNextPageError: false,
-          isRefetchError: false,
-        })
+        client.setEntry(
+          keyHash,
+          createQueryEntry({
+            status: "success",
+            data: result,
+          })
+        )
         return result
       } catch (error) {
         if (handle.isCurrent()) {
           const latest = client.getEntry(keyHash)
           const hasData = latest.data !== undefined
-          client.setEntry(keyHash, {
-            status: hasData ? "success" : "error",
-            data: latest.data,
-            error,
-            isFetching: false,
-            isFetchingNextPage: false,
-            isFetchNextPageError: false,
-            isRefetchError: hasData,
-          })
+          client.setEntry(
+            keyHash,
+            createQueryEntry({
+              status: hasData ? "success" : "error",
+              data: latest.data,
+              error,
+              isRefetchError: hasData,
+            })
+          )
         }
         return undefined
       } finally {
@@ -202,7 +245,8 @@ export const useQuery = <TData = unknown, TSelected = TData>(
     mountAbortRef.current = controller
     const unregister = client.registerRefetcher(keyHash, () => executeFetch(controller.signal))
     const current = client.getEntry(keyHash)
-    if (enabled && current.data === undefined && !hasInitialData) {
+    const hasOverlayData = getActiveOverlayEntry(client, hydratedOverlay, keyHash)?.data !== undefined
+    if (enabled && current.data === undefined && !hasInitialData && !hasOverlayData) {
       void executeFetch(controller.signal)
     }
     return () => {
@@ -212,7 +256,7 @@ export const useQuery = <TData = unknown, TSelected = TData>(
       }
       unregister()
     }
-  }, [client, enabled, executeFetch, hasInitialData, keyHash])
+  }, [client, enabled, executeFetch, hasInitialData, hydratedOverlay, keyHash])
 
   const selectFn = options.select
   const selectedData = useMemo(() => {
@@ -250,20 +294,17 @@ type UseInfiniteQueryOptions<TPage, TPageParam = number> = {
     lastPageParam: TPageParam,
     allPageParams: TPageParam[]
   ) => TPageParam | undefined | null
-  staleTime?: number
   retry?: boolean | number
-  refetchOnMount?: boolean
-  refetchOnWindowFocus?: boolean
-  refetchOnReconnect?: boolean
 }
 
 export const useInfiniteQuery = <TPage, TPageParam = number>(
   options: UseInfiniteQueryOptions<TPage, TPageParam>
 ) => {
   const client = useQueryClient()
+  const hydratedOverlay = useContext(HydratedOverlayContext)
   const keyHash = hashQueryKey(options.queryKey)
   const enabled = options.enabled ?? true
-  const retryCount = resolveRetryCount(options.retry)
+  const retryCount = resolveRetryCount(options.retry ?? client.getDefaultRetry())
   const queryFnRef = useRef(options.queryFn)
   queryFnRef.current = options.queryFn
   const getNextPageParamRef = useRef(options.getNextPageParam)
@@ -276,7 +317,11 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
     (onStoreChange: () => void) => client.subscribe(keyHash, onStoreChange),
     [client, keyHash]
   )
-  const getSnapshot = useCallback(() => client.getEntry(keyHash), [client, keyHash])
+  const getSnapshot = useCallback(() => {
+    const entry = client.getEntry(keyHash)
+    if (entry.data !== undefined) return entry
+    return getActiveOverlayEntry(client, hydratedOverlay, keyHash) ?? entry
+  }, [client, hydratedOverlay, keyHash])
   const entry = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
   const data = entry.data as InfiniteData<TPage, TPageParam> | undefined
@@ -291,12 +336,17 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
       const current = client.getEntry(keyHash)
       const existingData = current.data as InfiniteData<TPage, TPageParam> | undefined
       const targetPageCount = Math.max(1, existingData?.pages.length ?? 0)
-      client.setEntry(keyHash, {
-        ...current,
-        isFetching: true,
-        isFetchingNextPage: false,
-        isRefetchError: false,
-      })
+      client.setEntry(
+        keyHash,
+        createQueryEntry({
+          status: current.status,
+          data: current.data,
+          error: current.error,
+          fetchPhase: "fetching",
+          isFetchNextPageError: current.isFetchNextPageError,
+          isRefetchError: false,
+        })
+      )
       try {
         const nextPages: TPage[] = []
         const nextPageParams: TPageParam[] = []
@@ -338,29 +388,27 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
           pages: nextPages,
           pageParams: nextPageParams,
         }
-        client.setEntry(keyHash, {
-          status: "success",
-          data: nextData,
-          error: null,
-          isFetching: false,
-          isFetchingNextPage: false,
-          isFetchNextPageError: false,
-          isRefetchError: false,
-        })
+        client.setEntry(
+          keyHash,
+          createQueryEntry({
+            status: "success",
+            data: nextData,
+          })
+        )
         return nextData
       } catch (error) {
         if (handle.isCurrent()) {
           const latest = client.getEntry(keyHash)
           const hasData = latest.data !== undefined
-          client.setEntry(keyHash, {
-            status: hasData ? "success" : "error",
-            data: latest.data,
-            error,
-            isFetching: false,
-            isFetchingNextPage: false,
-            isFetchNextPageError: false,
-            isRefetchError: hasData,
-          })
+          client.setEntry(
+            keyHash,
+            createQueryEntry({
+              status: hasData ? "success" : "error",
+              data: latest.data,
+              error,
+              isRefetchError: hasData,
+            })
+          )
         }
         return undefined
       } finally {
@@ -396,12 +444,17 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
       return undefined
     }
 
-    client.setEntry(keyHash, {
-      ...current,
-      isFetching: true,
-      isFetchingNextPage: true,
-      isFetchNextPageError: false,
-    })
+    client.setEntry(
+      keyHash,
+      createQueryEntry({
+        status: current.status,
+        data: current.data,
+        error: current.error,
+        fetchPhase: "fetchingNextPage",
+        isFetchNextPageError: false,
+        isRefetchError: current.isRefetchError,
+      })
+    )
 
     try {
       const nextPage = await runWithRetry(
@@ -414,29 +467,31 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
       }
       const latest = client.getEntry(keyHash)
       const latestData = (latest.data as InfiniteData<TPage, TPageParam> | undefined) ?? currentData
-      client.setEntry(keyHash, {
-        status: "success",
-        data: {
-          pages: [...latestData.pages, nextPage],
-          pageParams: [...latestData.pageParams, nextParam],
-        },
-        error: null,
-        isFetching: false,
-        isFetchingNextPage: false,
-        isFetchNextPageError: false,
-        isRefetchError: false,
-      })
+      client.setEntry(
+        keyHash,
+        createQueryEntry({
+          status: "success",
+          data: {
+            pages: [...latestData.pages, nextPage],
+            pageParams: [...latestData.pageParams, nextParam],
+          },
+        })
+      )
       return nextPage
     } catch (error) {
       if (handle.isCurrent()) {
         const latest = client.getEntry(keyHash)
-        client.setEntry(keyHash, {
-          ...latest,
-          error,
-          isFetching: false,
-          isFetchingNextPage: false,
-          isFetchNextPageError: true,
-        })
+        client.setEntry(
+          keyHash,
+          createQueryEntry({
+            status: latest.status,
+            data: latest.data,
+            error,
+            fetchPhase: "idle",
+            isFetchNextPageError: true,
+            isRefetchError: latest.isRefetchError,
+          })
+        )
       }
       return undefined
     } finally {
@@ -449,7 +504,8 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
     mountAbortRef.current = controller
     const unregister = client.registerRefetcher(keyHash, () => fetchPages(controller.signal))
     const current = client.getEntry(keyHash)
-    if (enabled && current.data === undefined) {
+    const hasOverlayData = getActiveOverlayEntry(client, hydratedOverlay, keyHash)?.data !== undefined
+    if (enabled && current.data === undefined && !hasOverlayData) {
       void fetchPages(controller.signal)
     }
     return () => {
@@ -459,7 +515,7 @@ export const useInfiniteQuery = <TPage, TPageParam = number>(
       }
       unregister()
     }
-  }, [client, enabled, fetchPages, keyHash])
+  }, [client, enabled, fetchPages, hydratedOverlay, keyHash])
 
   const hasNextPage = useMemo(() => {
     if (!data || data.pages.length === 0) return false

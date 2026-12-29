@@ -64,9 +64,7 @@ export const SeriesArchivePageView: React.FC<Props> = ({
     },
     initialData: initialStatus === "ready" ? initialSeriesGroups : undefined,
     enabled: shouldHydrateOnClient,
-    staleTime: Infinity,
     retry: 1,
-    refetchOnWindowFocus: false,
   })
 
   const groups = seriesQuery.data ?? initialSeriesGroups

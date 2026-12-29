@@ -1,25 +1,21 @@
-import { QueryClient, useQueryClient } from "src/libs/react-query"
+import { QueryClient, useQuery } from "src/libs/react-query"
 import { queryKey } from "src/constants/queryKey"
 import type { AdminProfile } from "src/types/adminProfile"
 
 export type { AdminProfile } from "src/types/adminProfile"
-
-type UseAdminProfileOptions = {
-  enabled?: boolean
-  refetchOnMount?: boolean
-  staleTimeMs?: number
-}
 
 export const setAdminProfileCache = (queryClient: QueryClient, profile: AdminProfile | null) => {
   queryClient.setQueryData(queryKey.adminProfile(), profile)
 }
 
 export const useAdminProfile = (
-  initialProfile: AdminProfile | null = null,
-  _options: UseAdminProfileOptions = {}
+  initialProfile: AdminProfile | null = null
 ): AdminProfile | null => {
-  const queryClient = useQueryClient()
-  const cachedProfile = queryClient.getQueryData<AdminProfile | null>(queryKey.adminProfile())
-  if (initialProfile != null) return initialProfile
-  return cachedProfile ?? null
+  const { data } = useQuery<AdminProfile | null>({
+    queryKey: queryKey.adminProfile(),
+    queryFn: () => initialProfile,
+    enabled: false,
+    initialData: initialProfile ?? undefined,
+  })
+  return initialProfile ?? data ?? null
 }

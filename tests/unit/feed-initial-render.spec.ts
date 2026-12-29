@@ -7,7 +7,7 @@ import { queryKey } from "../../src/constants/queryKey"
 import { FEED_EXPLORE_PAGE_SIZE } from "../../src/constants/feed"
 
 const renderInitialFeed = (enabled: boolean, seeded: boolean) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   if (seeded) {
     client.setQueryData(queryKey.postsFeedInfinite({
       pageSize: FEED_EXPLORE_PAGE_SIZE, order: "desc", sortMode: "latest",

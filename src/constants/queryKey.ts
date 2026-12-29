@@ -7,7 +7,6 @@ const normalizeSortMode = (sortMode?: StaticFeedSortMode): StaticFeedSortMode =>
   sortMode === "oldest" || sortMode === "title" ? sortMode : "latest"
 
 export const queryKey = {
-  scheme: () => ["scheme"] as const,
   adminProfile: () => ["member", "adminProfile"] as const,
   postsExploreInfinite: (params: {
     kw: string

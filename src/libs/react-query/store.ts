@@ -4,6 +4,9 @@
 
 import { compareCodeUnits } from "@shared/utils"
 
+// 임의·조정 가능 값: 클라이언트 쿼리 캐시·파싱 키 맵 LRU 상한(실측 근거 없음).
+export const MAX_QUERY_CACHE_ENTRIES = 128
+
 export type QueryKey = readonly unknown[]
 
 export type InfiniteData<TPage, TPageParam = unknown> = {
@@ -52,7 +55,7 @@ export const createQueryEntry = ({
   status,
   data,
   error,
-  isFetching: fetchPhase === "fetching",
+  isFetching: fetchPhase !== "idle",
   isFetchingNextPage: fetchPhase === "fetchingNextPage",
   isFetchNextPageError,
   isRefetchError,
@@ -60,8 +63,28 @@ export const createQueryEntry = ({
 
 export const clearQueryEntryFetching = (entry: QueryEntry): QueryEntry =>
   entry.isFetching || entry.isFetchingNextPage
-    ? { ...entry, isFetching: false, isFetchingNextPage: false }
+    ? createQueryEntry({
+        status: entry.status,
+        data: entry.data,
+        error: entry.error,
+        fetchPhase: "idle",
+        isFetchNextPageError: entry.isFetchNextPageError,
+        isRefetchError: entry.isRefetchError,
+      })
     : entry
+
+export const parseDehydratedEntries = (state: unknown): ReadonlyMap<string, QueryEntry> | null => {
+  if (!state || typeof state !== "object") return null
+  const candidate = state as Partial<DehydratedState>
+  if (!Array.isArray(candidate.queries) || candidate.queries.length === 0) return null
+  const entries = new Map<string, QueryEntry>()
+  for (const item of candidate.queries) {
+    if (!item || typeof item.keyHash !== "string" || item.data === undefined) continue
+    if (entries.has(item.keyHash)) continue
+    entries.set(item.keyHash, createQueryEntry({ status: "success", data: item.data }))
+  }
+  return entries.size > 0 ? entries : null
+}
 
 export type FetchHandle = {
   seq: number
@@ -75,15 +98,9 @@ type ActiveFetchSlot = {
   controller: AbortController
 }
 
-export const DEFAULT_PENDING_ENTRY: QueryEntry = Object.freeze({
-  status: "pending",
-  data: undefined,
-  error: null,
-  isFetching: false,
-  isFetchingNextPage: false,
-  isFetchNextPageError: false,
-  isRefetchError: false,
-})
+export const DEFAULT_PENDING_ENTRY: QueryEntry = Object.freeze(
+  createQueryEntry({ status: "pending" })
+)
 
 const isJsonOmittedValue = (value: unknown): boolean =>
   value === undefined || typeof value === "function" || typeof value === "symbol"
@@ -145,11 +162,7 @@ const partialMatchValue = (candidate: unknown, target: unknown): boolean => {
 export type QueryClientOptions = {
   defaultOptions?: {
     queries?: {
-      staleTime?: number
-      gcTime?: number
       retry?: boolean | number
-      refetchOnWindowFocus?: boolean
-      refetchOnMount?: boolean
     }
   }
 }
@@ -160,19 +173,73 @@ export class QueryClient {
   private readonly activeRefetchers = new Map<string, Set<() => Promise<unknown>>>()
   private readonly activeFetches = new Map<string, ActiveFetchSlot>()
   private readonly parsedKeysByHash = new Map<string, unknown>()
+  private readonly defaultRetry: boolean | number | undefined
+  private hydratedStates = new WeakSet<object>()
   private fetchSeqCounter = 0
 
-  constructor(_options?: QueryClientOptions) {
-    // Options accepted for structural compatibility with static query defaults.
+  constructor(options?: QueryClientOptions) {
+    this.defaultRetry = options?.defaultOptions?.queries?.retry
+  }
+
+  getDefaultRetry(): boolean | number | undefined {
+    return this.defaultRetry
+  }
+
+  hasHydratedState(state: unknown): boolean {
+    return Boolean(state && typeof state === "object" && this.hydratedStates.has(state))
+  }
+
+  private isKeyActive(keyHash: string): boolean {
+    return (
+      this.listeners.has(keyHash) ||
+      this.activeRefetchers.has(keyHash) ||
+      this.activeFetches.has(keyHash)
+    )
+  }
+
+  private touchEntry(keyHash: string, entry: QueryEntry): void {
+    this.entries.delete(keyHash)
+    this.entries.set(keyHash, entry)
+    this.evictExcessEntries()
+  }
+
+  private evictExcessEntries(): void {
+    while (this.entries.size > MAX_QUERY_CACHE_ENTRIES) {
+      let victimKey: string | undefined
+      for (const candidateKey of this.entries.keys()) {
+        if (!this.isKeyActive(candidateKey)) {
+          victimKey = candidateKey
+          break
+        }
+      }
+      if (victimKey === undefined) {
+        victimKey = this.entries.keys().next().value
+      }
+      if (victimKey === undefined) break
+      this.entries.delete(victimKey)
+      this.parsedKeysByHash.delete(victimKey)
+    }
+  }
+
+  private touchParsedKey(keyHash: string, parsed: unknown): void {
+    this.parsedKeysByHash.delete(keyHash)
+    this.parsedKeysByHash.set(keyHash, parsed)
+    while (this.parsedKeysByHash.size > MAX_QUERY_CACHE_ENTRIES) {
+      const oldestKey = this.parsedKeysByHash.keys().next().value
+      if (oldestKey === undefined) break
+      this.parsedKeysByHash.delete(oldestKey)
+    }
   }
 
   private getParsedKey(keyHash: string): unknown {
     if (this.parsedKeysByHash.has(keyHash)) {
-      return this.parsedKeysByHash.get(keyHash)
+      const parsed = this.parsedKeysByHash.get(keyHash)
+      this.touchParsedKey(keyHash, parsed)
+      return parsed
     }
     try {
       const parsed: unknown = JSON.parse(keyHash)
-      this.parsedKeysByHash.set(keyHash, parsed)
+      this.touchParsedKey(keyHash, parsed)
       return parsed
     } catch {
       return undefined
@@ -199,7 +266,7 @@ export class QueryClient {
   }
 
   setEntry(keyHash: string, next: QueryEntry): void {
-    this.entries.set(keyHash, next)
+    this.touchEntry(keyHash, next)
     this.emit(keyHash)
   }
 
@@ -251,6 +318,10 @@ export class QueryClient {
   }
 
   subscribe(keyHash: string, listener: () => void): () => void {
+    const existingEntry = this.entries.get(keyHash)
+    if (existingEntry) {
+      this.touchEntry(keyHash, existingEntry)
+    }
     let subs = this.listeners.get(keyHash)
     if (!subs) {
       subs = new Set()
@@ -281,14 +352,17 @@ export class QueryClient {
   }
 
   getQueryData<T = unknown>(key: QueryKey): T | undefined {
-    const entry = this.entries.get(hashQueryKey(key))
-    return entry?.data as T | undefined
+    const keyHash = hashQueryKey(key)
+    const entry = this.entries.get(keyHash)
+    if (!entry) return undefined
+    this.touchEntry(keyHash, entry)
+    return entry.data as T | undefined
   }
 
   setQueryData<T = unknown>(key: QueryKey, updater: T | ((prev: T | undefined) => T)): T {
     const canonical = canonicalizeValue(key)
     const keyHash = JSON.stringify(canonical)
-    this.parsedKeysByHash.set(keyHash, canonical)
+    this.touchParsedKey(keyHash, canonical)
     this.cancelActiveFetch(keyHash)
     const prev = this.entries.get(keyHash)
     const nextData =
@@ -342,7 +416,7 @@ export class QueryClient {
       const existing = this.entries.get(item.keyHash)
       if (existing?.status === "success") continue
       this.cancelActiveFetch(item.keyHash)
-      this.entries.set(
+      this.touchEntry(
         item.keyHash,
         createQueryEntry({ status: "success", data: item.data })
       )
@@ -351,6 +425,7 @@ export class QueryClient {
         this.emit(item.keyHash)
       }
     }
+    this.hydratedStates.add(state)
     return hydratedKeys
   }
 
@@ -380,6 +455,7 @@ export class QueryClient {
     this.listeners.clear()
     this.activeRefetchers.clear()
     this.parsedKeysByHash.clear()
+    this.hydratedStates = new WeakSet<object>()
   }
 }
 

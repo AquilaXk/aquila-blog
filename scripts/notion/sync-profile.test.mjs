@@ -843,11 +843,13 @@ test("parseNotionProfilePage inherits aboutRole from profileRole when unset and 
   assert.equal(preservedCustom.aboutRole, "Distributed Systems Architect")
 })
 
-test("deploy-pages.yml wires NOTION_PROFILE_PAGE_ID and ci.yml executes sync-profile.test.mjs", () => {
+test("deploy-pages.yml wires NOTION_PROFILE_PAGE_ID and ci.yml executes sync-profile.test.mjs via yarn test:scripts", () => {
   const deployWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/deploy-pages.yml"), "utf8")
   assert.match(deployWorkflow, /NOTION_PROFILE_PAGE_ID:\s*\$\{\{\s*vars\.NOTION_PROFILE_PAGE_ID\s*\}\}/)
   const ciWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8")
-  assert.match(ciWorkflow, /node --test scripts\/notion\/sync-profile\.test\.mjs/)
+  assert.match(ciWorkflow, /\byarn test:scripts\b/)
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"))
+  assert.match(pkg.scripts["test:scripts"], /scripts\/notion\/sync-profile\.test\.mjs/)
 })
 
 test("normalizeLinkIcon checks exact domain suffixes instead of arbitrary URL substrings", () => {

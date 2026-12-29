@@ -280,14 +280,77 @@ test("Storybook script keeps the bundle gate strict and publicDir isolated", () 
   assert.match(storybookConfigSource, /publicDir:\s*false/)
 })
 
-test("Web CI runs repository boundary and vulnerability contract tests", () => {
-  const workflow = fs.readFileSync(path.join(frontRoot, ".github/workflows/ci.yml"), "utf8")
+test("Web CI runs repository boundary and vulnerability contract tests via yarn test:scripts and reuses build artifact", () => {
+  const ciRaw = fs.readFileSync(path.join(frontRoot, ".github/workflows/ci.yml"), "utf8")
+  const ciWorkflow = loadYaml(ciRaw)
+  const packageJson = JSON.parse(fs.readFileSync(path.join(frontRoot, "package.json"), "utf8"))
+  const testScripts = packageJson.scripts["test:scripts"]
 
-  assert.match(workflow, /node --test scripts\/repo-boundary\/check-web-root\.test\.mjs/)
-  assert.match(workflow, /node --test scripts\/repo-boundary\/web-build-inputs\.test\.mjs/)
-  assert.match(workflow, /node scripts\/security\/check-web-vulnerability-exceptions\.mjs/)
-  assert.match(workflow, /node --test scripts\/security\/check-web-vulnerability-exceptions\.test\.mjs/)
-  assert.match(workflow, /node --test scripts\/security\/summarize-trivy-report\.test\.mjs/)
+  assert.match(ciRaw, /\byarn test:scripts\b/)
+  assert.match(testScripts, /scripts\/repo-boundary\/check-web-root\.test\.mjs/)
+  assert.match(testScripts, /scripts\/repo-boundary\/web-build-inputs\.test\.mjs/)
+  assert.match(testScripts, /node scripts\/security\/check-web-vulnerability-exceptions\.mjs/)
+  assert.match(testScripts, /scripts\/security\/check-web-vulnerability-exceptions\.test\.mjs/)
+  assert.match(testScripts, /scripts\/security\/summarize-trivy-report\.test\.mjs/)
+
+  assert.equal(ciWorkflow.jobs["playwright-smoke"].needs, "lint-build-unit")
+  const smokeRunStep = ciWorkflow.jobs["playwright-smoke"].steps.find(
+    (step) => typeof step.run === "string" && step.run.includes("yarn test:e2e:smoke")
+  )
+  assert.equal(smokeRunStep?.env?.PLAYWRIGHT_SKIP_BUILD, "true")
+})
+
+test("GitHub Actions workflows enforce least-privilege deploy permissions, concurrency, cache isolation, and .nvmrc", () => {
+  const deployRaw = fs.readFileSync(path.join(frontRoot, ".github/workflows/deploy-pages.yml"), "utf8")
+  const deployWorkflow = loadYaml(deployRaw)
+  const ciWorkflow = loadYaml(fs.readFileSync(path.join(frontRoot, ".github/workflows/ci.yml"), "utf8"))
+  const securityWorkflow = loadYaml(fs.readFileSync(path.join(frontRoot, ".github/workflows/security.yml"), "utf8"))
+
+  // deploy-pages.yml: top-level contents:read only; pages/id-token scoped to deploy job
+  assert.deepEqual(deployWorkflow.permissions, { contents: "read" })
+  assert.deepEqual(deployWorkflow.jobs.deploy.permissions, {
+    pages: "write",
+    "id-token": "write",
+  })
+  assert.doesNotMatch(deployRaw, /github\.run_id/)
+  assert.match(deployRaw, /yarn test:scripts/)
+  assert.match(deployRaw, /yarn lint/)
+  assert.match(deployRaw, /yarn type-check/)
+  assert.match(deployRaw, /yarn verify:postbuild/)
+  assert.match(deployRaw, /test -f out\/company\.html/)
+
+  // Cache separation: .cache/notion-sync and public/post-images are gated on NOTION_TOKEN availability
+  const notionMetaCache = deployWorkflow.jobs.build.steps.find(
+    (step) => step.uses?.startsWith("actions/cache@") && String(step.with?.path || "").includes(".cache/notion-sync")
+  )
+  const notionAssetsCache = deployWorkflow.jobs.build.steps.find(
+    (step) => step.uses?.startsWith("actions/cache@") && String(step.with?.path || "").includes("public/post-images")
+  )
+  assert.ok(notionMetaCache)
+  assert.ok(notionAssetsCache)
+  assert.notEqual(notionMetaCache, notionAssetsCache)
+  assert.match(String(notionMetaCache.if || ""), /notion-env\.outputs\.enabled == 'true'/)
+  assert.match(String(notionAssetsCache.if || ""), /notion-env\.outputs\.enabled == 'true'/)
+
+  // security.yml has concurrency
+  assert.ok(securityWorkflow.concurrency?.group)
+
+  // All 3 workflows pin Node via .nvmrc instead of hardcoded "20"
+  for (const [name, wf] of [
+    ["ci.yml", ciWorkflow],
+    ["deploy-pages.yml", deployWorkflow],
+    ["security.yml", securityWorkflow],
+  ]) {
+    for (const [jobName, job] of Object.entries(wf.jobs)) {
+      const setupNodeSteps = (job.steps || []).filter((step) =>
+        step.uses?.startsWith("actions/setup-node@")
+      )
+      for (const step of setupNodeSteps) {
+        assert.equal(step.with?.["node-version-file"], ".nvmrc", `${name}:${jobName}`)
+        assert.equal(step.with?.["node-version"], undefined, `${name}:${jobName}`)
+      }
+    }
+  }
 })
 
 test("Web pre-commit boundary scanning reads the staged index", (t) => {

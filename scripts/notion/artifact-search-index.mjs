@@ -1,28 +1,17 @@
 import fs from "node:fs"
 import path from "node:path"
 import {
+  INVERTED_FIELDS,
   compareCodeUnits,
   extractHangulChoseong,
   markdownToPlainText,
+  tokenizeInvertedText,
 } from "../../packages/shared-utils/src/index.mjs"
 
 // 임의·조정 가능 값: 메타 인덱스 미리보기 길이(초기 전송 크기 축소)와 청크 본문 최대 길이.
 const SEARCH_INDEX_PREVIEW_CHARS = 180
 const MAX_SEARCH_BODY_CHARS = 32_000
 const SNIPPET_CHUNK_SIZE = 4
-
-const INVERTED_FIELDS = [
-  "title",
-  "tagsText",
-  "categoryText",
-  "seriesName",
-  "summary",
-  "titleChoseong",
-  "tagsChoseong",
-  "bodyText",
-]
-
-const TOKEN_SPLIT_RE = /[\s\p{P}\p{S}]+/u
 
 /**
  * Builds search index metadata, inverted BM25 index, and snippet chunks, writing chunk files under `publicDir/search-chunks`.
@@ -51,13 +40,7 @@ export const buildAndWriteSearchArtifacts = (listedPosts, publicDir) => {
     invertedDocIds.push(String(doc.id))
     for (let fieldIdx = 0; fieldIdx < INVERTED_FIELDS.length; fieldIdx += 1) {
       const fieldName = INVERTED_FIELDS[fieldIdx]
-      const rawText = String(doc[fieldName] || "").normalize("NFC").trim().toLowerCase()
-      const tokens = rawText
-        ? rawText
-            .split(TOKEN_SPLIT_RE)
-            .filter(Boolean)
-            .map((tok) => (tok.length > 64 ? tok.slice(0, 64) : tok))
-        : []
+      const tokens = tokenizeInvertedText(doc[fieldName] || "")
       invertedFieldLengths[fieldIdx].push(tokens.length)
       /** @type {Map<string, number>} */
       const termFreq = new Map()

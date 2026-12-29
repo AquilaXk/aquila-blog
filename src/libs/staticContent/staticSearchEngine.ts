@@ -2,6 +2,7 @@
  * Static search engine combining sorted-term BM25 inverted index lookup,
  * Korean Hangul choseong/jamo matching, and deep body snippet extraction.
  */
+import { KO_COLLATOR } from "@shared/utils"
 import {
   decomposeHangulJamo,
   extractHangulChoseong,
@@ -21,7 +22,6 @@ import type {
 
 export type { InvertedIndexLike }
 
-const KO_COLLATOR = new Intl.Collator("ko")
 const SNIPPET_RADIUS_CHARS = 72
 const MAX_SEARCH_TOKENS = 12
 
@@ -157,14 +157,22 @@ export const tokenizeStaticSearchQuery = (rawQuery: string): string[] => {
   return tokens
 }
 
+export type PreparedSnippetBody = {
+  lower: string
+  choseong: string | null
+}
+
 export const extractBodyMatchSnippet = (
   bodyText: string | undefined,
-  tokens: readonly string[]
+  tokens: readonly string[],
+  prepared?: PreparedSnippetBody
 ): string | undefined => {
   if (!bodyText || tokens.length === 0) return undefined
-  const lower = bodyText.normalize("NFC").toLowerCase()
+  const lower = prepared?.lower ?? bodyText.normalize("NFC").toLowerCase()
   const needsChoseong = tokens.some((tok) => isChoseongOnlyToken(tok))
-  const bodyChoseong = needsChoseong ? extractHangulChoseong(lower) : null
+  const bodyChoseong = needsChoseong
+    ? (prepared?.choseong ?? extractHangulChoseong(lower))
+    : null
   let bestPos = -1
 
   if (tokens.length > 1) {
@@ -548,9 +556,18 @@ export const executeStaticPostSearch = (
   const slice: StaticSearchPostRecord[] = []
   for (let i = startIndex; i < endIndex; i += 1) {
     const item = scored[i]!
-    const snippet = item.needsBodySnippet
-      ? extractBodyMatchSnippet(item.bodyText, item.snippetTokens)
-      : undefined
+    let snippet: string | undefined
+    if (item.needsBodySnippet && item.bodyText) {
+      const cached = item.record.bodyCache
+      let prepared: PreparedSnippetBody | undefined
+      if (cached && cached.raw === item.bodyText) {
+        if (needsBodyChoseong && cached.choseong === null) {
+          cached.choseong = extractHangulChoseong(cached.lower)
+        }
+        prepared = { lower: cached.lower, choseong: cached.choseong }
+      }
+      snippet = extractBodyMatchSnippet(item.bodyText, item.snippetTokens, prepared)
+    }
     slice.push(snippet ? { ...item.record.post, matchedSnippet: snippet } : item.record.post)
   }
   const hasNext = startIndex + slice.length < totalCount

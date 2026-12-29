@@ -522,5 +522,3 @@ export const restoreProtectedInlineText = (
   }
   return restored
 }
-
-export { remarkRestoreProtectedInlineTokens } from "./inlineMathGuardRestore"

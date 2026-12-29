@@ -44,21 +44,47 @@ const mapConjoiningJamoCodeToCompatCode = (code) => {
   return 0
 }
 
+// 임의·조정 가능 값: JS 엔진 함수 인자 스택 상한을 넘지 않는 안전한 청크 크기.
+const DECODE_CHUNK_SIZE = 4096
+
 const decodeUint16Codes = (codes, length) => {
-  const CHUNK_SIZE = 4096
-  if (length <= CHUNK_SIZE) {
-    let out = ""
-    for (let i = 0; i < length; i += 1) {
-      out += String.fromCharCode(codes[i])
-    }
-    return out
+  if (length <= 0) return ""
+  if (length <= DECODE_CHUNK_SIZE) {
+    const view = length === codes.length ? codes : codes.subarray(0, length)
+    return String.fromCharCode.apply(null, view)
   }
   const chunks = []
-  for (let start = 0; start < length; start += CHUNK_SIZE) {
-    const end = Math.min(length, start + CHUNK_SIZE)
-    chunks.push(String.fromCharCode(...codes.subarray(start, end)))
+  for (let start = 0; start < length; start += DECODE_CHUNK_SIZE) {
+    const end = Math.min(length, start + DECODE_CHUNK_SIZE)
+    chunks.push(String.fromCharCode.apply(null, codes.subarray(start, end)))
   }
   return chunks.join("")
+}
+
+const isConsonantJamoCode = (code) =>
+  isCompatConsonantCode(code) ||
+  isLeadingJamoCode(code) ||
+  isTrailingJamoCode(code) ||
+  code === 0x111a ||
+  code === 0x1121
+
+// Fast-path scan: detects whether every code unit is guaranteed already-NFC with no conjoining Jamo
+// (ASCII < 0x80, precomposed Hangul syllables AC00..D7A3, or compatibility Jamo 3131..3163).
+// Returns first Hangul syllable index, -1 if safe & no syllables, or -2 if ICU NFC normalization is needed.
+const scanNfcSafeHangul = (str) => {
+  const len = str.length
+  let firstSyllable = -1
+  for (let i = 0; i < len; i += 1) {
+    const code = str.charCodeAt(i)
+    if (code < 0x80) continue
+    if (isHangulSyllableCode(code)) {
+      if (firstSyllable < 0) firstSyllable = i
+      continue
+    }
+    if (isCompatJamoCode(code)) continue
+    return -2
+  }
+  return firstSyllable
 }
 
 export const normalizeHangulJamoToCompat = (input) => {
@@ -86,17 +112,29 @@ export const normalizeHangulJamoToCompat = (input) => {
 
 export const extractHangulChoseong = (input) => {
   if (!input) return ""
-  const normalized = normalizeHangulJamoToCompat(String(input).normalize("NFC"))
-  const len = normalized.length
-  let firstSyllable = -1
-  for (let i = 0; i < len; i += 1) {
-    if (isHangulSyllableCode(normalized.charCodeAt(i))) {
-      firstSyllable = i
-      break
-    }
+  const str = String(input)
+  const fastScan = scanNfcSafeHangul(str)
+  let normalized
+  let firstSyllable
+  if (fastScan === -1) {
+    return str
   }
-  if (firstSyllable < 0) return normalized
+  if (fastScan >= 0) {
+    normalized = str
+    firstSyllable = fastScan
+  } else {
+    normalized = normalizeHangulJamoToCompat(str.normalize("NFC"))
+    firstSyllable = -1
+    for (let i = 0; i < normalized.length; i += 1) {
+      if (isHangulSyllableCode(normalized.charCodeAt(i))) {
+        firstSyllable = i
+        break
+      }
+    }
+    if (firstSyllable < 0) return normalized
+  }
 
+  const len = normalized.length
   const codes = new Uint16Array(len)
   for (let i = 0; i < firstSyllable; i += 1) codes[i] = normalized.charCodeAt(i)
   for (let i = firstSyllable; i < len; i += 1) {
@@ -110,21 +148,40 @@ export const extractHangulChoseong = (input) => {
 
 export const decomposeHangulJamo = (input) => {
   if (!input) return ""
-  const normalized = normalizeHangulJamoToCompat(String(input).normalize("NFC").toLowerCase())
-  const len = normalized.length
-  let firstSyllable = -1
-  for (let i = 0; i < len; i += 1) {
-    if (isHangulSyllableCode(normalized.charCodeAt(i))) {
-      firstSyllable = i
-      break
+  const str = String(input)
+  const fastScan = scanNfcSafeHangul(str)
+  let normalized
+  let firstSyllable
+  let inlineAsciiLower = false
+  if (fastScan === -1) {
+    for (let i = 0; i < str.length; i += 1) {
+      const code = str.charCodeAt(i)
+      if (code >= 65 && code <= 90) return str.toLowerCase()
     }
+    return str
   }
-  if (firstSyllable < 0) return normalized
+  if (fastScan >= 0) {
+    normalized = str
+    firstSyllable = fastScan
+    inlineAsciiLower = true
+  } else {
+    normalized = normalizeHangulJamoToCompat(str.normalize("NFC").toLowerCase())
+    firstSyllable = -1
+    for (let i = 0; i < normalized.length; i += 1) {
+      if (isHangulSyllableCode(normalized.charCodeAt(i))) {
+        firstSyllable = i
+        break
+      }
+    }
+    if (firstSyllable < 0) return normalized
+  }
 
+  const len = normalized.length
   const codes = new Uint16Array(len * 3)
   let writeIdx = 0
   for (let i = 0; i < firstSyllable; i += 1) {
-    codes[writeIdx] = normalized.charCodeAt(i)
+    const code = normalized.charCodeAt(i)
+    codes[writeIdx] = inlineAsciiLower && code >= 65 && code <= 90 ? code + 32 : code
     writeIdx += 1
   }
   for (let i = firstSyllable; i < len; i += 1) {
@@ -144,7 +201,7 @@ export const decomposeHangulJamo = (input) => {
         writeIdx += 1
       }
     } else {
-      codes[writeIdx] = code
+      codes[writeIdx] = inlineAsciiLower && code >= 65 && code <= 90 ? code + 32 : code
       writeIdx += 1
     }
   }
@@ -153,16 +210,11 @@ export const decomposeHangulJamo = (input) => {
 
 export const isChoseongOnlyToken = (token) => {
   if (!token) return false
-  const compat = normalizeHangulJamoToCompat(token)
-  let hasConsonant = false
-  for (let i = 0; i < compat.length; i += 1) {
-    if (isCompatConsonantCode(compat.charCodeAt(i))) {
-      hasConsonant = true
-      continue
-    }
-    return false
+  const len = token.length
+  for (let i = 0; i < len; i += 1) {
+    if (!isConsonantJamoCode(token.charCodeAt(i))) return false
   }
-  return hasConsonant
+  return len > 0
 }
 
 export const hasHangulJamoToken = (token) => {

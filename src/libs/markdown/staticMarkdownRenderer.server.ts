@@ -20,8 +20,8 @@ import {
   escapeNonPandocSingleDollars,
   hasValidMarkdownMath,
   protectEscapedInlineSyntax,
-  remarkRestoreProtectedInlineTokens,
 } from "./inlineMathGuardModel"
+import { remarkRestoreProtectedInlineTokensFromVFile } from "./inlineMathGuardRestore"
 import {
   createMarkdownDocumentInsights,
   createMarkdownHeadingSlugAllocator,
@@ -33,16 +33,43 @@ import {
   normalizeContentHtmlForMermaid,
 } from "./renderingHtmlModel"
 import {
-  createRehypeEnhanceStaticPostPlugin,
+  rehypeEnhanceStaticPostFromVFile,
   remarkConvertSafeBrHtmlToBreak,
+  type StaticPostRehypeOptions,
 } from "./staticMarkdownRehypeHelpers.server"
 import { renderStaticSegmentToHtml } from "./staticMarkdownSegments.server"
 import { escapeHtmlAttr } from "./staticMarkdownShiki.server"
+import {
+  createPostStaticAssetCollector,
+  type PostStaticAssetCollector,
+} from "./staticSvgSprite.server"
 import type { MarkdownTableLayout } from "./tableMetadata"
 import type { PostRenderedImageMetadata } from "src/types"
 
 // 임의·조정 가능 값: 중첩 토글·콜아웃 재귀 분할의 스택 안전 상한(Fail-Closed).
 const MAX_NESTED_SEGMENT_DEPTH = 4
+
+const FROZEN_STATIC_MARKDOWN_PROCESSOR = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkRestoreProtectedInlineTokensFromVFile)
+  .use(remarkConvertSafeBrHtmlToBreak)
+  .use(remarkRehype, { allowDangerousHtml: false })
+  .use(rehypeEnhanceStaticPostFromVFile)
+  .use(rehypeStringify, { allowDangerousHtml: false })
+  .freeze()
+
+const FROZEN_STATIC_MATH_MARKDOWN_PROCESSOR = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkMath)
+  .use(remarkRestoreProtectedInlineTokensFromVFile)
+  .use(remarkConvertSafeBrHtmlToBreak)
+  .use(remarkRehype, { allowDangerousHtml: false })
+  .use(rehypeKatex)
+  .use(rehypeEnhanceStaticPostFromVFile)
+  .use(rehypeStringify, { allowDangerousHtml: false })
+  .freeze()
 
 const renderMarkdownChunkToHtml = async ({
   markdown,
@@ -53,6 +80,7 @@ const renderMarkdownChunkToHtml = async ({
   sentinels,
   tableLayouts,
   tableIndexRef,
+  assetCollector,
 }: {
   markdown: string
   headingAllocator: ReturnType<typeof createMarkdownHeadingSlugAllocator>
@@ -62,6 +90,7 @@ const renderMarkdownChunkToHtml = async ({
   sentinels: ReturnType<typeof createProtectedInlineSentinels>
   tableLayouts?: ReadonlyArray<MarkdownTableLayout | null>
   tableIndexRef?: { current: number }
+  assetCollector?: PostStaticAssetCollector
 }): Promise<string> => {
   if (!markdown.trim()) return ""
 
@@ -74,7 +103,7 @@ const renderMarkdownChunkToHtml = async ({
   const preBlockPlaceholders: Array<{ token: string; html: string }> = []
   const footnoteMarkerPrefix = footnoteMarker ? `${footnoteMarker}:` : ""
 
-  const rehypeEnhanceStaticPost = createRehypeEnhanceStaticPostPlugin({
+  const rehypeOptions: StaticPostRehypeOptions = {
     headingAllocator,
     internalLinkTargets,
     imageMetadata,
@@ -84,20 +113,22 @@ const renderMarkdownChunkToHtml = async ({
     tableLayouts,
     tableIndexRef,
     preBlockPlaceholders,
-  })
-
-  const processor = unified().use(remarkParse).use(remarkGfm)
-  if (hasMath) processor.use(remarkMath)
-  if (protectedState.tokens.length > 0) {
-    processor.use(remarkRestoreProtectedInlineTokens, protectedState)
+    assetCollector,
   }
-  processor.use(remarkConvertSafeBrHtmlToBreak)
-  processor.use(remarkRehype, { allowDangerousHtml: false })
-  if (hasMath) processor.use(rehypeKatex)
-  processor.use(rehypeEnhanceStaticPost)
-  processor.use(rehypeStringify, { allowDangerousHtml: false })
 
-  let html = String(await processor.process(protectedState.markdown))
+  const processor = hasMath
+    ? FROZEN_STATIC_MATH_MARKDOWN_PROCESSOR
+    : FROZEN_STATIC_MARKDOWN_PROCESSOR
+
+  let html = String(
+    await processor.process({
+      value: protectedState.markdown,
+      data: {
+        protectedState,
+        rehypeOptions,
+      },
+    })
+  )
   for (const item of preBlockPlaceholders) {
     html = html.replace(item.token, () => item.html)
   }
@@ -122,6 +153,7 @@ export const renderStaticPostMarkdownToHtml = async ({
     : baseSentinels
 
   const tableIndexRef = { current: 0 }
+  const assetCollector = createPostStaticAssetCollector()
 
   const renderMarkdown = (chunk: string) =>
     renderMarkdownChunkToHtml({
@@ -133,6 +165,7 @@ export const renderStaticPostMarkdownToHtml = async ({
       sentinels,
       tableLayouts: model.tableLayouts,
       tableIndexRef,
+      assetCollector,
     })
 
   const renderNestedSegments = async (chunk: string, depth: number): Promise<string> => {
@@ -152,6 +185,7 @@ export const renderStaticPostMarkdownToHtml = async ({
         renderNestedMarkdown: (inner) => renderNestedSegments(inner, depth + 1),
         imageMetadata,
         isFirstImage: false,
+        assetCollector,
       })
       if (part) nestedParts.push(part)
     }
@@ -169,6 +203,7 @@ export const renderStaticPostMarkdownToHtml = async ({
       renderNestedMarkdown: (inner) => renderNestedSegments(inner, 1),
       imageMetadata,
       isFirstImage,
+      assetCollector,
     })
     if (part) htmlParts.push(part)
   }
@@ -183,6 +218,7 @@ export const renderStaticPostMarkdownToHtml = async ({
         imageMetadata,
         footnoteMarker: "",
         sentinels,
+        assetCollector,
       })
       const refIds = fn.referenceIds.length > 0 ? fn.referenceIds : [`fnref-${fn.number}`]
       const backrefsHtml = refIds
@@ -199,6 +235,11 @@ export const renderStaticPostMarkdownToHtml = async ({
     htmlParts.push(
       `<section class="aq-footnotes" aria-labelledby="aq-footnotes-heading"><h2 id="aq-footnotes-heading">각주</h2><ol>${footnoteItems.join("")}</ol></section>`
     )
+  }
+
+  const assetPrefix = assetCollector.buildPrefixHtml()
+  if (assetPrefix) {
+    htmlParts.unshift(assetPrefix)
   }
 
   return htmlParts.join("\n")

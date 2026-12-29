@@ -15,11 +15,20 @@ import type {
 } from "./types"
 
 const SEARCH_INDEX_URL = "/search-index.json"
+const DEFAULT_INVERTED_INDEX_URL = "/search-chunks/inverted-index.json"
+
+const logDevSearchWarning = (context: string, error: unknown): void => {
+  if (process.env.NODE_ENV !== "production") {
+    console.warn(`[static-search] ${context}`, error)
+  }
+}
 
 let cachedIndex: StaticSearchIndex | null = null
 let inFlightLoad: Promise<StaticSearchIndex> | null = null
 let cachedInvertedIndex: InvertedIndexLike | null = null
+let cachedInvertedIndexUrl: string | null = null
 let inFlightInvertedIndex: Promise<InvertedIndexLike | null> | null = null
+let inFlightInvertedIndexUrl: string | null = null
 const cachedBodyTextByPostId = new Map<string, string>()
 const loadedSnippetChunkIds = new Set<string>()
 const inFlightSnippetChunks = new Map<string, Promise<void>>()
@@ -39,7 +48,9 @@ export const resetStaticSearchIndexCache = (): void => {
   cachedIndex = null
   inFlightLoad = null
   cachedInvertedIndex = null
+  cachedInvertedIndexUrl = null
   inFlightInvertedIndex = null
+  inFlightInvertedIndexUrl = null
   cachedBodyTextByPostId.clear()
   loadedSnippetChunkIds.clear()
   inFlightSnippetChunks.clear()
@@ -106,29 +117,82 @@ export const loadStaticSearchIndex = async (
   })
 }
 
+const loadStaticInvertedIndexByUrl = async (
+  invertedIndexUrl: string
+): Promise<InvertedIndexLike | null> => {
+  if (!invertedIndexUrl || typeof window === "undefined") return null
+  if (cachedInvertedIndex && cachedInvertedIndexUrl === invertedIndexUrl) {
+    return cachedInvertedIndex
+  }
+  if (inFlightInvertedIndex && inFlightInvertedIndexUrl === invertedIndexUrl) {
+    return inFlightInvertedIndex
+  }
+  inFlightInvertedIndexUrl = invertedIndexUrl
+  const request = (async () => {
+    try {
+      const res = await fetch(invertedIndexUrl, {
+        headers: { Accept: "application/json" },
+      })
+      if (!res.ok) return null
+      const parsed: unknown = await res.json()
+      const created = createStaticInvertedIndex(parsed)
+      if (created) {
+        cachedInvertedIndex = created
+        cachedInvertedIndexUrl = invertedIndexUrl
+      }
+      return created
+    } catch (error) {
+      logDevSearchWarning(`Failed to load inverted index (${invertedIndexUrl})`, error)
+      return null
+    }
+  })().finally(() => {
+    if (inFlightInvertedIndex === request) {
+      inFlightInvertedIndex = null
+      inFlightInvertedIndexUrl = null
+    }
+  })
+  inFlightInvertedIndex = request
+  return request
+}
+
 const loadStaticInvertedIndexChunk = async (
   chunks?: StaticSearchChunkManifest
 ): Promise<InvertedIndexLike | null> => {
-  if (!chunks?.invertedIndexUrl || typeof window === "undefined") return null
-  if (cachedInvertedIndex) return cachedInvertedIndex
-  if (!inFlightInvertedIndex) {
-    inFlightInvertedIndex = (async () => {
-      try {
-        const res = await fetch(chunks.invertedIndexUrl, {
-          headers: { Accept: "application/json" },
-        })
-        if (!res.ok) return null
-        const parsed: unknown = await res.json()
-        cachedInvertedIndex = createStaticInvertedIndex(parsed)
-        return cachedInvertedIndex
-      } catch {
-        return null
-      }
-    })().finally(() => {
-      inFlightInvertedIndex = null
-    })
+  if (!chunks?.invertedIndexUrl) return null
+  return loadStaticInvertedIndexByUrl(chunks.invertedIndexUrl)
+}
+
+/**
+ * Prefetches `search-index.json` and `inverted-index.json` concurrently to eliminate the
+ * sequential waterfall before the user's first search query.
+ */
+export const prefetchStaticSearchAssets = async (
+  signal?: AbortSignal
+): Promise<{
+  index: StaticSearchIndex | null
+  invertedIndex: InvertedIndexLike | null
+}> => {
+  if (typeof window === "undefined") {
+    return { index: null, invertedIndex: null }
   }
-  return inFlightInvertedIndex
+  const [indexResult, invertedResult] = await Promise.allSettled([
+    loadStaticSearchIndex(signal),
+    loadStaticInvertedIndexByUrl(
+      cachedIndex?.chunks?.invertedIndexUrl || DEFAULT_INVERTED_INDEX_URL
+    ),
+  ])
+  const index = indexResult.status === "fulfilled" ? indexResult.value : null
+  if (indexResult.status === "rejected") {
+    logDevSearchWarning("Prefetch search index failed", indexResult.reason)
+  }
+  let invertedIndex = invertedResult.status === "fulfilled" ? invertedResult.value : null
+  if (
+    index?.chunks?.invertedIndexUrl &&
+    index.chunks.invertedIndexUrl !== cachedInvertedIndexUrl
+  ) {
+    invertedIndex = await loadStaticInvertedIndexChunk(index.chunks)
+  }
+  return { index, invertedIndex }
 }
 
 const ensureSnippetChunksLoaded = async (
@@ -161,8 +225,8 @@ const ensureSnippetChunksLoaded = async (
             }
           }
           loadedSnippetChunkIds.add(chunk.id)
-        } catch {
-          // Ignore transient chunk load error; metadata search still works.
+        } catch (error) {
+          logDevSearchWarning(`Failed to load snippet chunk (${chunk.url})`, error)
         }
       })().finally(() => {
         inFlightSnippetChunks.delete(chunk.id)
@@ -176,8 +240,19 @@ const ensureSnippetChunksLoaded = async (
 export const queryStaticExplorePage = async (
   params: StaticSearchQueryParams & { signal?: AbortSignal }
 ): Promise<ExplorePostsPage> => {
-  const index = await loadStaticSearchIndex(params.signal)
   const tokens = tokenizeStaticSearchQuery(params.kw || "")
+  const shouldParallelFetchInverted =
+    tokens.length > 0 &&
+    typeof window !== "undefined" &&
+    !cachedIndex &&
+    !cachedInvertedIndex
+
+  const indexPromise = loadStaticSearchIndex(params.signal)
+  const speculativeInvertedPromise = shouldParallelFetchInverted
+    ? loadStaticInvertedIndexByUrl(DEFAULT_INVERTED_INDEX_URL)
+    : null
+
+  const index = await indexPromise
 
   if (tokens.length === 0 || !index.chunks) {
     return executeStaticPostSearch(index, params, {
@@ -186,9 +261,12 @@ export const queryStaticExplorePage = async (
     })
   }
 
-  // Lazy-load inverted BM25 index first; load only matching snippet chunks when hits exist,
-  // or all snippet chunks when searching deep Korean substrings/choseong not tokenized as prefixes.
-  const invertedIndex = await loadStaticInvertedIndexChunk(index.chunks)
+  // Lazy-load inverted BM25 index first (reusing any parallel speculative load); load only matching
+  // snippet chunks when hits exist, or all snippet chunks for mid-word/choseong body matches.
+  const invertedIndex =
+    speculativeInvertedPromise && index.chunks.invertedIndexUrl === DEFAULT_INVERTED_INDEX_URL
+      ? await speculativeInvertedPromise
+      : await loadStaticInvertedIndexChunk(index.chunks)
   let precomputedInvertedHits: Array<{ id: string | number; score: number }> | null = null
   const matchedIds = new Set<string>()
   if (invertedIndex) {
@@ -198,8 +276,8 @@ export const queryStaticExplorePage = async (
       for (let i = 0; i < hits.length; i += 1) {
         matchedIds.add(String(hits[i]!.id))
       }
-    } catch {
-      // Ignore query parse edge cases
+    } catch (error) {
+      logDevSearchWarning("Inverted index query failed; falling back to direct scoring", error)
     }
   }
 

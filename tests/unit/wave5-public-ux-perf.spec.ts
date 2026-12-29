@@ -105,13 +105,13 @@ test.describe("wave-5 public UX, responsive layout, and hot-path optimizations",
     expect(postList).toContain("checkTriggerViewport")
 
     const codeStyles = readRepoFile(
-      "src/libs/markdown/components/MarkdownRendererRootCodeStyles.ts"
+      "src/libs/markdown/components/MarkdownRendererRootCode.module.css"
     )
-    expect(codeStyles).toContain("touch-action: pan-x;")
+    expect(codeStyles).toContain("touch-action: pan-x pan-y;")
     expect(codeStyles).toContain(".aq-code-copy.is-failed")
 
     const tableStyles = readRepoFile(
-      "src/libs/markdown/components/MarkdownRendererRootTableToggleStyles.ts"
+      "src/libs/markdown/components/MarkdownRendererRoot.module.css"
     )
     expect(tableStyles).toContain("touch-action: pan-x pan-y;")
 

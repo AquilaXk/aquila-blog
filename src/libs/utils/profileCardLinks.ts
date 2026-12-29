@@ -1,6 +1,7 @@
-import { getRenderableProfileLinkHref } from "src/constants/profileCardLinks"
+import { normalizeSafeProfileLinkHref } from "@shared/utils"
+import type { ProfileCardLinkSection } from "src/constants/profileCardLinks"
 
 export const resolveRenderableProfileLinkHref = (
-  section: "service" | "contact",
+  section: ProfileCardLinkSection,
   href: string
-): string | null => getRenderableProfileLinkHref(section, href)
+): string | null => normalizeSafeProfileLinkHref(section, href)

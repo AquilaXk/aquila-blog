@@ -150,7 +150,7 @@ export const attachInteractiveDiagramPanZoom = ({
   idleCursor = "grab",
 }: {
   stage: HTMLElement
-  canvas: HTMLElement
+  canvas: HTMLElement | SVGElement
   initialState?: MermaidPanZoomState
   minScale?: number
   getMinScale?: () => number

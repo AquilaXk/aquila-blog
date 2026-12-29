@@ -244,23 +244,23 @@ test.describe("wave4 Track A public routes, responsive hardening, deslop, and ho
     const navBarTsx = readRepoFile("src/layouts/RootLayout/Header/NavBar.tsx")
     expect(navBarTsx).toContain("min-width: ${control.lg}px;")
 
-    const baseStyles = readRepoFile(
-      "src/libs/markdown/components/MarkdownRendererRootBaseStyles.ts"
+    const markdownStyles = readRepoFile(
+      "src/libs/markdown/components/MarkdownRendererRoot.module.css"
     )
-    expect(baseStyles).toContain("min-width: 44px;\n      min-height: 44px;")
-
-    const tableToggleStyles = readRepoFile(
-      "src/libs/markdown/components/MarkdownRendererRootTableToggleStyles.ts"
-    )
-    expect(tableToggleStyles).toContain("min-height: 44px;")
-    expect(tableToggleStyles).not.toContain("linear-gradient")
-    expect(tableToggleStyles).toContain("border-left: 2px solid ${theme.publicDesign.borderStrong};")
-    expect(tableToggleStyles).toContain("border-right: 2px solid ${theme.publicDesign.borderStrong};")
+    expect(markdownStyles).toContain("min-width: 44px;\n    min-height: 44px;")
+    expect(markdownStyles).toContain("min-height: 44px;")
+    expect(markdownStyles).not.toContain("linear-gradient")
+    expect(markdownStyles).toContain("border-left: 2px solid var(--aq-md-border-strong);")
+    expect(markdownStyles).toContain("border-right: 2px solid var(--aq-md-border-strong);")
+    expect(markdownStyles).not.toContain('[data-editable="true"]')
+    expect(markdownStyles).not.toContain('[data-force-scheme="dark"]')
+    expect(markdownStyles).toContain("scroll-margin-top: 6.8rem;")
 
     const codeStyles = readRepoFile(
-      "src/libs/markdown/components/MarkdownRendererRootCodeStyles.ts"
+      "src/libs/markdown/components/MarkdownRendererRootCode.module.css"
     )
-    expect(codeStyles).not.toContain("linear-gradient")
+    expect(codeStyles).toContain("mask-image: linear-gradient(to bottom, black 78%, transparent 100%);")
+    expect(codeStyles).toContain("touch-action: pan-x pan-y;")
 
     const easySubwayPageStyles = readRepoFile("src/routes/EasySubway/EasySubwayPage.styles.ts")
     expect(easySubwayPageStyles).not.toContain("backdrop-filter")

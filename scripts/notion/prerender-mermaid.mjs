@@ -16,6 +16,7 @@ import {
   MERMAID_FORBIDDEN_TAGS as FORBIDDEN_MERMAID_TAGS,
   MERMAID_PRERENDER_THEME_KEY,
   compareCodeUnits,
+  hoistMermaidSvgStyle,
   isCodeFenceClosing,
   parseCodeFenceOpening,
 } from "../../packages/shared-utils/src/index.mjs"
@@ -135,9 +136,13 @@ export const extractMermaidBlocksFromMarkdown = (markdown) => {
   return blocks
 }
 
+/** @param {string} css */
+const hashMermaidStyleCss = (css) =>
+  crypto.createHash("sha256").update(css).digest("hex").slice(0, 12)
+
 const loadCacheFile = (cachePath) => {
   if (!fs.existsSync(cachePath)) {
-    return { version: 1, themeKey: MERMAID_PRERENDER_THEME_KEY, svgs: {} }
+    return { version: 2, themeKey: MERMAID_PRERENDER_THEME_KEY, styles: {}, svgs: {}, migrated: false }
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(cachePath, "utf8"))
@@ -147,16 +152,53 @@ const loadCacheFile = (cachePath) => {
       parsed.svgs &&
       typeof parsed.svgs === "object"
     ) {
+      /** @type {Record<string, string>} */
+      const styles =
+        parsed.styles && typeof parsed.styles === "object" ? { ...parsed.styles } : {}
+      /** @type {Record<string, { styleId: string | null, svg: string }>} */
+      const svgs = {}
+      let migrated = parsed.version !== 2
+
+      for (const [hash, entry] of Object.entries(parsed.svgs)) {
+        if (typeof entry === "string" && entry.includes("<svg")) {
+          const hoisted = hoistMermaidSvgStyle(entry, hashMermaidStyleCss)
+          if (hoisted.styleId && hoisted.styleCss && !styles[hoisted.styleId]) {
+            styles[hoisted.styleId] = hoisted.styleCss
+          }
+          svgs[hash] = { styleId: hoisted.styleId, svg: hoisted.svg }
+          migrated = true
+        } else if (
+          entry &&
+          typeof entry === "object" &&
+          typeof entry.svg === "string" &&
+          entry.svg.includes("<svg")
+        ) {
+          const styleId = typeof entry.styleId === "string" ? entry.styleId : null
+          if (entry.svg.includes("<style")) {
+            const hoisted = hoistMermaidSvgStyle(entry.svg, hashMermaidStyleCss)
+            if (hoisted.styleId && hoisted.styleCss && !styles[hoisted.styleId]) {
+              styles[hoisted.styleId] = hoisted.styleCss
+            }
+            svgs[hash] = { styleId: hoisted.styleId, svg: hoisted.svg }
+            migrated = true
+          } else if (!styleId || typeof styles[styleId] === "string") {
+            svgs[hash] = { styleId, svg: entry.svg }
+          }
+        }
+      }
+
       return {
-        version: 1,
+        version: 2,
         themeKey: MERMAID_PRERENDER_THEME_KEY,
-        svgs: { ...parsed.svgs },
+        styles,
+        svgs,
+        migrated,
       }
     }
   } catch {
     // Rebuild cleanly if malformed.
   }
-  return { version: 1, themeKey: MERMAID_PRERENDER_THEME_KEY, svgs: {} }
+  return { version: 2, themeKey: MERMAID_PRERENDER_THEME_KEY, styles: {}, svgs: {}, migrated: false }
 }
 
 /**
@@ -184,7 +226,8 @@ export const prerenderMermaidDiagrams = async ({
   const cache = loadCacheFile(cachePath)
   const missingEntries = []
   for (const [hash, source] of uniqueSources.entries()) {
-    if (typeof cache.svgs[hash] !== "string" || !cache.svgs[hash].includes("<svg")) {
+    const cachedEntry = cache.svgs[hash]
+    if (!cachedEntry || typeof cachedEntry.svg !== "string" || !cachedEntry.svg.includes("<svg")) {
       missingEntries.push({ hash, source })
     }
   }
@@ -228,7 +271,11 @@ export const prerenderMermaidDiagrams = async ({
             { id: `aq-mmd-${hash}`, code: source, forbidTags: FORBIDDEN_MERMAID_TAGS }
           )
           if (typeof sanitizedSvg === "string" && sanitizedSvg.includes("<svg")) {
-            cache.svgs[hash] = sanitizedSvg
+            const hoisted = hoistMermaidSvgStyle(sanitizedSvg, hashMermaidStyleCss)
+            if (hoisted.styleId && hoisted.styleCss && !cache.styles[hoisted.styleId]) {
+              cache.styles[hoisted.styleId] = hoisted.styleCss
+            }
+            cache.svgs[hash] = { styleId: hoisted.styleId, svg: hoisted.svg }
             renderedCount += 1
           } else {
             failedCount += 1
@@ -261,12 +308,27 @@ export const prerenderMermaidDiagrams = async ({
         prunedCount += 1
       }
     }
+    const usedStyleIds = new Set(
+      Object.values(cache.svgs)
+        .map((entry) => entry?.styleId)
+        .filter((id) => typeof id === "string" && id.length > 0)
+    )
+    for (const styleId of Object.keys(cache.styles)) {
+      if (!usedStyleIds.has(styleId)) {
+        delete cache.styles[styleId]
+      }
+    }
   }
 
-  if (renderedCount > 0 || prunedCount > 0 || !fs.existsSync(cachePath)) {
+  if (renderedCount > 0 || prunedCount > 0 || cache.migrated || !fs.existsSync(cachePath)) {
     fs.mkdirSync(path.dirname(cachePath), { recursive: true })
     // Sort keys deterministically for stable git diffs.
     /** @type {Record<string, string>} */
+    const sortedStyles = {}
+    for (const key of Object.keys(cache.styles).sort(compareCodeUnits)) {
+      sortedStyles[key] = cache.styles[key]
+    }
+    /** @type {Record<string, { styleId: string | null, svg: string }>} */
     const sortedSvgs = {}
     for (const key of Object.keys(cache.svgs).sort(compareCodeUnits)) {
       sortedSvgs[key] = cache.svgs[key]
@@ -275,8 +337,9 @@ export const prerenderMermaidDiagrams = async ({
       cachePath,
       `${JSON.stringify(
         {
-          version: 1,
+          version: 2,
           themeKey: MERMAID_PRERENDER_THEME_KEY,
+          styles: sortedStyles,
           svgs: sortedSvgs,
         },
         null,

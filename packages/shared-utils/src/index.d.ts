@@ -1,5 +1,6 @@
 export declare const toSafeInt: (value: unknown, fallback: number) => number
 export declare const compareCodeUnits: (a: string, b: string) => number
+export declare const KO_COLLATOR: Intl.Collator
 export declare const toStableTimestamp: (value: string | null | undefined) => number
 
 export declare const escapeHtmlText: (raw: unknown) => string
@@ -96,12 +97,22 @@ export declare const CALLOUT_KIND_TO_NOTION: Readonly<
 >
 export declare const CALLOUT_KIND_TO_LABEL_KO: Readonly<Record<string, string>>
 export declare const stripOuterBoldDelimiters: (value: string) => string
+export declare const parseRawCalloutTokenHeader: (raw: string) => {
+  token: string
+  title: string
+  foldable: boolean
+  defaultCollapsed: boolean
+} | null
 export declare const parseExplicitCalloutTokenHeader: (raw: string) => {
   kind: string
   title: string
   foldable: boolean
   defaultCollapsed: boolean
   source: "token"
+} | null
+export declare const matchLegacyCalloutEmoji: (line: string) => {
+  emoji: string
+  kind: string
 } | null
 export declare const parseCalloutHeaderLine: (
   raw: string,
@@ -141,3 +152,34 @@ export declare const GITHUB_MERMAID_LIGHT_THEME_VARIABLES: Readonly<
   Record<string, string | boolean>
 >
 export declare const MERMAID_FORBIDDEN_TAGS: readonly string[]
+export declare const MERMAID_HOISTED_STYLE_ATTR: string
+export declare const MERMAID_SVG_STYLE_ID_ATTR: string
+export declare const MERMAID_STYLE_CLASS_PREFIX: string
+export declare const extractMermaidStyleId: (rawSvg: string) => string | null
+export declare const hoistMermaidSvgStyle: (
+  rawSvg: string,
+  hashCss: (normalizedCss: string) => string
+) => {
+  svg: string
+  styleId: string | null
+  styleCss: string | null
+}
+export declare const injectMermaidStyleIntoSvg: (rawSvg: string, styleCss: string) => string
+
+export declare const INVERTED_FIELDS: readonly string[]
+export declare const tokenizeInvertedText: (raw: string) => string[]
+
+export declare const PROFILE_LINK_ICON_NAMES: readonly string[]
+export declare const BARE_URL_TEXT_RE: RegExp
+export declare const isBlockedLinkProtocol: (raw: string) => boolean
+export declare const isKnownProfileLinkIcon: (icon: unknown) => boolean
+export declare const normalizeSafeProfileLinkHref: (
+  section: "service" | "contact",
+  rawHref: string
+) => string | null
+export declare const normalizeLinkIcon: (
+  rawIcon: string | null | undefined,
+  section: "service" | "contact",
+  label?: string,
+  href?: string | null
+) => string

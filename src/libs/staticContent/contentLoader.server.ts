@@ -330,18 +330,20 @@ const getDerivedStaticCatalog = (all: readonly LoadedStaticPost[]): DerivedStati
   return derived
 }
 
-export const buildStaticFeedSnapshot = (): {
+export const buildStaticFeedSnapshot = (options?: {
+  includeSearchIndex?: boolean
+}): {
   posts: TPost[]
-  searchIndex: StaticSearchIndex
+  readonly searchIndex: StaticSearchIndex
   tagCounts: Record<string, number>
   categoryCounts: Record<string, number>
   totalCount: number
 } => {
-  const all = loadAllStaticPosts().filter((entry) => entry.summary.listed !== false)
+  const { listed, listedSummaries } = getDerivedStaticCatalog(loadAllStaticPosts())
   const tagCounts: Record<string, number> = {}
   const categoryCounts: Record<string, number> = {}
 
-  for (const entry of all) {
+  for (const entry of listed) {
     for (const tag of entry.summary.tags ?? []) {
       const trimmed = tag.trim()
       if (!trimmed || trimmed.toLowerCase() === "pinned") continue
@@ -354,16 +356,29 @@ export const buildStaticFeedSnapshot = (): {
     }
   }
 
-  const posts = all.map((entry) => entry.summary)
-  const searchIndex: StaticSearchIndex = {
+  const posts = listedSummaries
+  const buildSearchIndex = (): StaticSearchIndex => ({
     version: 1,
     totalCount: posts.length,
     tagCounts,
     categoryCounts,
-    posts: all.map((entry) => entry.searchRecord),
-  }
+    posts: listed.map((entry) => entry.searchRecord),
+  })
+  let cachedSearchIndex: StaticSearchIndex | null =
+    options?.includeSearchIndex === true ? buildSearchIndex() : null
 
-  return { posts, searchIndex, tagCounts, categoryCounts, totalCount: posts.length }
+  return {
+    posts,
+    get searchIndex(): StaticSearchIndex {
+      if (!cachedSearchIndex) {
+        cachedSearchIndex = buildSearchIndex()
+      }
+      return cachedSearchIndex
+    },
+    tagCounts,
+    categoryCounts,
+    totalCount: posts.length,
+  }
 }
 
 /**

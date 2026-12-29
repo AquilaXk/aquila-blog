@@ -118,7 +118,7 @@ const unwrapStyledCalloutHeader = (line) => {
   return line
 }
 
-export const parseExplicitCalloutTokenHeader = (raw) => {
+export const parseRawCalloutTokenHeader = (raw) => {
   const trimmed = String(raw || "").trim()
   if (!trimmed) return null
 
@@ -126,16 +126,38 @@ export const parseExplicitCalloutTokenHeader = (raw) => {
   const tokenMatch = /^\[!([A-Za-z0-9_-]+)\]([+-])?(?:\s+(.*))?$/.exec(candidate)
   if (!tokenMatch) return null
 
-  const token = tokenMatch[1].toUpperCase()
-  if (!Object.hasOwn(CALLOUT_TOKEN_TO_KIND, token)) return null
   const fold = tokenMatch[2] || ""
   return {
-    kind: CALLOUT_TOKEN_TO_KIND[token],
+    token: tokenMatch[1],
     title: stripOuterBoldDelimiters(tokenMatch[3] || ""),
     foldable: fold === "+" || fold === "-",
     defaultCollapsed: fold === "-",
+  }
+}
+
+export const parseExplicitCalloutTokenHeader = (raw) => {
+  const parsed = parseRawCalloutTokenHeader(raw)
+  if (!parsed) return null
+
+  const token = parsed.token.toUpperCase()
+  if (!Object.hasOwn(CALLOUT_TOKEN_TO_KIND, token)) return null
+  return {
+    kind: CALLOUT_TOKEN_TO_KIND[token],
+    title: parsed.title,
+    foldable: parsed.foldable,
+    defaultCollapsed: parsed.defaultCollapsed,
     source: "token",
   }
+}
+
+export const matchLegacyCalloutEmoji = (line) => {
+  if (!line || (line.codePointAt(0) ?? 0) < 0x80) return null
+  for (const [emoji, kind] of SORTED_EMOJI_ENTRIES) {
+    if (line === emoji || line.startsWith(`${emoji} `)) {
+      return { emoji, kind }
+    }
+  }
+  return null
 }
 
 export const parseCalloutHeaderLine = (raw, { allowLegacyEmoji = false } = {}) => {
@@ -147,17 +169,14 @@ export const parseCalloutHeaderLine = (raw, { allowLegacyEmoji = false } = {}) =
   if (!trimmed) return null
 
   const unbracketed = trimmed.replace(/^\[([^\s\]]+)\](?=\s|$)/, "$1")
-  if ((unbracketed.codePointAt(0) ?? 0) >= 0x80) {
-    for (const [emoji, kind] of SORTED_EMOJI_ENTRIES) {
-      if (unbracketed === emoji || unbracketed.startsWith(`${emoji} `)) {
-        return {
-          kind,
-          title: unbracketed.slice(emoji.length).trim(),
-          foldable: false,
-          defaultCollapsed: false,
-          source: "legacy-emoji",
-        }
-      }
+  const matched = matchLegacyCalloutEmoji(unbracketed)
+  if (matched) {
+    return {
+      kind: matched.kind,
+      title: unbracketed.slice(matched.emoji.length).trim(),
+      foldable: false,
+      defaultCollapsed: false,
+      source: "legacy-emoji",
     }
   }
 

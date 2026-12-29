@@ -24,18 +24,6 @@ export const useFeedLoadMoreObserver = ({
   const isFetchingNextPageRef = useRef(isFetchingNextPage)
   const isFetchNextPageErrorRef = useRef(isFetchNextPageError)
 
-  useEffect(() => {
-    hasNextPageRef.current = hasNextPage
-  }, [hasNextPage])
-
-  useEffect(() => {
-    isFetchingNextPageRef.current = isFetchingNextPage
-  }, [isFetchingNextPage])
-
-  useEffect(() => {
-    isFetchNextPageErrorRef.current = isFetchNextPageError
-  }, [isFetchNextPageError])
-
   const handleLoadMore = useCallback(() => {
     if (isFetchNextPageErrorRef.current || !hasNextPageRef.current || isFetchingNextPageRef.current) {
       return
@@ -55,8 +43,11 @@ export const useFeedLoadMoreObserver = ({
   const handleLoadMoreRef = useRef(handleLoadMore)
 
   useEffect(() => {
+    hasNextPageRef.current = hasNextPage
+    isFetchingNextPageRef.current = isFetchingNextPage
+    isFetchNextPageErrorRef.current = isFetchNextPageError
     handleLoadMoreRef.current = handleLoadMore
-  }, [handleLoadMore])
+  }, [handleLoadMore, hasNextPage, isFetchNextPageError, isFetchingNextPage])
 
   const isTriggerMounted = hasNextPage || isFetchingNextPage || isFetchNextPageError
 

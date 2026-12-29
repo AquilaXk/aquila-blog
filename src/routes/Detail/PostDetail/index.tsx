@@ -86,7 +86,7 @@ const PostDetail: React.FC<PostDetailProps> = ({
   const { language } = useLanguage()
   const { post: data } = usePostQuery(initialPost)
   const postId = data?.id ?? ""
-  const articleRef = useRef<HTMLElement | null>(null)
+  const articleRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const rightRailRef = useRef<HTMLElement | null>(null)
   const rightRailInnerRef = useRef<HTMLElement | null>(null)
@@ -137,6 +137,10 @@ const PostDetail: React.FC<PostDetailProps> = ({
     initialRelatedByTagPosts,
     initialRelatedByAuthorPosts,
   })
+  const excludeRelatedPostIds = useMemo(
+    () => [adjacentPosts.previousPost?.id, adjacentPosts.nextPost?.id],
+    [adjacentPosts.nextPost?.id, adjacentPosts.previousPost?.id]
+  )
 
   const syncReadProgress = useCallback(() => {
     const progressNode = readProgressRef.current
@@ -319,7 +323,7 @@ const PostDetail: React.FC<PostDetailProps> = ({
             onNavigate={handleTocNavigate}
           />
 
-          <div ref={articleRef as React.RefObject<HTMLDivElement>} className="detailArticleBody">
+          <div ref={articleRef} className="detailArticleBody">
             {isPostType ? (
               <MobileSummaryActions
                 shareFeedback={shareFeedback}
@@ -366,7 +370,7 @@ const PostDetail: React.FC<PostDetailProps> = ({
             <RelatedPostsSection
               relatedByTagPosts={relatedByTagPosts}
               relatedByAuthorPosts={relatedByAuthorPosts}
-              excludePostIds={[adjacentPosts.previousPost?.id, adjacentPosts.nextPost?.id]}
+              excludePostIds={excludeRelatedPostIds}
             />
           ) : null}
           {isPostType ? <PostDetailCommentsSection postSlug={data.slug || String(postId)} /> : null}

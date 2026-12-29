@@ -1,4 +1,4 @@
-import { type Dispatch, type MutableRefObject, type SetStateAction, useCallback, useEffect, useRef } from "react"
+import { type Dispatch, type MutableRefObject, type RefObject, type SetStateAction, useCallback, useEffect, useRef } from "react"
 import {
   measureHeadingOffsets,
   revealHashedTargetInArticle,
@@ -15,7 +15,7 @@ export { INITIAL_RAIL_UI_STATE, type RailUiState }
 
 type UsePostDetailScrollAndRailParams = {
   postId: string | undefined
-  articleRef: MutableRefObject<HTMLElement | null>
+  articleRef: RefObject<HTMLElement | null>
   bodyRef: MutableRefObject<HTMLDivElement | null>
   rightRailRef: MutableRefObject<HTMLElement | null>
   rightRailInnerRef: MutableRefObject<HTMLElement | null>
@@ -93,11 +93,8 @@ export const usePostDetailScrollAndRail = ({
 
   useEffect(() => {
     showStickyTocRef.current = showStickyToc
-  }, [showStickyToc])
-
-  useEffect(() => {
     rightHybridRailActiveRef.current = rightHybridRailActive
-  }, [rightHybridRailActive])
+  }, [rightHybridRailActive, showStickyToc])
 
   useEffect(() => {
     if (typeof window === "undefined") return

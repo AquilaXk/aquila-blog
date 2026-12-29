@@ -235,7 +235,7 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
     },
     [normalizedQuery, replaceExploreRouteQuery, routeQ]
   )
-  const { hasRestoredScrollRef, restoreScrollY, restoreStateRef } = useFeedExplorerSessionRestore({
+  const { cancelRestore, restoreScrollY } = useFeedExplorerSessionRestore({
     currentTag,
     fetchNextPage,
     hasNextPage,
@@ -321,15 +321,14 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
     (value: FeedSortMode) => {
       if (value !== sortMode) {
         if (!shouldRestoreFeedExplorerSession(value) || shouldRestoreFeedExplorerSession(sortMode)) {
-          restoreStateRef.current = null
-          hasRestoredScrollRef.current = true
+          cancelRestore()
         }
         window.scrollTo({ top: 0, behavior: "auto" })
         replaceExploreRouteQuery({ nextSort: value })
       }
       closeSortMenu(true)
     },
-    [closeSortMenu, hasRestoredScrollRef, replaceExploreRouteQuery, restoreStateRef, sortMode]
+    [cancelRestore, closeSortMenu, replaceExploreRouteQuery, sortMode]
   )
 
   const openSortMenu = useCallback((activeIndex: number) => {
@@ -340,10 +339,21 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
   const handleSortTriggerKeyDown = useCallback(
     (event: KeyboardEvent<HTMLButtonElement>) => {
       const result = resolveFeedSortTriggerKeyDown(event.key, FEED_SORT_OPTIONS, sortMode)
-      if (result.type === "none") return
-      event.preventDefault()
-      if (result.type === "open") {
-        openSortMenu(result.activeIndex)
+      switch (result.type) {
+        case "none":
+          return
+        case "open":
+          event.preventDefault()
+          openSortMenu(result.activeIndex)
+          return
+        case "close":
+        case "move":
+        case "select":
+          return
+        default: {
+          const _exhaustive: never = result
+          return _exhaustive
+        }
       }
     },
     [openSortMenu, sortMode]
@@ -352,18 +362,27 @@ const FeedExplorer: React.FC<FeedExplorerProps> = ({
   const handleSortListboxKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       const result = resolveFeedSortListboxKeyDown(event.key, sortActiveIndex, FEED_SORT_OPTIONS)
-      if (result.type === "none") return
-      event.preventDefault()
-      if (result.type === "close") {
-        closeSortMenu(true)
-        return
-      }
-      if (result.type === "move") {
-        setSortActiveIndex(result.activeIndex)
-        return
-      }
-      if (result.type === "select") {
-        handleSortSelect(result.value)
+      switch (result.type) {
+        case "none":
+          return
+        case "open":
+          return
+        case "close":
+          event.preventDefault()
+          closeSortMenu(true)
+          return
+        case "move":
+          event.preventDefault()
+          setSortActiveIndex(result.activeIndex)
+          return
+        case "select":
+          event.preventDefault()
+          handleSortSelect(result.value)
+          return
+        default: {
+          const _exhaustive: never = result
+          return _exhaustive
+        }
       }
     },
     [closeSortMenu, handleSortSelect, sortActiveIndex]

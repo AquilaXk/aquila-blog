@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 import { CONFIG } from "site.config"
 import BrandMark, { ArrowRightGlyph } from "src/components/branding/BrandMark"
 import {
@@ -73,6 +73,17 @@ const CompanyDownloadPageView: React.FC<Props> = ({
   const surfaceRef = useCompanySurfaceMotion<HTMLDivElement>()
   const [activeOs, setActiveOs] = useState<DownloadOsKey>(initialOs)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const copyResetTimerRef = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (copyResetTimerRef.current !== null) {
+        window.clearTimeout(copyResetTimerRef.current)
+        copyResetTimerRef.current = null
+      }
+    },
+    []
+  )
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -150,9 +161,14 @@ const CompanyDownloadPageView: React.FC<Props> = ({
     } catch {
       copied = false
     }
+    if (copyResetTimerRef.current !== null) {
+      window.clearTimeout(copyResetTimerRef.current)
+      copyResetTimerRef.current = null
+    }
     if (copied) {
       setCopiedId(id)
-      window.setTimeout(() => {
+      copyResetTimerRef.current = window.setTimeout(() => {
+        copyResetTimerRef.current = null
         setCopiedId((current) => (current === id ? null : current))
       }, 2000)
     } else {

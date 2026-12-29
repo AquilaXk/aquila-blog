@@ -21,16 +21,15 @@ const ProfileImage: React.FC<Props> = ({
   style,
   width,
   height,
-  ...props
+  className,
+  id,
+  title,
+  ...imgProps
 }) => {
   const { language } = useLanguage()
   const requestedSrc = typeof src === "string" ? src : ""
   const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
   const imageRef = React.useRef<HTMLImageElement | null>(null)
-
-  React.useEffect(() => {
-    setFailedSrc(null)
-  }, [requestedSrc])
 
   React.useEffect(() => {
     const image = imageRef.current
@@ -61,7 +60,9 @@ const ProfileImage: React.FC<Props> = ({
   if (!requestedSrc || failedSrc === requestedSrc) {
     return (
       <span
-        {...props}
+        id={id}
+        className={className}
+        title={title}
         role="img"
         aria-label={
           language === "en"
@@ -100,6 +101,9 @@ const ProfileImage: React.FC<Props> = ({
 
   return (
     <img
+      id={id}
+      className={className}
+      title={title}
       alt={alt}
       src={requestedSrc}
       width={width}
@@ -111,7 +115,7 @@ const ProfileImage: React.FC<Props> = ({
       onError={handleImageError}
       ref={imageRef}
       style={imageStyle}
-      {...props}
+      {...imgProps}
     />
   )
 }

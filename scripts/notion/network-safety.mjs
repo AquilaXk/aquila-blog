@@ -1,8 +1,12 @@
 /**
- * Shared SSRF protection, bounded stream reading, retry with jitter backoff,
- * and bounded concurrency/rate limiting for Notion sync scripts.
+ * Shared SSRF protection with DNS-pinning against rebinding TOCTOU, bounded stream reading,
+ * retry with jitter backoff, and bounded concurrency/rate limiting for Notion sync scripts.
  */
 import dns from "node:dns/promises"
+import http from "node:http"
+import https from "node:https"
+import net from "node:net"
+import { Readable } from "node:stream"
 import {
   ipv4ToNumber,
   isPrivateIpv4Number,
@@ -20,14 +24,45 @@ export const DEFAULT_RETRY_MAX_ATTEMPTS = 3
 export const DEFAULT_RETRY_BASE_DELAY_MS = 500
 export const DEFAULT_RETRY_MAX_DELAY_MS = 10_000
 
+const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304])
+
+/** @type {Promise<any> | null} */
+let cachedUndiciAgentPromise = null
+
+const loadOptionalUndiciAgent = () => {
+  if (!cachedUndiciAgentPromise) {
+    cachedUndiciAgentPromise = import("undici")
+      .then((mod) => (typeof mod?.Agent === "function" ? mod.Agent : null))
+      .catch(() => null)
+  }
+  return cachedUndiciAgentPromise
+}
+
+const stripIpv6Brackets = (host) =>
+  host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host
+
 const isPrivateIpLiteral = (address) => {
-  const trimmed = String(address || "").trim()
+  const trimmed = stripIpv6Brackets(String(address || "").trim())
   if (trimmed.includes(":")) return isPrivateIpv6(trimmed)
   const v4 = ipv4ToNumber(trimmed)
   return v4 === null ? true : isPrivateIpv4Number(v4)
 }
 
-export const assertSafeExternalUrl = async (rawUrl, dnsLookup = dns.lookup, label = "URL") => {
+const inferAddressFamily = (address, explicitFamily) => {
+  if (explicitFamily === 4 || explicitFamily === 6) return explicitFamily
+  const ipVersion = net.isIP(stripIpv6Brackets(String(address || "").trim()))
+  return ipVersion === 6 ? 6 : 4
+}
+
+/**
+ * Validates an external URL against SSRF rules and returns both the parsed URL
+ * and the verified DNS records (or literal IP record) for connection-time IP pinning.
+ */
+export const resolveAndValidateExternalUrl = async (
+  rawUrl,
+  dnsLookup = dns.lookup,
+  label = "URL"
+) => {
   let parsed
   try {
     parsed = new URL(rawUrl)
@@ -44,12 +79,21 @@ export const assertSafeExternalUrl = async (rawUrl, dnsLookup = dns.lookup, labe
     throw new Error(`Refused to download ${label} from forbidden host: ${parsed.hostname}`)
   }
 
+  const unbracketedHost = stripIpv6Brackets(parsed.hostname)
   const isIpLiteral =
     parsed.hostname.startsWith("[") ||
     parsed.hostname.includes(":") ||
     ipv4ToNumber(parsed.hostname) !== null
 
-  if (!isIpLiteral && typeof dnsLookup === "function") {
+  /** @type {Array<{ address: string, family: 4 | 6 }>} */
+  const resolvedRecords = []
+
+  if (isIpLiteral) {
+    resolvedRecords.push({
+      address: unbracketedHost,
+      family: inferAddressFamily(unbracketedHost),
+    })
+  } else if (typeof dnsLookup === "function") {
     const records = await dnsLookup(parsed.hostname, { all: true })
     if (!Array.isArray(records) || records.length === 0) {
       throw new Error(`Failed to resolve host: ${parsed.hostname}`)
@@ -58,10 +102,143 @@ export const assertSafeExternalUrl = async (rawUrl, dnsLookup = dns.lookup, labe
       if (isPrivateIpLiteral(record?.address)) {
         throw new Error(`Refused to download ${label} from private resolved IP for host: ${parsed.hostname}`)
       }
+      const address = stripIpv6Brackets(String(record.address).trim())
+      resolvedRecords.push({
+        address,
+        family: inferAddressFamily(address, record.family),
+      })
     }
   }
-  return parsed
+
+  return { url: parsed, resolvedRecords }
 }
+
+export const assertSafeExternalUrl = async (rawUrl, dnsLookup = dns.lookup, label = "URL") => {
+  const { url } = await resolveAndValidateExternalUrl(rawUrl, dnsLookup, label)
+  return url
+}
+
+/**
+ * Builds a Node `net.connect` / undici `connect.lookup` callback pinned strictly
+ * to the IP addresses already validated for `expectedHostname`.
+ *
+ * @param {string} expectedHostname
+ * @param {Array<{ address: string, family: 4 | 6 }>} records
+ */
+export const createPinnedDnsLookup = (expectedHostname, records) => {
+  const normalizedExpected = stripIpv6Brackets(String(expectedHostname || "")).toLowerCase()
+  const pinned = Array.isArray(records)
+    ? records.map((record) => ({
+        address: stripIpv6Brackets(String(record.address || "").trim()),
+        family: inferAddressFamily(record.address, record.family),
+      }))
+    : []
+
+  return (hostname, options, callback) => {
+    const cb = typeof options === "function" ? options : callback
+    const opts = typeof options === "function" ? {} : (options || {})
+    const normalizedRequested = stripIpv6Brackets(String(hostname || "")).toLowerCase()
+
+    if (!normalizedExpected || normalizedRequested !== normalizedExpected) {
+      cb(new Error(`Refused unexpected DNS lookup host: ${hostname} (expected ${expectedHostname})`))
+      return
+    }
+    if (pinned.length === 0) {
+      cb(new Error(`Refused DNS lookup with no pinned addresses for host: ${expectedHostname}`))
+      return
+    }
+
+    const requestedFamily = opts?.family === 4 || opts?.family === 6 ? opts.family : 0
+    const matching = requestedFamily
+      ? pinned.filter((entry) => entry.family === requestedFamily)
+      : pinned
+    const candidates = matching.length > 0 ? matching : pinned
+
+    if (opts?.all) {
+      cb(
+        null,
+        candidates.map((entry) => ({ address: entry.address, family: entry.family }))
+      )
+      return
+    }
+
+    cb(null, candidates[0].address, candidates[0].family)
+  }
+}
+
+/**
+ * Safe fallback HTTP/HTTPS transport built on Node core modules when `undici` is not
+ * installed directly. Pins DNS resolution via `lookup`, preserves TLS SNI for domain hosts,
+ * never auto-follows redirects, and returns a standard Web `Response`.
+ *
+ * @param {URL} parsedUrl
+ * @param {{
+ *   lookup: (hostname: string, options: any, cb: any) => void,
+ *   headers?: Record<string, string>,
+ *   signal?: AbortSignal,
+ * }} options
+ * @returns {Promise<Response>}
+ */
+export const fetchWithPinnedNodeHttp = (parsedUrl, { lookup, headers = {}, signal } = {}) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason instanceof Error ? signal.reason : new Error("The operation was aborted"))
+      return
+    }
+
+    const isHttps = parsedUrl.protocol === "https:"
+    const transport = isHttps ? https : http
+    const unbracketedHost = stripIpv6Brackets(parsedUrl.hostname)
+    const isIpHost = net.isIP(unbracketedHost) !== 0
+    const port = parsedUrl.port ? Number(parsedUrl.port) : isHttps ? 443 : 80
+
+    /** @type {https.RequestOptions} */
+    const requestOptions = {
+      protocol: parsedUrl.protocol,
+      hostname: unbracketedHost,
+      port,
+      path: `${parsedUrl.pathname}${parsedUrl.search}`,
+      method: "GET",
+      headers: {
+        Host: parsedUrl.host,
+        ...headers,
+      },
+      lookup,
+      signal,
+      ...(isHttps && !isIpHost ? { servername: unbracketedHost } : {}),
+    }
+
+    const req = transport.request(requestOptions, (res) => {
+      const status = typeof res.statusCode === "number" ? res.statusCode : 500
+      const responseHeaders = new Headers()
+      for (const [key, rawVal] of Object.entries(res.headers)) {
+        if (rawVal === undefined) continue
+        if (Array.isArray(rawVal)) {
+          for (const item of rawVal) responseHeaders.append(key, item)
+        } else {
+          responseHeaders.set(key, String(rawVal))
+        }
+      }
+
+      if (NULL_BODY_STATUSES.has(status)) {
+        res.resume()
+        resolve(new Response(null, { status, statusText: res.statusMessage || "", headers: responseHeaders }))
+        return
+      }
+
+      const webStream = Readable.toWeb(res)
+      resolve(
+        new Response(/** @type {any} */ (webStream), {
+          status,
+          statusText: res.statusMessage || "",
+          headers: responseHeaders,
+        })
+      )
+    })
+
+    req.on("error", reject)
+    req.end()
+  })
 
 export const readResponseWithByteCap = async (response, maxBytes, label = "Image") => {
   const contentLength = Number(response.headers.get("content-length") || 0)
@@ -115,14 +292,15 @@ const computeBackoffDelayMs = (attempt, baseDelayMs, maxDelayMs, retryAfterHeade
 const sleep = (ms) => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve())
 
 /**
- * Fetches an external URL with SSRF validation on every redirect hop and
- * exponential jitter backoff on 429 / 5xx responses.
+ * Fetches an external URL with SSRF validation and DNS IP pinning on every redirect hop
+ * and exponential jitter backoff on 429 / 5xx responses.
  */
 export const fetchExternalWithSafetyAndRetry = async (
   rawUrl,
   {
     fetchImpl = fetch,
     dnsLookup = dns.lookup,
+    undiciAgentCtor = undefined,
     headers = {},
     timeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
     maxRedirects = MAX_EXTERNAL_REDIRECTS,
@@ -133,29 +311,82 @@ export const fetchExternalWithSafetyAndRetry = async (
   } = {}
 ) => {
   let lastError = null
+  const usePinnedTransport = fetchImpl === fetch || typeof undiciAgentCtor === "function"
+
+  const dispatchHop = async (targetUrl, resolvedRecords, signal) => {
+    if (!usePinnedTransport || resolvedRecords.length === 0) {
+      const response = await fetchImpl(targetUrl.toString(), {
+        signal,
+        redirect: "manual",
+        headers,
+      })
+      return { response, closeDispatcher: null }
+    }
+
+    const pinnedLookup = createPinnedDnsLookup(targetUrl.hostname, resolvedRecords)
+    const AgentCtor =
+      undiciAgentCtor !== undefined ? undiciAgentCtor : await loadOptionalUndiciAgent()
+
+    if (typeof AgentCtor === "function") {
+      const dispatcher = new AgentCtor({
+        connect: { lookup: pinnedLookup },
+        keepAliveTimeout: 1_000,
+        keepAliveMaxTimeout: 1_000,
+      })
+      const closeDispatcher = () => {
+        if (typeof dispatcher?.close === "function") {
+          void Promise.resolve(dispatcher.close()).catch(() => {})
+        }
+      }
+      try {
+        const response = await fetchImpl(targetUrl.toString(), {
+          signal,
+          redirect: "manual",
+          headers,
+          /** @type {any} */
+          dispatcher,
+        })
+        return { response, closeDispatcher }
+      } catch (error) {
+        closeDispatcher()
+        throw error
+      }
+    }
+
+    // Explicit safe fallback when undici Agent is unavailable: pin DNS directly in Node core http/https.
+    const response = await fetchWithPinnedNodeHttp(targetUrl, {
+      lookup: pinnedLookup,
+      headers,
+      signal,
+    })
+    return { response, closeDispatcher: null }
+  }
 
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-    let currentUrl = await assertSafeExternalUrl(rawUrl, dnsLookup, label)
+    let resolved = await resolveAndValidateExternalUrl(rawUrl, dnsLookup, label)
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
       let response = null
+      let closeDispatcher = null
       for (let hop = 0; hop <= maxRedirects; hop += 1) {
-        response = await fetchImpl(currentUrl.toString(), {
-          signal: controller.signal,
-          redirect: "manual",
-          headers,
-        })
+        const result = await dispatchHop(resolved.url, resolved.resolvedRecords, controller.signal)
+        response = result.response
+        closeDispatcher = result.closeDispatcher
+
         if (response.status >= 300 && response.status < 400) {
           const location = response.headers.get("location")
+          await response.body?.cancel?.().catch(() => {})
+          closeDispatcher?.()
+          closeDispatcher = null
           if (!location) {
             throw new Error(`${label} redirect (${response.status}) missing Location header`)
           }
           if (hop === maxRedirects) {
             throw new Error(`${label} exceeded max redirects (${maxRedirects})`)
           }
-          const nextUrl = new URL(location, currentUrl)
-          currentUrl = await assertSafeExternalUrl(nextUrl.toString(), dnsLookup, label)
+          const nextUrl = new URL(location, resolved.url)
+          resolved = await resolveAndValidateExternalUrl(nextUrl.toString(), dnsLookup, label)
           continue
         }
         break
@@ -169,11 +400,17 @@ export const fetchExternalWithSafetyAndRetry = async (
           response.headers.get("retry-after")
         )
         await response.body?.cancel?.().catch(() => {})
+        closeDispatcher?.()
         await sleep(delayMs)
         continue
       }
 
-      return { response, finalUrl: currentUrl }
+      if (closeDispatcher) {
+        // Schedule graceful close so undici waits for the active response stream to drain.
+        closeDispatcher()
+      }
+
+      return { response, finalUrl: resolved.url }
     } catch (error) {
       lastError = error
       const message = String(error?.message || "")

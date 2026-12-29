@@ -21,6 +21,22 @@ const detectProjectRoot = () => {
   return frontRoot
 }
 
+const parseRouteList = (rawValue) =>
+  String(rawValue || "")
+    .split(",")
+    .map((route) => route.trim())
+    .filter(Boolean)
+
+const parsePositiveKbCap = (envName, defaultKb) => {
+  const raw = process.env[envName]
+  const parsed = raw === undefined || raw.trim() === "" ? defaultKb : Number(raw)
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    console.error(`[bundle-size] invalid ${envName}: ${raw}`)
+    process.exit(1)
+  }
+  return Math.ceil(parsed * 1024)
+}
+
 const projectRoot = detectProjectRoot()
 const nextDir = path.join(projectRoot, ".next")
 const manifestPath = path.join(nextDir, "build-manifest.json")
@@ -31,12 +47,28 @@ const baselinePath = resolvePath(
 const reportDir = resolvePath(projectRoot, process.env.BUNDLE_REPORT_DIR || "test-results/bundle-size")
 const enforcementMode = (process.env.BUNDLE_BUDGET_ENFORCEMENT || "strict").toLowerCase()
 const marginPercent = Number(process.env.BUNDLE_BUDGET_MARGIN_PERCENT || "5")
-const routes =
-  (process.env.BUNDLE_ROUTES || "/,/posts/[id],/about,/series")
-    .split(",")
-    .map((route) => route.trim())
-    .filter(Boolean)
+
+const DEFAULT_BASELINE_ROUTES = ["/", "/posts/[id]", "/about", "/series"]
+const DEFAULT_MONITORED_ROUTES = ["/tags", "/projects", "/easysubway", "/download"]
+
+const baselineRouteList = parseRouteList(
+  process.env.BUNDLE_ROUTES || DEFAULT_BASELINE_ROUTES.join(",")
+)
+const baselineRouteSet = new Set(baselineRouteList)
+const monitoredRouteList = parseRouteList(
+  process.env.BUNDLE_MONITORED_ROUTES ?? DEFAULT_MONITORED_ROUTES.join(",")
+).filter((route) => !baselineRouteSet.has(route))
+const routes = [...baselineRouteList, ...monitoredRouteList]
+
 const metrics = ["raw", "gzip", "brotli"]
+
+// 임의·조정 가능 값: 베이스라인 JSON 미등록 추가 감시 라우트의 비정상 번들 비대화를 잡기 위한 절대 상한.
+const MONITORED_ABSOLUTE_CAP_BYTES = {
+  raw: parsePositiveKbCap("BUNDLE_MONITORED_MAX_RAW_KB", 800),
+  gzip: parsePositiveKbCap("BUNDLE_MONITORED_MAX_GZIP_KB", 260),
+  brotli: parsePositiveKbCap("BUNDLE_MONITORED_MAX_BROTLI_KB", 225),
+}
+
 const writeBaselineMode = process.argv.includes("--write-baseline")
 
 if (!Number.isFinite(marginPercent) || marginPercent < 0) {
@@ -79,7 +111,12 @@ const getRouteChunkFiles = (route) => {
   return [...new Set([...appFiles, ...routeFiles].filter((file) => file.endsWith(".js")))]
 }
 
-const collectRouteStats = (route) => {
+const collectRouteStats = (route, { optional = false } = {}) => {
+  const hasRouteEntry = Object.prototype.hasOwnProperty.call(manifest.pages ?? {}, route)
+  if (!hasRouteEntry && optional) {
+    return null
+  }
+
   const chunkFiles = getRouteChunkFiles(route)
   if (chunkFiles.length === 0) {
     throw new Error(`no JS chunks found for route ${route}`)
@@ -106,8 +143,16 @@ const collectRouteStats = (route) => {
 
 const collectCurrentStats = () => {
   const routeStats = {}
-  for (const route of routes) {
-    routeStats[route] = collectRouteStats(route)
+  for (const route of baselineRouteList) {
+    routeStats[route] = collectRouteStats(route, { optional: false })
+  }
+  for (const route of monitoredRouteList) {
+    const stats = collectRouteStats(route, { optional: true })
+    if (stats) {
+      routeStats[route] = stats
+    } else {
+      console.warn(`[bundle-size] monitored route ${route} not present in build-manifest.json; skipping`)
+    }
   }
   return routeStats
 }
@@ -117,6 +162,8 @@ const toKb = (value) => value / 1024
 const ensureReportDirectory = () => {
   fs.mkdirSync(reportDir, { recursive: true })
 }
+
+const formatNullableKb = (value) => (value === null ? "-" : value.toFixed(1))
 
 const writeReportFiles = (report) => {
   ensureReportDirectory()
@@ -137,8 +184,12 @@ const writeReportFiles = (report) => {
 
   for (const item of report.routes) {
     for (const metricResult of item.metrics) {
+      const budgetLabel =
+        item.mode === "monitored"
+          ? `${metricResult.budgetKb.toFixed(1)} (cap)`
+          : metricResult.budgetKb.toFixed(1)
       lines.push(
-        `| ${item.route} | ${metricResult.metric} | ${metricResult.currentKb.toFixed(1)} | ${metricResult.baselineKb.toFixed(1)} | ${metricResult.budgetKb.toFixed(1)} | ${metricResult.deltaKb.toFixed(1)} | ${metricResult.status} |`
+        `| ${item.route} | ${metricResult.metric} | ${metricResult.currentKb.toFixed(1)} | ${formatNullableKb(metricResult.baselineKb)} | ${budgetLabel} | ${formatNullableKb(metricResult.deltaKb)} | ${metricResult.status} |`
       )
     }
   }
@@ -171,9 +222,10 @@ const writeReportFiles = (report) => {
 const buildTopChunkIncreases = (currentRoutes, baselineRoutes) => {
   const result = { raw: [], gzip: [], brotli: [] }
 
-  for (const route of routes) {
+  for (const route of Object.keys(currentRoutes)) {
+    const baselineChunks = baselineRoutes[route]?.chunks
+    if (!baselineChunks) continue
     const currentChunks = currentRoutes[route]?.chunks ?? {}
-    const baselineChunks = baselineRoutes[route]?.chunks ?? {}
     const chunkNames = new Set([...Object.keys(currentChunks), ...Object.keys(baselineChunks)])
 
     for (const chunk of chunkNames) {
@@ -227,10 +279,43 @@ let hasOverBudget = false
 
 for (const route of routes) {
   const current = currentRoutes[route]
+  if (!current) continue
+
   const base = baselineRoutes[route]
+  const isRequiredBaselineRoute = baselineRouteSet.has(route)
+
   if (!base || !base.totals) {
-    console.error(`[bundle-size] baseline for route ${route} is missing. Update baseline first.`)
-    process.exit(1)
+    if (isRequiredBaselineRoute) {
+      console.error(`[bundle-size] baseline for route ${route} is missing. Update baseline first.`)
+      process.exit(1)
+    }
+
+    const metricResults = metrics.map((metric) => {
+      const currentBytes = current.totals[metric]
+      const capBytes = MONITORED_ABSOLUTE_CAP_BYTES[metric]
+      const overCap = currentBytes > capBytes
+      if (overCap) hasOverBudget = true
+      return {
+        metric,
+        currentBytes,
+        baselineBytes: null,
+        budgetBytes: capBytes,
+        deltaBytes: null,
+        currentKb: toKb(currentBytes),
+        baselineKb: null,
+        budgetKb: toKb(capBytes),
+        deltaKb: null,
+        status: overCap ? "OVER_CAP" : "INFO",
+      }
+    })
+
+    routeResults.push({
+      route,
+      mode: "monitored",
+      chunkCount: current.chunkCount,
+      metrics: metricResults,
+    })
+    continue
   }
 
   const metricResults = metrics.map((metric) => {
@@ -256,6 +341,7 @@ for (const route of routes) {
 
   routeResults.push({
     route,
+    mode: "baseline",
     chunkCount: current.chunkCount,
     metrics: metricResults,
   })
@@ -267,7 +353,14 @@ const report = {
     enforcementMode,
     marginPercent,
     baselinePath: path.relative(projectRoot, baselinePath),
-    routes,
+    routes: routeResults.map((item) => item.route),
+    baselineRoutes: baselineRouteList,
+    monitoredRoutes: monitoredRouteList,
+    monitoredCapKb: {
+      raw: toKb(MONITORED_ABSOLUTE_CAP_BYTES.raw),
+      gzip: toKb(MONITORED_ABSOLUTE_CAP_BYTES.gzip),
+      brotli: toKb(MONITORED_ABSOLUTE_CAP_BYTES.brotli),
+    },
   },
   routes: routeResults,
   topChunkIncreases: buildTopChunkIncreases(currentRoutes, baselineRoutes),
@@ -277,6 +370,20 @@ writeReportFiles(report)
 
 for (const routeResult of routeResults) {
   for (const metricResult of routeResult.metrics) {
+    if (routeResult.mode === "monitored") {
+      const message = `[bundle-size] ${routeResult.route} ${metricResult.metric} (monitored): current=${metricResult.currentKb.toFixed(1)}KB cap=${metricResult.budgetKb.toFixed(1)}KB`
+      if (metricResult.status === "OVER_CAP") {
+        if (enforcementMode === "warn") {
+          console.log(`::warning::${message}`)
+        } else {
+          console.error(`::error::${message}`)
+        }
+      } else {
+        console.log(`${message} status=INFO`)
+      }
+      continue
+    }
+
     const message = `[bundle-size] ${routeResult.route} ${metricResult.metric}: current=${metricResult.currentKb.toFixed(1)}KB baseline=${metricResult.baselineKb.toFixed(1)}KB budget=${metricResult.budgetKb.toFixed(1)}KB delta=${metricResult.deltaKb.toFixed(1)}KB`
     if (metricResult.status === "OVER") {
       if (enforcementMode === "warn") {

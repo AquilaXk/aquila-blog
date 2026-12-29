@@ -1,10 +1,13 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import {
   TARGET_PATHS,
+  collectDiffResult,
   collectDiffText,
   collectFullScanViolations,
   committedDiffRange,
@@ -13,6 +16,8 @@ import {
   isColorSourceFile,
   shouldUseFullScan,
 } from "./check-design-colors.mjs"
+
+const scriptPath = join(dirname(fileURLToPath(import.meta.url)), "check-design-colors.mjs")
 
 test("findDirectColorViolations reports added hex colors", () => {
   const diff = [
@@ -258,6 +263,65 @@ test("collectFullScanViolations scans src/pages and packages and ignores dist/.d
       findDirectColorViolationsInSource("src/pages/ok.tsx", 'const href = "#heading"'),
       []
     )
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true })
+  }
+})
+
+test("collectDiffResult and shouldUseFullScan fall back to full scan outside a git worktree", () => {
+  const originalCwd = process.cwd()
+  const nonGitDir = mkdtempSync(join(tmpdir(), "design-colors-outside-git-"))
+
+  try {
+    process.chdir(nonGitDir)
+    const result = collectDiffResult()
+    assert.equal(result.diffText, "")
+    assert.equal(result.outsideGitWorkTree, true)
+    assert.equal(
+      shouldUseFullScan({
+        diffText: result.diffText,
+        headSha: "",
+        baseSha: "",
+        scanMode: "",
+        committedDiffFailed: result.committedDiffFailed,
+        outsideGitWorkTree: result.outsideGitWorkTree,
+      }),
+      true
+    )
+  } finally {
+    process.chdir(originalCwd)
+    rmSync(nonGitDir, { recursive: true, force: true })
+  }
+})
+
+test("CLI fails closed with full scan outside a git worktree when color violations exist", () => {
+  const sandbox = mkdtempSync(join(tmpdir(), "design-colors-cli-non-git-"))
+  try {
+    mkdirSync(join(sandbox, "src/routes/Feed"), { recursive: true })
+    writeFileSync(
+      join(sandbox, "src/routes/Feed/Card.tsx"),
+      'export const cardColor = "#ff00aa"\n'
+    )
+
+    const failed = spawnSync(process.execPath, [scriptPath], {
+      cwd: sandbox,
+      encoding: "utf8",
+    })
+    assert.equal(failed.status, 1)
+    assert.match(failed.stderr, /falling back to full scan/)
+    assert.match(failed.stderr, /src\/routes\/Feed\/Card\.tsx:1/)
+
+    writeFileSync(
+      join(sandbox, "src/routes/Feed/Card.tsx"),
+      "export const cardColor = 'var(--aq-surface)'\n"
+    )
+
+    const passed = spawnSync(process.execPath, [scriptPath], {
+      cwd: sandbox,
+      encoding: "utf8",
+    })
+    assert.equal(passed.status, 0, passed.stderr)
+    assert.match(passed.stdout, /ok \(full scan\)/)
   } finally {
     rmSync(sandbox, { recursive: true, force: true })
   }

@@ -16,4 +16,21 @@ if [[ -z "${staged_files}" ]]; then
   exit 0
 fi
 
+blocked_agent_files=()
+while IFS= read -r -d '' staged_path; do
+  if [[ "${staged_path}" =~ (^|/)(AGENTS\.md|GEMINI\.md|CLAUDE(\.local)?\.md)$ ]] || \
+     [[ "${staged_path}" =~ (^|/)(\.agents|\.gemini|\.claude|\.codex)(/|$) ]]; then
+    blocked_agent_files+=("${staged_path}")
+  fi
+done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+
+if (( ${#blocked_agent_files[@]} > 0 )); then
+  echo "[pre-commit] blocked local agent files from commit:" >&2
+  for blocked_path in "${blocked_agent_files[@]}"; do
+    echo "  - ${blocked_path}" >&2
+  done
+  echo "[pre-commit] unstage them and keep local agent files ignored via .git/info/exclude." >&2
+  exit 1
+fi
+
 node "${web_root}/scripts/repo-boundary/check-web-boundary.mjs" --staged

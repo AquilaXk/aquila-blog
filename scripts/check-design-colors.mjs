@@ -224,8 +224,9 @@ export const shouldUseFullScan = ({
   baseSha,
   scanMode,
   committedDiffFailed = false,
+  outsideGitWorkTree = false,
 }) => {
-  if (scanMode === "full" || committedDiffFailed) return true
+  if (scanMode === "full" || committedDiffFailed || outsideGitWorkTree) return true
   if (diffText.trim().length > 0) return false
   return Boolean(headSha && baseSha && headSha === baseSha)
 }
@@ -240,8 +241,8 @@ const resolveGitShaSafe = (rev) => {
 
 export const collectDiffResult = () => {
   if (!isInsideGitWorkTree()) {
-    console.warn("[design-colors] warning: not inside a git worktree; skipping diff check")
-    return { diffText: "", committedDiffFailed: false }
+    console.warn("[design-colors] warning: not inside a git worktree; falling back to full scan")
+    return { diffText: "", committedDiffFailed: false, outsideGitWorkTree: true }
   }
 
   let committedDiff = ""
@@ -259,6 +260,7 @@ export const collectDiffResult = () => {
   return {
     diffText: [committedDiff, stagedDiff, workingTreeDiff].filter(Boolean).join("\n"),
     committedDiffFailed,
+    outsideGitWorkTree: false,
   }
 }
 
@@ -266,9 +268,9 @@ export const collectDiffText = () => collectDiffResult().diffText
 
 export const main = () => {
   const scanMode = process.env.DESIGN_COLOR_SCAN_MODE?.trim().toLowerCase() || ""
-  const { diffText, committedDiffFailed } = collectDiffResult()
-  let useFullScan = scanMode === "full" || committedDiffFailed
-  if (!useFullScan && isInsideGitWorkTree() && diffText.trim().length === 0) {
+  const { diffText, committedDiffFailed, outsideGitWorkTree } = collectDiffResult()
+  let useFullScan = scanMode === "full" || committedDiffFailed || outsideGitWorkTree
+  if (!useFullScan && diffText.trim().length === 0) {
     try {
       const baseRef = resolveBaseRef()
       useFullScan = shouldUseFullScan({
@@ -277,6 +279,7 @@ export const main = () => {
         baseSha: resolveGitShaSafe(baseRef),
         scanMode,
         committedDiffFailed,
+        outsideGitWorkTree,
       })
     } catch {
       useFullScan = true

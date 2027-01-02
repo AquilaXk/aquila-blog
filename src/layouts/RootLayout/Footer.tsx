@@ -54,18 +54,18 @@ const Footer: React.FC<Props> = ({ className }) => {
           </a>
         </div>
         <div className="metaRow">
-          <span>{CONFIG.profile.name}</span>
-          <span aria-hidden="true">•</span>
-          <span>© {COPYRIGHT_YEAR}</span>
-          <span aria-hidden="true">•</span>
+          <span className="copyrightCopy">
+            {CONFIG.profile.name} · © {COPYRIGHT_YEAR}
+          </span>
+          <span className="metaDivider" aria-hidden="true">·</span>
           <Link href="/">{CONFIG.blog.title}</Link>
-          <span aria-hidden="true">•</span>
+          <span className="metaDivider" aria-hidden="true">·</span>
           <Link href="/tags">{t("navTopics")}</Link>
-          <span aria-hidden="true">•</span>
+          <span className="metaDivider" aria-hidden="true">·</span>
           <a href="/rss.xml">{t("rssFeedLink")}</a>
-          <span aria-hidden="true">•</span>
+          <span className="metaDivider" aria-hidden="true">·</span>
           <a href="/feed.json">{t("jsonFeedLink")}</a>
-          <span aria-hidden="true">•</span>
+          <span className="metaDivider" aria-hidden="true">·</span>
           <a href="/llms.txt">{t("llmsTxtLink")}</a>
         </div>
       </div>
@@ -76,22 +76,35 @@ const Footer: React.FC<Props> = ({ className }) => {
 export default Footer
 
 const StyledWrapper = styled.footer`
-  border-top: 1px solid var(--aq-border);
+  width: 100%;
   margin-top: 4rem;
+  background: var(--aq-surface-subtle);
+  border-top: 1px solid var(--aq-border);
 
   .footerInner {
-    margin-top: 2.5rem;
-    margin-bottom: 2rem;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 64rem;
+    margin: 0 auto;
+    padding: 2rem 1rem 2.25rem;
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 0.75rem;
+
+    @media (min-width: 640px) {
+      padding: 2rem 1.5rem 2.25rem;
+    }
+
+    @media (min-width: 1280px) {
+      padding: 2rem 0 2.25rem;
+    }
   }
 
   .socialRow {
-    margin-bottom: 0.75rem;
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.5rem;
   }
 
   .socialLink {
@@ -100,44 +113,62 @@ const StyledWrapper = styled.footer`
     justify-content: center;
     min-width: 44px;
     min-height: 44px;
-    color: var(--aq-muted);
+    color: var(--aq-text-secondary);
     text-decoration: none;
-    border-radius: 0.375rem;
-    transition: color 0.15s ease;
+    border: 1px solid transparent;
+    border-radius: var(--aq-radius-xs);
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 
     &:hover {
-      color: var(--aq-accent-link, var(--aq-accent));
+      color: var(--aq-accent-link);
+      background: var(--aq-surface);
+      border-color: var(--aq-border);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
   }
 
   .metaRow {
-    margin-bottom: 0.5rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
     font-size: 0.875rem;
-    line-height: 1.25rem;
-    color: var(--aq-muted);
+    line-height: 1.4;
+    color: var(--aq-text);
+    font-variant-numeric: tabular-nums;
+
+    .copyrightCopy {
+      color: var(--aq-text);
+      font-weight: 500;
+    }
+
+    .metaDivider {
+      color: var(--aq-muted);
+    }
 
     a {
-      color: var(--aq-muted);
+      color: var(--aq-accent-link);
+      font-weight: 500;
       text-decoration: none;
+      border-radius: var(--aq-radius-xs);
+      transition: color 0.15s ease;
 
       &:hover {
-        color: var(--aq-text);
+        color: var(--aq-accent-hover);
+        text-decoration: underline;
+        text-underline-offset: 3px;
       }
 
       &:focus-visible {
-        outline: 2px solid var(--aq-focus-ring);
-        outline-offset: 2px;
-        border-radius: 0.25rem;
+        outline: 1px solid var(--aq-focus-ring);
+        outline-offset: 0;
+        box-shadow: 0 0 0 4px var(--aq-focus-halo);
       }
 
       @media (max-width: 820px), (pointer: coarse) {

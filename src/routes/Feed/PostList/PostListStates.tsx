@@ -74,29 +74,29 @@ export const PostListStatesWrapper = styled.div`
 
   .emptyState {
     grid-column: 1 / -1;
-    border-radius: 8px;
-    border: 0;
-    background: transparent;
-    padding: 3rem 1rem;
-    min-height: 12rem;
+    border-radius: var(--aq-radius-md);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface);
+    padding: 3rem 1.5rem;
+    min-height: 14rem;
     display: grid;
     align-content: center;
     justify-items: center;
     text-align: center;
-    gap: 0.55rem;
+    gap: 0.625rem;
 
     .emptyIcon {
-      width: 2.5rem;
-      height: 2.5rem;
-      border-radius: 8px;
-      border: 0;
-      background: var(--aq-surface-subtle);
-      color: var(--aq-muted);
-      font-size: 1.125rem;
+      width: 3rem;
+      height: 3rem;
+      border-radius: var(--aq-radius-sm);
+      border: 1px solid var(--aq-accent-edge);
+      background: var(--aq-accent-muted);
+      color: var(--aq-accent-link);
+      font-size: 1.25rem;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 0.2rem;
+      margin-bottom: 0.25rem;
     }
 
     h2,
@@ -105,19 +105,19 @@ export const PostListStatesWrapper = styled.div`
       color: var(--aq-text);
       font-size: 1.125rem;
       font-weight: 600;
-      letter-spacing: -0.015em;
+      letter-spacing: -0.025em;
     }
 
     p {
       margin: 0;
       max-width: 26rem;
       color: var(--aq-muted);
-      line-height: 1.6;
+      line-height: 1.625;
       font-size: 0.875rem;
     }
 
     .emptyActions {
-      margin-top: 0.45rem;
+      margin-top: 0.5rem;
       display: flex;
       gap: 0.5rem;
       flex-wrap: wrap;
@@ -128,21 +128,28 @@ export const PostListStatesWrapper = styled.div`
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 0.35rem;
-      min-height: 36px;
-      padding: 0 0.875rem;
-      border-radius: 6px;
-      border: 0;
-      background: var(--aq-surface-subtle);
+      gap: 0.375rem;
+      min-height: 40px;
+      padding: 0 1rem;
+      border-radius: var(--aq-radius-xs);
+      border: 1px solid var(--aq-border);
+      background: var(--aq-surface);
       color: var(--aq-text);
       font-size: 0.875rem;
-      font-weight: 600;
+      font-weight: 500;
       cursor: pointer;
       text-decoration: none;
-      transition: background-color 0.15s ease, opacity 0.15s ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 
       &:hover {
-        background: var(--aq-surface-elevated);
+        border-color: var(--aq-border-strong);
+        background: var(--aq-surface-subtle);
+      }
+
+      &:focus-visible {
+        outline: 1px solid var(--aq-focus-ring);
+        outline-offset: 0;
+        box-shadow: 0 0 0 4px var(--aq-focus-halo);
       }
 
       @media (max-width: 820px), (pointer: coarse) {
@@ -151,24 +158,24 @@ export const PostListStatesWrapper = styled.div`
     }
 
     .actionBtn--primary {
-      background: var(--aq-text);
-      color: var(--aq-page-bg);
+      border: 1px solid transparent;
+      background: var(--aq-accent);
+      color: var(--aq-on-accent);
 
       &:hover {
-        opacity: 0.88;
-        background: var(--aq-text);
-        color: var(--aq-page-bg);
+        border-color: transparent;
+        background: var(--aq-accent-hover);
+        color: var(--aq-on-accent);
       }
     }
   }
 
   .searchLoadingState {
     grid-column: 1 / -1;
-    border-bottom: 1px solid var(--aq-border);
     min-height: 16rem;
-    padding: 1rem 0;
+    padding: 0.5rem 0 1rem;
     display: grid;
-    gap: 0.9rem;
+    gap: 1rem;
 
     .searchLoadingHeading {
       display: flex;
@@ -179,14 +186,14 @@ export const PostListStatesWrapper = styled.div`
     .searchLoadingIcon {
       width: 2rem;
       height: 2rem;
-      border-radius: 6px;
-      border: 0;
-      color: var(--aq-muted);
+      border-radius: var(--aq-radius-xs);
+      border: 1px solid var(--aq-accent-edge);
+      color: var(--aq-accent-link);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       font-size: 1rem;
-      background: var(--aq-surface-subtle);
+      background: var(--aq-accent-muted);
     }
 
     .searchLoadingCopy {

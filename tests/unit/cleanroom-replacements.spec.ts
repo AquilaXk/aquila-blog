@@ -942,19 +942,21 @@ test.describe("Cleanroom third-party replacements edge cases", () => {
     ).toThrow(/exceeds/i)
   })
 
-  test("cleanroom light color palette preserves exact @radix-ui/colors@0.1.8 hex tokens and THIRD_PARTY_NOTICES lists sharp LQIP", () => {
+  test("cleanroom light color palette preserves FileFairy Policy 560 violet-iris tokens and THIRD_PARTY_NOTICES lists sharp LQIP and Pretendard", () => {
     expect(colors.light.blue9).toBe("#0091ff")
     expect(colors.light.blue10).toBe("#0081f1")
-    expect(colors.light.accentLink).toBe("#155eef")
-    expect(colors.light.indigo8).toBe("#8da4ef")
-    expect(colors.light.focusRing).toBe("#3a5ccc")
-    expect(colors.light.red11).toBe("#cd2b31")
-    expect(colors.light.green11).toBe("#18794e")
-    expect(colors.light.orange10).toBe("#ed5f00")
+    expect(colors.light.accentLink).toBe("#5937c7")
+    expect(colors.light.indigo8).toBe("#8c6bd5")
+    expect(colors.light.focusRing).toBe("#6644d6")
+    expect(colors.light.red11).toBe("#b91c1c")
+    expect(colors.light.green11).toBe("#137a3a")
+    expect(colors.light.orange10).toBe("#b45309")
+    expect(colors.light.orange11).toBe("#a84b08")
     expect(colors.dark).toBe(colors.light)
 
     const notices = fs.readFileSync(path.resolve(process.cwd(), "THIRD_PARTY_NOTICES.md"), "utf8")
     expect(notices).toContain("scripts/notion/image-lqip.mjs")
+    expect(notices).toContain("Pretendard")
   })
 
   test("cleanroom createConcurrencyLimiter enforces concurrency cap and recovers slots after task rejection", async () => {

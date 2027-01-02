@@ -224,8 +224,8 @@ const StyledWrapper = styled(PostListStatesWrapper)`
     grid-column: 1 / -1;
     display: grid;
     justify-items: center;
-    gap: 0.8rem;
-    padding-top: 0.35rem;
+    gap: 0.85rem;
+    padding-top: 1rem;
   }
 
   .loadMoreSkeletonShell {
@@ -238,31 +238,32 @@ const StyledWrapper = styled(PostListStatesWrapper)`
     width: min(100%, 34rem);
     display: grid;
     justify-items: center;
-    gap: 0.42rem;
-    border-top: 1px solid ${({ theme }) => theme.colors.red6};
-    border-bottom: 1px solid ${({ theme }) => theme.colors.red6};
-    padding: 0.85rem 0;
+    gap: 0.5rem;
+    border: 1px solid var(--aq-status-danger-edge);
+    border-radius: var(--aq-radius-md);
+    background: var(--aq-status-danger-bg);
+    padding: 1.25rem 1.5rem;
     text-align: center;
 
     strong {
-      color: ${({ theme }) => theme.colors.red11};
+      color: var(--aq-status-danger);
       font-size: 0.875rem;
-      font-weight: 700;
+      font-weight: 600;
     }
 
     span {
-      color: ${({ theme }) => theme.colors.gray10};
+      color: var(--aq-text-secondary);
       font-size: 0.875rem;
       line-height: 1.5;
     }
 
     .loadMoreButton {
-      border: 1px solid var(--aq-border-strong);
-      color: var(--aq-text);
+      border: 1px solid transparent;
+      background: var(--aq-accent);
+      color: var(--aq-on-accent);
 
       &:hover:not(:disabled) {
-        border-color: var(--aq-text);
-        background: var(--aq-surface-subtle);
+        background: var(--aq-accent-hover);
       }
     }
   }
@@ -274,9 +275,9 @@ const StyledWrapper = styled(PostListStatesWrapper)`
     text-align: center;
 
     strong {
-      color: ${({ theme }) => theme.colors.gray12};
+      color: var(--aq-text);
       font-size: 0.875rem;
-      font-weight: 700;
+      font-weight: 600;
     }
   }
 
@@ -286,20 +287,29 @@ const StyledWrapper = styled(PostListStatesWrapper)`
   }
 
   .loadMoreButton {
-    min-height: 36px;
-    padding: 0 0.9rem;
-    border-radius: 6px;
-    border: 1px solid ${({ theme }) => theme.colors.gray6};
-    background: ${({ theme }) => theme.colors.gray2};
-    color: ${({ theme }) => theme.colors.gray12};
+    min-height: 40px;
+    padding: 0 1.125rem;
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface);
+    color: var(--aq-text);
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
-    transition: opacity 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+    transition:
+      opacity 150ms ease,
+      border-color 150ms ease,
+      background-color 150ms ease;
 
     &:hover:not(:disabled) {
-      border-color: ${({ theme }) => theme.colors.gray8};
-      background: ${({ theme }) => theme.colors.gray3};
+      border-color: var(--aq-border-strong);
+      background: var(--aq-surface-subtle);
+    }
+
+    &:focus-visible {
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     &:disabled {
@@ -316,45 +326,36 @@ const StyledWrapper = styled(PostListStatesWrapper)`
     width: 100%;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.85rem;
+    gap: 1rem;
     align-items: start;
-
-    @media (min-width: 768px) {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    @media (min-width: 1440px) {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 
   .skeletonCard {
     position: relative;
     overflow: hidden;
-    min-height: 11.5rem;
-    max-width: 760px;
-    padding: 20px 0;
-    border-radius: 0;
-    border: 0;
-    background: transparent;
+    min-height: 11rem;
+    padding: 1.5rem;
+    border-radius: var(--aq-radius-md);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface);
 
     &::before,
     &::after {
       content: "";
       display: block;
       ${skeletonShimmerCss}
-      background: ${({ theme }) => theme.colors.gray3};
+      background: var(--aq-surface-subtle);
+      border-radius: var(--aq-radius-xs);
     }
 
     &::before {
       width: 65%;
-      height: 1.95rem;
+      height: 1.75rem;
     }
 
     &::after {
-      margin: 0.95rem 0 1rem;
-      border-radius: 4px;
-      min-height: 4.4rem;
+      margin: 0.95rem 0 0;
+      min-height: 4.2rem;
     }
   }
 
@@ -362,13 +363,15 @@ const StyledWrapper = styled(PostListStatesWrapper)`
     list-style: none;
     margin: 0;
     padding: 0;
+    display: grid;
+    gap: 1rem;
   }
 
   .deferredPostCardWrap {
     width: 100%;
     min-width: 0;
-    padding: 1.25rem 0;
-    border-bottom: 1px solid var(--aq-border);
+    padding: 0;
+    border-bottom: 0;
   }
 
   .deferredPostCardWrap:last-child {
@@ -378,7 +381,8 @@ const StyledWrapper = styled(PostListStatesWrapper)`
   .deferredPostCardPlaceholder {
     width: 100%;
     min-height: 11.5rem;
-    border-radius: 0;
-    background: transparent;
+    border-radius: var(--aq-radius-md);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface);
   }
 `

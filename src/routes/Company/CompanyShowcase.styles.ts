@@ -35,11 +35,11 @@ export const ShowcaseCopy = styled.div`
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    padding: 0.25rem 0.75rem;
-    border-radius: 9999px;
+    padding: 0.1875rem 0.625rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     border: 1px solid ${light.borderBrand};
     background: ${light.surfaceBrand};
-    color: ${light.onSignature};
+    color: ${light.accentText};
     font-size: 0.75rem;
     font-weight: 600;
   }
@@ -80,11 +80,12 @@ export const ShowcaseSpecList = styled.ul`
   gap: 0.5rem;
 
   li {
-    padding: 0.25rem 0.6875rem;
-    border-radius: 9999px;
+    padding: 0.25rem 0.625rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     border: 1px solid ${light.border};
-    background: ${light.surfaceScaffold};
-    color: ${light.inkSecondary};
+    background: ${light.surfaceSubtle};
+    color: ${light.inkPrimary};
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     font-weight: 500;
   }
@@ -94,7 +95,7 @@ export const ShowcaseSubProjects = styled.div`
   width: 100%;
   margin-top: 0.375rem;
   padding-top: 0.875rem;
-  border-top: 1px solid ${light.gridBorder};
+  border-top: 1px solid ${light.border};
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
@@ -122,19 +123,19 @@ export const ShowcaseSubProjectLink = styled.a`
   align-items: center;
   gap: 0.4375rem;
   min-height: 2rem;
-  padding: 0.25rem 0.6875rem;
-  border-radius: 0.625rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
   border: 1px solid ${light.border};
   background: ${light.surface};
   color: ${light.inkPrimary};
   font-size: 0.75rem;
   text-decoration: none;
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease;
 
   .engineName {
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
     font-weight: 700;
-    color: ${light.onSignature};
+    color: ${light.accentText};
   }
 
   .engineFormats {
@@ -145,7 +146,6 @@ export const ShowcaseSubProjectLink = styled.a`
   &:hover {
     border-color: ${light.borderBrand};
     background: ${light.surfaceBrand};
-    box-shadow: ${light.hoverRing};
   }
 
   @media (pointer: coarse) {
@@ -168,20 +168,18 @@ export const ShowcaseActionPill = styled.a`
   gap: 0.5rem;
   min-height: ${control.lg}px;
   padding: 0 1.25rem;
-  border-radius: 9999px;
-  border: 1px solid ${light.border};
-  background: ${light.surface};
-  box-shadow: ${light.cardShadowSm};
-  color: ${light.inkPrimary};
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${light.accent};
+  background: ${light.accent};
+  color: ${light.onAccent};
   font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
-  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 
   &:hover {
-    border-color: ${light.borderStrong};
-    background: ${light.surfaceScaffold};
-    box-shadow: ${light.hoverRing};
+    border-color: ${light.accentPressed};
+    background: ${light.accentPressed};
   }
 `
 
@@ -190,26 +188,25 @@ export const ShowcaseSecondaryPill = styled.a`
   align-items: center;
   gap: 0.375rem;
   min-height: ${control.lg}px;
-  padding: 0 1.0625rem;
-  border-radius: 9999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: ${light.inkSecondary};
+  padding: 0 1rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${light.border};
+  background: ${light.surface};
+  color: ${light.inkPrimary};
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
-  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease;
 
   &:hover {
-    border-color: ${light.border};
-    background: ${light.surfaceScaffold};
-    color: ${light.inkPrimary};
+    border-color: ${light.borderStrong};
+    background: ${light.surfaceSubtle};
   }
 `
 
 export const ShowcaseStage = styled.div<{ $tone: ShowcaseStageTone }>`
   position: relative;
-  border-radius: 1.5rem;
+  border-radius: var(--aq-radius-md, 16px);
   padding: 2.25rem;
   border: 1px solid ${({ $tone }) => ($tone === "dark" ? dark.borderStrong : light.border)};
   background: ${({ $tone }) =>
@@ -219,7 +216,12 @@ export const ShowcaseStage = styled.div<{ $tone: ShowcaseStageTone }>`
         ? light.stageAmbientWarm
         : light.stageAmbientCool};
   overflow: hidden;
-  transition: border-color 180ms ease;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+
+  &:hover {
+    border-color: ${({ $tone }) => ($tone === "dark" ? dark.onSignature : light.borderBrand)};
+    box-shadow: ${light.elev1};
+  }
 
   &::before {
     content: "";
@@ -256,7 +258,7 @@ export const ShowcaseStage = styled.div<{ $tone: ShowcaseStageTone }>`
 `
 
 export const DarkClosingCard = styled.div`
-  border-radius: 1.75rem;
+  border-radius: var(--aq-radius-md, 16px);
   padding: 4rem 3.5rem;
   background: ${light.closingDarkBg};
   border: 1px solid ${dark.borderStrong};
@@ -273,13 +275,13 @@ export const DarkClosingCard = styled.div`
   }
 
   @media (max-width: ${breakpoint.md - 1}px) {
-    border-radius: 1.375rem;
+    border-radius: var(--aq-radius-sm, 12px);
     padding: 2.25rem 1.25rem;
   }
 
   .closingEyebrow {
     margin: 0 0 0.75rem;
-    color: ${dark.textMuted};
+    color: ${dark.onSignature};
     font-size: 0.875rem;
     font-weight: 600;
   }
@@ -290,7 +292,7 @@ export const DarkClosingCard = styled.div`
     font-size: clamp(1.875rem, 3.4vw, 2.25rem);
     line-height: 1.18;
     font-weight: 600;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.025em;
     word-break: keep-all;
   }
 
@@ -310,16 +312,17 @@ export const InversePrimaryPill = styled.a`
   gap: 0.5rem;
   min-height: ${control.lg}px;
   padding: 0 1.375rem;
-  border-radius: 9999px;
+  border-radius: var(--aq-radius-xs, 2.4px);
   background: ${light.surface};
   color: ${light.inkPrimary};
   font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
-  transition: background-color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease;
 
   &:hover {
     background: ${light.surfaceBrand};
+    color: ${light.accentText};
   }
 `
 
@@ -330,7 +333,7 @@ export const InverseSecondaryPill = styled.a`
   gap: 0.5rem;
   min-height: ${control.lg}px;
   padding: 0 1.375rem;
-  border-radius: 9999px;
+  border-radius: var(--aq-radius-xs, 2.4px);
   border: 1px solid ${light.darkCardBorder};
   background: transparent;
   color: ${dark.textPrimary};
@@ -341,12 +344,12 @@ export const InverseSecondaryPill = styled.a`
 
   &:hover {
     background: ${light.darkPillHover};
-    border-color: ${dark.textMuted};
+    border-color: ${dark.onSignature};
   }
 `
 
 export const DarkProofCard = styled.div`
-  border-radius: 1.25rem;
+  border-radius: var(--aq-radius-sm, 12px);
   border: 1px solid ${light.darkCardBorder};
   background: ${light.darkCardSurface};
   padding: 1.5rem;
@@ -383,10 +386,11 @@ export const DarkProofCard = styled.div`
   }
 
   .proofBadge {
-    padding: 0.125rem 0.625rem;
-    border-radius: 9999px;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     border: 1px solid ${light.darkCardBorder};
-    color: ${dark.textSecondary};
+    background: ${dark.signature};
+    color: ${dark.onSignature};
     font-size: 0.75rem;
     font-weight: 600;
   }
@@ -403,7 +407,7 @@ export const DarkProofCard = styled.div`
     margin: 1.25rem 0 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    border-radius: 0.75rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     border: 1px solid ${light.darkCardBorder};
     background: ${dark.fieldDeep};
     overflow: hidden;

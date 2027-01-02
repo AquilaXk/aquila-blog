@@ -109,7 +109,9 @@ const StyledWrapper = styled.header`
   position: sticky;
   top: 0;
   padding-top: env(safe-area-inset-top, 0px);
-  background: var(--aq-page-bg);
+  background: var(--aq-header-bg);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
   border-bottom: 1px solid var(--aq-border);
 
   .container {
@@ -119,20 +121,17 @@ const StyledWrapper = styled.header`
     justify-content: space-between;
     width: 100%;
     max-width: 64rem;
+    min-height: 64px;
     margin: 0 auto;
-    padding: 1.25rem 1rem;
+    padding: 0 1rem;
     gap: 1rem;
 
     @media (min-width: 640px) {
-      padding: 1.25rem 1rem;
-    }
-
-    @media (min-width: 768px) {
-      padding: 1.5rem 1.5rem;
+      padding: 0 1.5rem;
     }
 
     @media (min-width: 1280px) {
-      padding: 0.75rem 0;
+      padding: 0;
     }
   }
 `

@@ -47,7 +47,7 @@ const OrbBubble = styled.span<{ $offset: number }>`
   border: 1px solid ${light.border};
   background: ${light.surface};
   box-shadow: ${light.orbShadow};
-  color: ${light.inkPrimary};
+  color: ${light.accentText};
   transform: translate3d(0, calc(${({ $offset }) => $offset}px + var(--orb-lift-px, 0px)), 0)
     scale(var(--orb-scale, 1));
 
@@ -55,12 +55,14 @@ const OrbBubble = styled.span<{ $offset: number }>`
     transition:
       transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
       border-color 180ms ease,
+      background-color 180ms ease,
       box-shadow 180ms ease;
   }
 
   &:hover {
     border-color: ${light.borderBrand};
-    box-shadow: ${light.cardShadowXl};
+    background: ${light.surfaceBrand};
+    box-shadow: ${light.elev1};
   }
 
   @media (max-width: ${breakpoint.lg - 1}px) {

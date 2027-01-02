@@ -9,8 +9,8 @@ const AQUILA_SCHEME_BOOTSTRAP_SCRIPT = `
   if (typeof document === "undefined") return;
   var nextScheme = "light";
   var bootstrapSource = "configured";
-  var background = "#f7f7f5";
-  var foreground = "#101214";
+  var background = "#faf9fe";
+  var foreground = "#18132a";
   document.documentElement.dataset.aquilaScheme = nextScheme;
   document.documentElement.setAttribute("data-aquila-scheme-config", "light");
   document.documentElement.setAttribute("data-aquila-scheme-bootstrap", nextScheme);

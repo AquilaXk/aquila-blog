@@ -290,22 +290,18 @@ export default NavBar
 const NavBarStyledWrapper = styled.div`
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
   line-height: 1.25rem;
   min-width: 0;
 
-  @media (min-width: 640px) {
-    gap: 0.5rem;
-  }
-
   @media (min-width: 768px) {
-    gap: 1.5rem;
+    gap: 0.75rem;
   }
 
   .desktopLinks {
     display: none;
     align-items: center;
-    gap: 0.375rem;
+    gap: 0.25rem;
     overflow-x: auto;
     scrollbar-width: none;
 
@@ -317,45 +313,38 @@ const NavBarStyledWrapper = styled.div`
       display: flex;
     }
 
-    @media (min-width: 768px) {
-      gap: 1rem;
-    }
-
     a {
       margin: 0;
       display: inline-flex;
       align-items: center;
-      min-height: 44px;
-      padding: 0 0.25rem;
+      min-height: 36px;
+      padding: 0.375rem 0.625rem;
+      border: 1px solid transparent;
+      border-radius: var(--aq-radius-xs);
       font-size: 0.875rem;
       font-weight: 500;
-      color: var(--aq-text);
+      color: var(--aq-text-secondary);
       text-decoration: none;
       white-space: nowrap;
-      transition: color 0.15s ease;
-
-      @media (min-width: 768px) {
-        margin: 0.25rem;
-        font-size: 1rem;
-      }
+      transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 
       &:hover {
-        color: var(--aq-accent-link, var(--aq-accent));
+        color: var(--aq-text);
+        background: var(--aq-surface-subtle);
       }
 
       &[aria-current="page"],
       &[data-active="true"] {
-        color: var(--aq-accent-link, var(--aq-accent));
+        color: var(--aq-accent-link);
+        background: var(--aq-accent-muted);
+        border-color: var(--aq-accent-edge);
         font-weight: 600;
-        text-decoration: underline;
-        text-underline-offset: 0.35em;
-        text-decoration-thickness: 2px;
       }
 
       &:focus-visible {
-        outline: 2px solid var(--aq-focus-ring);
-        outline-offset: 2px;
-        border-radius: 0.25rem;
+        outline: 1px solid var(--aq-focus-ring);
+        outline-offset: 0;
+        box-shadow: 0 0 0 4px var(--aq-focus-halo);
       }
     }
   }
@@ -365,13 +354,13 @@ const NavBarStyledWrapper = styled.div`
     align-items: center;
     justify-content: center;
     gap: 0.45rem;
-    min-width: ${control.lg}px;
+    min-width: 36px;
     min-height: 36px;
     padding: 0 0.625rem;
-    border: 1px solid var(--aq-border-strong);
-    border-radius: 0.5rem;
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-xs);
     background: var(--aq-surface);
-    color: var(--aq-muted);
+    color: var(--aq-text-secondary);
     font-size: 0.875rem;
     font-weight: 500;
     cursor: pointer;
@@ -385,6 +374,7 @@ const NavBarStyledWrapper = styled.div`
       width: 1rem;
       height: 1rem;
       flex-shrink: 0;
+      color: var(--aq-muted);
     }
 
     .searchPillLabel,
@@ -403,8 +393,8 @@ const NavBarStyledWrapper = styled.div`
     }
 
     .searchPillKbd {
-      padding: 0.08rem 0.35rem;
-      border-radius: 0.25rem;
+      padding: 0.1rem 0.35rem;
+      border-radius: var(--aq-radius-xs);
       border: 1px solid var(--aq-border);
       background: var(--aq-surface-subtle);
       color: var(--aq-text-secondary);
@@ -415,19 +405,27 @@ const NavBarStyledWrapper = styled.div`
     }
 
     &:hover {
-      border-color: var(--aq-accent-link, var(--aq-accent));
-      background: var(--aq-surface-subtle);
-      color: var(--aq-text);
+      border-color: var(--aq-accent-edge);
+      background: var(--aq-accent-muted);
+      color: var(--aq-accent-link);
 
+      svg,
       .searchPillLabel {
-        color: var(--aq-text);
+        color: var(--aq-accent-link);
+      }
+
+      .searchPillKbd {
+        border-color: var(--aq-accent-edge);
+        background: var(--aq-surface);
+        color: var(--aq-accent-link);
       }
     }
 
     &:focus-visible {
       border-color: var(--aq-accent);
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
   }
 
@@ -435,30 +433,34 @@ const NavBarStyledWrapper = styled.div`
     display: none;
     align-items: center;
     justify-content: center;
-    min-width: ${control.lg}px;
-    min-height: ${control.lg}px;
-    padding: 0 0.35rem;
-    border: 0;
-    border-radius: 0.375rem;
-    background: transparent;
-    color: var(--aq-text);
-    font-size: 0.875rem;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 0.5rem;
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-xs);
+    background: var(--aq-surface);
+    color: var(--aq-text-secondary);
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.04em;
     cursor: pointer;
-    transition: color 0.15s ease;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 
     @media (min-width: 640px) {
       display: inline-flex;
     }
 
     &:hover {
-      color: var(--aq-accent-link, var(--aq-accent));
+      border-color: var(--aq-border-strong);
+      background: var(--aq-surface-subtle);
+      color: var(--aq-text);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
   }
 
@@ -469,25 +471,27 @@ const NavBarStyledWrapper = styled.div`
     min-width: ${control.lg}px;
     min-height: ${control.lg}px;
     padding: 0;
-    border: 0;
-    border-radius: 0.375rem;
+    border: 1px solid transparent;
+    border-radius: var(--aq-radius-xs);
     background: transparent;
-    color: var(--aq-text);
+    color: var(--aq-text-secondary);
     cursor: pointer;
-    transition: color 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease;
 
     svg {
-      width: 2rem;
-      height: 2rem;
+      width: 1.5rem;
+      height: 1.5rem;
     }
 
     &:hover {
-      color: var(--aq-accent-link, var(--aq-accent));
+      color: var(--aq-text);
+      background: var(--aq-surface-subtle);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     @media (min-width: 640px) {

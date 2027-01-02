@@ -498,11 +498,11 @@ test("CompanyIcons는 25종 아이콘 모두를 Lucide·Simple Icons 원본 24x2
 
 test("히어로 커서 물리 엔진은 Aquila 5색 스펙트럼, 속도 슬립스트림, 클릭 파동, 스프링 복원 및 중앙 마스킹을 수행한다", () => {
   expect([...marketingLight.particleColors]).toEqual([
-    "#4F46E5",
-    "#5C6BC0",
-    "#7C3AED",
-    "#0284C7",
-    "#047857",
+    "#6644D6",
+    "#8B6BE8",
+    "#5937C7",
+    "#137A3A",
+    "#3D3756",
   ])
   expect(marketingLight.particleColors).not.toContain("#F84242")
   expect(marketingLight.particleColors).not.toContain("#FFCF03")

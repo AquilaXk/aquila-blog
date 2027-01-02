@@ -28,26 +28,35 @@ const MobileFooterMeta = styled.div`
   .mobileMetaTags {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.375rem 0.75rem;
+    gap: 0.375rem;
   }
 
   .mobileTagLink {
     display: inline-flex;
     align-items: center;
-    color: var(--aq-text-secondary);
-    font-size: 0.875rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface-subtle);
+    color: var(--aq-text);
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
     font-weight: 500;
     text-decoration: none;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 
     @media (hover: hover) {
       &:hover {
+        background: var(--aq-accent-muted);
+        border-color: var(--aq-accent-edge, var(--aq-accent));
         color: var(--aq-accent-link, var(--aq-accent));
       }
     }
 
     @media (pointer: coarse) {
       min-height: 44px;
-      padding: 0 0.25rem;
+      padding: 0 0.625rem;
     }
   }
 
@@ -67,10 +76,23 @@ const MobileFooterMeta = styled.div`
     align-items: center;
     gap: 0.375rem;
     min-height: 44px;
-    color: var(--aq-accent-link, var(--aq-accent));
+    padding: 0 0.75rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface);
+    color: var(--aq-text-secondary);
     font-size: 0.875rem;
     font-weight: 500;
     text-decoration: none;
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--aq-accent-edge, var(--aq-accent));
+        background: var(--aq-accent-muted);
+        color: var(--aq-accent-link, var(--aq-accent));
+      }
+    }
   }
 `
 
@@ -89,17 +111,18 @@ const AdjacentCardLink = styled(Link)`
   gap: 4px;
   min-width: 0;
   min-height: 44px;
-  padding: 14px 16px;
+  padding: 1rem 1.25rem;
   border: 1px solid var(--aq-border);
-  border-radius: 0.625rem;
+  border-radius: var(--aq-radius-md, 16px);
   background: var(--aq-surface);
   color: var(--aq-text);
   text-decoration: none;
-  transition: border-color 0.16s ease, color 0.16s ease;
+  transition: border-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
 
   @media (hover: hover) {
     &:hover {
-      border-color: var(--aq-border-strong, var(--aq-accent));
+      border-color: var(--aq-accent-edge, var(--aq-accent));
+      box-shadow: var(--aq-elev-1, none);
       color: var(--aq-accent-link, var(--aq-accent));
     }
   }
@@ -154,25 +177,26 @@ const BackToTopButton = styled.button<{ $visible: boolean }>`
   padding: 0;
   border: 1px solid var(--aq-border);
   border-radius: 9999px;
-  background: var(--aq-surface-subtle);
-  color: var(--aq-muted);
-  box-shadow: 0 4px 12px ${boxShadowColor.cardHover};
+  background: var(--aq-surface);
+  color: var(--aq-text-secondary);
+  box-shadow: var(--aq-elev-1, 0 4px 12px ${boxShadowColor.cardHover});
   cursor: pointer;
   opacity: ${({ $visible }) => ($visible ? 1 : 0)};
   visibility: ${({ $visible }) => ($visible ? "visible" : "hidden")};
   pointer-events: ${({ $visible }) => ($visible ? "auto" : "none")};
   transform: translateY(${({ $visible }) => ($visible ? "0" : "8px")});
-  transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.16s ease, color 0.16s ease;
+  transition: opacity 0.18s ease, transform 0.18s ease, background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 
   &:focus-visible {
-    outline: 2px solid var(--aq-accent);
+    outline: 1px solid var(--aq-focus-ring);
     outline-offset: 2px;
   }
 
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      background: var(--aq-surface-elevated);
-      color: var(--aq-text);
+      border-color: var(--aq-accent-edge, var(--aq-accent));
+      background: var(--aq-accent-muted);
+      color: var(--aq-accent-link, var(--aq-accent));
     }
   }
 

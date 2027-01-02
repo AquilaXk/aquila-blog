@@ -4,6 +4,8 @@ import { variables } from "./variables"
 import { zIndexes } from "./zIndexes"
 import type { BlogDesignType, SchemeType } from "src/types"
 
+export const THEME_COLOR_LIGHT = "#faf9fe"
+
 export type PublicDesignTokens = {
   pageBackgroundColor: string
   pageBackgroundImage: string
@@ -16,7 +18,12 @@ export type PublicDesignTokens = {
   borderStrong: string
   accent: string
   accentHover: string
+  accentLink: string
   accentMuted: string
+  accentEdge: string
+  focusHalo: string
+  elev1: string
+  elev2: string
   inlineCodeBg: string
   inlineCodeBorder: string
   shadow: string
@@ -42,20 +49,25 @@ export const createPublicDesignTokens = (_scheme: SchemeType = "light"): PublicD
   const schemeColors = colors.light
 
   return {
-    pageBackgroundColor: "#f7f7f5",
+    pageBackgroundColor: THEME_COLOR_LIGHT,
     pageBackgroundImage: "none",
     surface: schemeColors.gray1,
-    surfaceElevated: "#f0f1f2",
-    readableSurface: "#ffffff",
+    surfaceElevated: schemeColors.gray3,
+    readableSurface: schemeColors.gray1,
     operationSurface: schemeColors.gray1,
-    operationSurfaceElevated: schemeColors.gray2,
-    border: "#dfe1e5",
-    borderStrong: "#c8ccd2",
-    accent: "#155eef",
-    accentHover: "#0d4ed8",
-    accentMuted: "#edf4ff",
-    inlineCodeBg: "rgba(15, 23, 36, 0.055)",
-    inlineCodeBorder: "rgba(15, 23, 36, 0.12)",
+    operationSurfaceElevated: schemeColors.gray3,
+    border: schemeColors.gray5,
+    borderStrong: "#6a6386",
+    accent: schemeColors.accentControl,
+    accentHover: schemeColors.accentControlHover,
+    accentLink: schemeColors.accentLink,
+    accentMuted: schemeColors.accentSurfaceSubtle,
+    accentEdge: "#d6c9fc",
+    focusHalo: "rgba(102, 68, 214, 0.38)",
+    elev1: variables.ui.card.shadow,
+    elev2: variables.ui.card.shadowFloating,
+    inlineCodeBg: "#f4f2fb",
+    inlineCodeBorder: "#e7e3f4",
     shadow: variables.ui.card.shadow,
   }
 }

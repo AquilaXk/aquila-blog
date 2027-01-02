@@ -58,8 +58,8 @@ export const FeaturePane = styled.article`
 export const FeatureIndex = styled.span`
   display: inline-block;
   margin-bottom: 0.5rem;
-  color: ${light.violetText};
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  color: ${light.accentText};
+  font-family: var(--aq-font-mono);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -91,11 +91,11 @@ export const AndroidStage = styled.div`
 
 export const DetailCrop = styled.figure`
   margin: 0;
-  border-radius: 0.75rem;
-  border: 1px solid ${light.gridBorder};
-  background: ${light.surfaceScaffold};
+  border-radius: var(--aq-radius-md, 16px);
+  border: 1px solid ${light.border};
+  background: ${light.surfaceSubtle};
   overflow: hidden;
-  box-shadow: ${light.cardShadowSm};
+  box-shadow: ${light.elev1};
 
   > div {
     overflow: hidden;
@@ -110,7 +110,7 @@ export const DetailCrop = styled.figure`
 
   figcaption {
     padding: 0.75rem 1rem;
-    border-top: 1px solid ${light.gridBorder};
+    border-top: 1px solid ${light.border};
     background: ${light.surface};
     color: ${light.inkMuted};
     font-size: 0.75rem;
@@ -147,7 +147,7 @@ export const FactCell = styled.div`
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    color: ${light.indigoAccent};
+    color: ${light.accentText};
     font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0;

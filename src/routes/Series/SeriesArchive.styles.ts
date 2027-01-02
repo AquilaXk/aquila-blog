@@ -35,8 +35,8 @@ export const SeriesArchiveShell = styled.div`
     margin: 0;
     font-size: 1.875rem;
     line-height: 2.25rem;
-    font-weight: 800;
-    letter-spacing: -0.028em;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     color: var(--aq-text);
     text-wrap: balance;
 
@@ -57,31 +57,56 @@ export const SeriesArchiveShell = styled.div`
 
   .seriesPageCount {
     flex-shrink: 0;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--aq-muted);
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.625rem;
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid var(--aq-accent-edge);
+    background: var(--aq-accent-muted);
+    color: var(--aq-accent-link);
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
   .seriesBody {
-    padding: 0 0 3rem;
+    display: grid;
+    gap: 1.25rem;
+    padding: 1.75rem 0 3.5rem;
     min-width: 0;
   }
 
   .seriesGroupSection {
     display: grid;
-    grid-template-columns: 240px minmax(0, 1fr);
-    column-gap: 2.5rem;
-    row-gap: 0.75rem;
+    grid-template-columns: 200px minmax(0, 1fr);
+    column-gap: 2rem;
+    row-gap: 1rem;
     align-items: start;
-    padding: 2.25rem 0;
-    border-bottom: 1px solid var(--aq-border);
+    padding: 1.75rem;
+    background: var(--aq-surface);
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-md);
     scroll-margin-top: calc(var(--app-header-height, 65px) + 1.25rem);
     min-width: 0;
+    transition:
+      border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--aq-accent-edge);
+        box-shadow: var(--aq-elev-1);
+      }
+    }
 
     @media (max-width: ${breakpoint.lg - 1}px) {
       grid-template-columns: minmax(0, 1fr);
-      padding: 1.75rem 0;
+      padding: 1.5rem;
+    }
+
+    @media (max-width: ${breakpoint.sm - 1}px) {
+      padding: 1.25rem;
     }
   }
 
@@ -89,26 +114,43 @@ export const SeriesArchiveShell = styled.div`
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.5rem;
     padding-top: 0.25rem;
     min-width: 0;
 
     @media (max-width: ${breakpoint.lg - 1}px) {
       flex-direction: row;
       flex-wrap: wrap;
-      align-items: baseline;
-      gap: 0.25rem 0.75rem;
+      align-items: center;
+      gap: 0.5rem 0.75rem;
       padding-top: 0;
     }
   }
 
-  .seriesMetaDate,
-  .seriesMetaCount {
+  .seriesMetaDate {
     margin: 0;
-    font-size: 0.875rem;
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
     line-height: 1.25rem;
     font-weight: 500;
     color: var(--aq-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .seriesMetaCount {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid var(--aq-accent-edge);
+    background: var(--aq-accent-muted);
+    color: var(--aq-accent-link);
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
@@ -122,7 +164,7 @@ export const SeriesArchiveShell = styled.div`
   .seriesTitleGroup {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.5rem;
     min-width: 0;
   }
 
@@ -141,35 +183,42 @@ export const SeriesArchiveShell = styled.div`
   .seriesTagRow {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 0.75rem;
+    gap: 0.375rem 0.5rem;
     margin-top: 0.125rem;
   }
 
   .seriesTagLink {
     display: inline-flex;
     align-items: center;
-    font-size: 0.875rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface-subtle);
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
     line-height: 1.25rem;
     font-weight: 500;
-    color: var(--aq-text-secondary);
+    color: var(--aq-text);
     text-decoration: none;
-    transition: color 120ms ease;
+    transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
 
     @media (hover: hover) {
       &:hover {
-        color: var(--aq-accent-link, var(--aq-accent));
+        border-color: var(--aq-accent-edge);
+        background: var(--aq-accent-muted);
+        color: var(--aq-accent-link);
       }
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
-      border-radius: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     @media (pointer: coarse) {
       min-height: ${control.lg}px;
-      padding: 0 0.25rem;
+      padding: 0 0.625rem;
     }
   }
 
@@ -191,12 +240,12 @@ export const SeriesArchiveShell = styled.div`
   .seriesEpisodeLink {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: baseline;
-    gap: 0.625rem;
+    align-items: center;
+    gap: 0.75rem;
     padding: 0.75rem 0;
     color: var(--aq-text);
     text-decoration: none;
-    transition: color 120ms ease;
+    transition: color 150ms ease;
 
     @media (max-width: ${breakpoint.sm - 1}px) {
       grid-template-columns: auto minmax(0, 1fr);
@@ -204,28 +253,36 @@ export const SeriesArchiveShell = styled.div`
 
     @media (hover: hover) {
       &:hover {
-        color: var(--aq-accent-link, var(--aq-accent));
+        color: var(--aq-accent-link);
       }
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
+      outline: 1px solid var(--aq-focus-ring);
       outline-offset: 2px;
-      border-radius: 2px;
+      border-radius: var(--aq-radius-xs);
     }
 
     @media (pointer: coarse) {
       min-height: ${control.lg}px;
-      align-items: center;
     }
   }
 
   .episodeOrder {
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--aq-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    height: 1.75rem;
+    padding: 0 0.35rem;
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid var(--aq-accent-edge);
+    background: var(--aq-accent-muted);
+    color: var(--aq-accent-link);
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
-    min-width: 1.5rem;
   }
 
   .episodeTitle {
@@ -238,7 +295,8 @@ export const SeriesArchiveShell = styled.div`
   }
 
   .episodeDate {
-    font-size: 0.875rem;
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
     color: var(--aq-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -252,29 +310,37 @@ export const SeriesArchiveShell = styled.div`
   .seriesReadAction {
     display: flex;
     align-items: center;
+    padding-top: 0.25rem;
   }
 
   .seriesStartLink {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.375rem;
+    min-height: 36px;
+    padding: 0 0.875rem;
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid var(--aq-accent-edge);
+    background: var(--aq-accent-muted);
+    color: var(--aq-accent-link);
     font-size: 0.875rem;
     line-height: 1.25rem;
-    font-weight: 500;
-    color: var(--aq-accent-link, var(--aq-accent));
+    font-weight: 600;
     text-decoration: none;
-    transition: color 120ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 
     @media (hover: hover) {
       &:hover {
-        color: var(--aq-text);
+        border-color: var(--aq-accent);
+        background: var(--aq-accent);
+        color: var(--aq-on-accent);
       }
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
-      border-radius: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     @media (pointer: coarse) {
@@ -284,13 +350,13 @@ export const SeriesArchiveShell = styled.div`
 
   .seriesSkeletonList {
     display: grid;
-    gap: 1.5rem;
-    padding-top: 2rem;
+    gap: 1.25rem;
   }
 
   .seriesSkeletonRow {
-    min-height: 9rem;
-    border-bottom: 1px solid var(--aq-border);
-    background: transparent;
+    min-height: 10rem;
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-md);
+    background: var(--aq-surface);
   }
 `

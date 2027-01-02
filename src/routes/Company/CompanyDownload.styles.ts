@@ -4,8 +4,8 @@ import { breakpoint, control } from "src/design-system/tokens"
 
 export const DownloadAnnouncementBar = styled.div`
   width: 100%;
-  border-bottom: 1px solid ${light.gridBorder};
-  background: ${light.surfaceScaffold};
+  border-bottom: 1px solid ${light.border};
+  background: ${light.surfaceSubtle};
 `
 
 export const DownloadAnnouncementInner = styled.div`
@@ -25,10 +25,11 @@ export const DownloadAnnouncementInner = styled.div`
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.125rem 0.5625rem;
-    border-radius: 9999px;
-    background: ${light.inkPrimary};
-    color: ${light.surface};
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid ${light.borderBrand};
+    background: ${light.surfaceBrand};
+    color: ${light.accentText};
     font-size: 0.75rem;
     font-weight: 600;
   }
@@ -38,7 +39,7 @@ export const DownloadAnnouncementInner = styled.div`
     align-items: center;
     gap: 0.25rem;
     min-height: 28px;
-    color: ${light.inkPrimary};
+    color: ${light.accentText};
     font-weight: 600;
     text-decoration: none;
 
@@ -60,7 +61,7 @@ export const DownloadAnnouncementInner = styled.div`
 
 export const DownloadHeaderBand = styled.section`
   width: 100%;
-  background: ${light.surface};
+  background: ${light.surfaceScaffold};
   padding: 4.5rem 1.5rem 2.75rem;
 
   @media (max-width: ${breakpoint.md - 1}px) {
@@ -83,8 +84,8 @@ export const DownloadHeaderRow = styled.div`
     color: ${light.inkPrimary};
     font-size: clamp(2.25rem, 4.4vw, 3rem);
     line-height: 1.12;
-    font-weight: 600;
-    letter-spacing: -0.035em;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     word-break: keep-all;
 
     span {
@@ -104,21 +105,20 @@ export const SecondaryActionPill = styled.a`
   justify-content: center;
   gap: 0.5rem;
   min-height: ${control.lg}px;
-  padding: 0 1.375rem;
-  border-radius: 9999px;
+  padding: 0 1.25rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
   border: 1px solid ${light.border};
-  background: ${light.surfaceScaffold};
+  background: ${light.surface};
   color: ${light.inkPrimary};
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease;
 
   &:hover {
     border-color: ${light.borderStrong};
-    background: ${light.surface};
-    box-shadow: ${light.hoverRing};
+    background: ${light.surfaceSubtle};
   }
 `
 
@@ -128,19 +128,18 @@ export const PrimaryActionPill = styled.a`
   justify-content: center;
   gap: 0.5rem;
   min-height: ${control.lg}px;
-  padding: 0 1.375rem;
-  border-radius: 9999px;
-  background: ${light.inkPrimary};
-  color: ${light.surface};
+  padding: 0 1.25rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
+  background: ${light.accent};
+  color: ${light.onAccent};
   font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 150ms ease, box-shadow 150ms ease;
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 
   &:hover {
     background: ${light.accentPressed};
-    box-shadow: ${light.hoverRing};
   }
 `
 
@@ -149,8 +148,10 @@ export const StickyOsNav = styled.div`
   top: 4rem;
   z-index: 30;
   width: 100%;
-  background: ${light.surface};
-  border-bottom: 1px solid ${light.gridBorder};
+  background: ${light.surfaceGlass};
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-bottom: 1px solid ${light.border};
 
   @media (max-width: ${breakpoint.md - 1}px) {
     top: 5.75rem;
@@ -185,30 +186,31 @@ export const OsTabButton = styled.button<{ $active: boolean }>`
   justify-content: center;
   gap: 0.5rem;
   min-height: ${control.lg}px;
-  padding: 0 1.25rem;
-  border-radius: 9999px;
-  border: 1px solid ${({ $active }) => ($active ? light.inkPrimary : light.border)};
-  background: ${({ $active }) => ($active ? light.inkPrimary : light.surface)};
-  color: ${({ $active }) => ($active ? light.surface : light.inkPrimary)};
+  padding: 0 1rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${({ $active }) => ($active ? light.borderBrand : light.border)};
+  background: ${({ $active }) => ($active ? light.surfaceBrand : light.surface)};
+  color: ${({ $active }) => ($active ? light.accentText : light.inkSecondary)};
   font-family: inherit;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: ${({ $active }) => ($active ? 600 : 500)};
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 
   &:hover {
-    border-color: ${({ $active }) => ($active ? light.accentPressed : light.borderStrong)};
-    background: ${({ $active }) => ($active ? light.accentPressed : light.surfaceScaffold)};
+    border-color: ${({ $active }) => ($active ? light.accent : light.borderStrong)};
+    background: ${({ $active }) => ($active ? light.surfaceBrand : light.surfaceSubtle)};
+    color: ${({ $active }) => ($active ? light.accentText : light.inkPrimary)};
   }
 `
 
 export const DownloadSectionBand = styled.section`
   width: 100%;
-  background: ${light.surface};
+  background: ${light.surfaceScaffold};
   padding: 0 1.5rem;
 
   & + & > div {
-    border-top: 1px solid ${light.gridBorder};
+    border-top: 1px solid ${light.border};
   }
 
   @media (max-width: ${breakpoint.md - 1}px) {
@@ -246,18 +248,19 @@ export const VersionChip = styled.a`
   display: inline-flex;
   align-items: center;
   min-height: 1.75rem;
-  padding: 0.125rem 0.625rem;
-  border-radius: 9999px;
+  padding: 0.125rem 0.5625rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${light.borderBrand};
   background: ${light.surfaceBrand};
-  color: ${light.onSignature};
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  color: ${light.accentText};
+  font-family: var(--aq-font-mono);
   font-size: 0.75rem;
   font-weight: 600;
   text-decoration: none;
-  transition: background-color 140ms ease;
+  transition: border-color 140ms ease;
 
   &:hover {
-    background: ${light.surfaceBrandStrong};
+    border-color: ${light.accent};
   }
 
   @media (pointer: coarse) {
@@ -320,9 +323,9 @@ export const SnippetList = styled.div`
 `
 
 export const SnippetGroup = styled.div`
-  border-radius: 0.75rem;
-  border: 1px solid ${light.gridBorder};
-  background: ${light.surfaceScaffold};
+  border-radius: var(--aq-radius-sm, 12px);
+  border: 1px solid ${light.border};
+  background: ${light.surfaceSubtle};
   overflow: hidden;
 `
 
@@ -331,8 +334,8 @@ export const SnippetHeader = styled.div`
   align-items: center;
   gap: 0.5rem;
   padding: 0.5625rem 0.875rem;
-  border-bottom: 1px solid ${light.gridBorder};
-  background: ${light.surface};
+  border-bottom: 1px solid ${light.border};
+  background: ${light.surfaceScaffold};
   color: ${light.inkPrimary};
   font-size: 0.875rem;
   font-weight: 600;
@@ -348,7 +351,7 @@ export const SnippetBox = styled.div`
   code {
     min-width: 0;
     overflow-wrap: anywhere;
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
     font-size: 0.875rem;
     line-height: 1.5;
     color: ${light.inkPrimary};
@@ -363,9 +366,9 @@ export const CopyButton = styled.button`
   min-width: ${control.lg}px;
   min-height: ${control.lg}px;
   padding: 0 0.75rem;
-  border-radius: 0.5rem;
-  border: 1px solid transparent;
-  background: transparent;
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${light.border};
+  background: ${light.surfaceScaffold};
   color: ${light.inkSecondary};
   font-family: inherit;
   font-size: 0.75rem;
@@ -376,7 +379,7 @@ export const CopyButton = styled.button`
 
   &:hover {
     background: ${light.surface};
-    border-color: ${light.border};
+    border-color: ${light.borderStrong};
     color: ${light.inkPrimary};
   }
 `
@@ -397,10 +400,10 @@ export const StudioModuleCardWrap = styled.article`
   position: relative;
   overflow: hidden;
   padding: 1.375rem;
-  border-radius: 1rem;
+  border-radius: var(--aq-radius-md, 16px);
   border: 1px solid ${light.border};
   background: ${light.surface};
-  box-shadow: ${light.cardShadowSm};
+  box-shadow: none;
   transition: border-color 180ms ease, box-shadow 180ms ease;
   display: flex;
   flex-direction: column;
@@ -409,7 +412,7 @@ export const StudioModuleCardWrap = styled.article`
 
   &:hover {
     border-color: ${light.borderBrand};
-    box-shadow: ${light.cardShadowXl};
+    box-shadow: ${light.elev1};
   }
 
   &::before {
@@ -451,7 +454,12 @@ export const StudioModuleCardWrap = styled.article`
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: ${light.accent};
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid ${light.borderBrand};
+    background: ${light.surfaceBrand};
+    color: ${light.accentText};
   }
 
   h3 {
@@ -475,11 +483,12 @@ export const StudioModuleCardWrap = styled.article`
 export const FormatChip = styled.span`
   display: inline-flex;
   align-items: center;
-  padding: 0.125rem 0.5625rem;
-  border-radius: 9999px;
-  background: ${light.surfaceBrand};
-  color: ${light.onSignature};
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${light.border};
+  background: ${light.surfaceSubtle};
+  color: ${light.inkPrimary};
+  font-family: var(--aq-font-mono);
   font-size: 0.75rem;
   font-weight: 600;
 `
@@ -506,17 +515,16 @@ export const DocumentEngineCard = styled.a`
   flex-direction: column;
   gap: 0.5rem;
   padding: 1.125rem 1.25rem;
-  border-radius: 1rem;
+  border-radius: var(--aq-radius-md, 16px);
   border: 1px solid ${light.border};
   background: ${light.surface};
-  box-shadow: ${light.cardShadowSm};
+  box-shadow: none;
   text-decoration: none;
-  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 
   &:hover {
     border-color: ${light.borderBrand};
-    background: ${light.surfaceScaffold};
-    box-shadow: ${light.hoverRing};
+    box-shadow: ${light.elev1};
   }
 
   .engineTop {
@@ -527,10 +535,10 @@ export const DocumentEngineCard = styled.a`
   }
 
   .engineTitle {
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
     font-size: 1rem;
     font-weight: 700;
-    color: ${light.onSignature};
+    color: ${light.accentText};
   }
 
   .engineFormats {

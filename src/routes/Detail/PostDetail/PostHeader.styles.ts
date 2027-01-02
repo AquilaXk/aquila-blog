@@ -5,7 +5,7 @@ import { breakpoint, control } from "src/design-system/tokens"
 export const StyledWrapper = styled.header`
   width: 100%;
   margin: 0 auto;
-  padding: 2rem 0 2rem;
+  padding: 2.5rem 0 2.25rem;
   text-align: center;
   border-bottom: 1px solid var(--aq-border);
 
@@ -41,21 +41,21 @@ export const StyledWrapper = styled.header`
     }
 
     .breadcrumbLink {
-      color: var(--aq-muted);
+      color: var(--aq-accent-link, var(--aq-accent));
       font-weight: 500;
       text-decoration: none;
-      transition: color 120ms ease;
+      transition: color 150ms ease;
 
       &:hover {
-        color: var(--aq-accent-link, var(--aq-accent));
+        color: var(--aq-accent-hover, var(--aq-accent-link));
         text-decoration: underline;
         text-underline-offset: 3px;
       }
 
       &:focus-visible {
-        outline: 2px solid var(--aq-focus-ring);
+        outline: 1px solid var(--aq-focus-ring);
         outline-offset: 2px;
-        border-radius: 3px;
+        border-radius: var(--aq-radius-xs, 2.4px);
       }
 
       @media (pointer: coarse) {
@@ -66,7 +66,7 @@ export const StyledWrapper = styled.header`
     }
 
     .breadcrumbCurrent {
-      color: var(--aq-text-secondary);
+      color: var(--aq-accent-link, var(--aq-accent));
       font-weight: 600;
     }
   }
@@ -77,12 +77,12 @@ export const StyledWrapper = styled.header`
     justify-content: center;
     gap: 0.42rem;
     margin-bottom: 0.5rem;
-    color: var(--aq-muted);
+    color: var(--aq-accent-link, var(--aq-accent));
     font-family: var(--aq-font-mono);
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.4;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
   }
 
@@ -96,14 +96,14 @@ export const StyledWrapper = styled.header`
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
+      outline: 1px solid var(--aq-focus-ring);
       outline-offset: 2px;
-      border-radius: 3px;
+      border-radius: var(--aq-radius-xs, 2.4px);
     }
   }
 
   .headerDateList {
-    margin: 0 0 0.5rem;
+    margin: 0 0 0.625rem;
   }
 
   .headerDate {
@@ -114,7 +114,7 @@ export const StyledWrapper = styled.header`
     justify-content: center;
     column-gap: 0.25rem;
     row-gap: 0.125rem;
-    font-size: 1rem;
+    font-size: 0.875rem;
     line-height: 1.5rem;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
@@ -135,7 +135,7 @@ export const StyledWrapper = styled.header`
     font-size: 1.875rem;
     line-height: 2.25rem;
     letter-spacing: -0.025em;
-    font-weight: 800;
+    font-weight: 700;
     color: var(--aq-text);
     overflow-wrap: break-word;
     word-break: keep-all;
@@ -148,16 +148,16 @@ export const StyledWrapper = styled.header`
 
     @media (min-width: ${breakpoint.md}px) {
       font-size: 3rem;
-      line-height: 1.15;
+      line-height: 1.12;
     }
   }
 
   .deck {
     max-width: 42rem;
-    margin: 0.95rem auto 0;
-    color: var(--aq-text-secondary, var(--aq-muted));
+    margin: 1rem auto 0;
+    color: var(--aq-muted);
     font-size: 1.125rem;
-    line-height: 1.65;
+    line-height: 1.625;
     overflow-wrap: break-word;
     word-break: keep-all;
     text-wrap: pretty;
@@ -192,8 +192,8 @@ export const StyledWrapper = styled.header`
     height: 38px;
     border-radius: 9999px;
     overflow: hidden;
-    background: var(--aq-surface-elevated, var(--aq-surface));
-    box-shadow: inset 0 0 0 1px var(--aq-border-strong);
+    background: var(--aq-surface-subtle, var(--aq-surface));
+    box-shadow: inset 0 0 0 1px var(--aq-border);
 
     img {
       object-fit: cover;
@@ -273,26 +273,26 @@ export const StyledWrapper = styled.header`
     gap: 0.375rem;
     min-height: ${control.md}px;
     padding: 0 0.75rem;
-    border-radius: 0.375rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     border: 1px solid var(--aq-border);
     background: var(--aq-surface);
     color: var(--aq-text-secondary);
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
-    transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
 
     @media (hover: hover) {
       &:hover:not(:disabled) {
-        border-color: var(--aq-border-strong);
-        background: var(--aq-surface-subtle);
-        color: var(--aq-text);
+        border-color: var(--aq-accent-edge, var(--aq-accent));
+        background: var(--aq-accent-muted);
+        color: var(--aq-accent-link, var(--aq-accent));
       }
     }
 
     &[data-active="true"] {
-      border-color: var(--aq-accent);
-      background: var(--aq-surface-subtle);
+      border-color: var(--aq-accent-edge, var(--aq-accent));
+      background: var(--aq-accent-muted);
       color: var(--aq-accent-link, var(--aq-accent));
     }
 

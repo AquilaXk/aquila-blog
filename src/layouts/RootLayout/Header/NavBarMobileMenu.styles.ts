@@ -25,55 +25,59 @@ export const MobileMenuPanel = styled.div`
   z-index: ${zIndexes.mobileNavOverlay + 1};
   height: 100%;
   height: 100svh;
-  width: min(20rem, 80dvw, calc(100dvw - 24px));
+  width: min(20rem, 84dvw, calc(100dvw - 24px));
   background: var(--aq-surface);
   color: var(--aq-text);
   border-left: 1px solid var(--aq-border);
+  box-shadow: var(--aq-elev-2);
   pointer-events: auto;
   overflow: hidden;
 
   .mobileNavClose {
     position: fixed;
-    top: calc(1.75rem + env(safe-area-inset-top, 0px));
+    top: calc(0.75rem + env(safe-area-inset-top, 0px));
     right: max(1rem, env(safe-area-inset-right, 0px));
     z-index: ${zIndexes.mobileNavOverlay + 2};
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 4rem;
-    height: 4rem;
-    padding: 1rem;
-    border: 0;
-    border-radius: 0.5rem;
+    min-width: ${control.lg}px;
+    min-height: ${control.lg}px;
+    padding: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: var(--aq-radius-xs);
     background: transparent;
-    color: var(--aq-text);
+    color: var(--aq-text-secondary);
     cursor: pointer;
-    transition: color 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 
     &:hover {
-      color: var(--aq-accent-link, var(--aq-accent));
+      color: var(--aq-text);
+      background: var(--aq-surface-subtle);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     svg {
-      width: 1.5rem;
-      height: 1.5rem;
+      width: 1.25rem;
+      height: 1.25rem;
     }
   }
 
   .mobileNavList {
-    margin-top: 2rem;
+    margin-top: calc(3.75rem + env(safe-area-inset-top, 0px));
     display: flex;
-    height: 100%;
+    height: calc(100% - 3.75rem);
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
+    gap: 0.375rem;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0.5rem 2rem 3rem 3rem;
+    padding: 0.75rem 1.25rem 3rem;
     text-align: left;
   }
 
@@ -82,60 +86,67 @@ export const MobileMenuPanel = styled.div`
     display: inline-flex;
     align-items: center;
     gap: 0.625rem;
+    width: 100%;
     min-height: ${control.lg}px;
-    margin-bottom: 1rem;
-    padding: 0.5rem 1rem 0.5rem 0;
-    border: 0;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid transparent;
+    border-radius: var(--aq-radius-xs);
     background: transparent;
-    color: var(--aq-text);
-    font-size: 1.5rem;
-    line-height: 2rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
+    color: var(--aq-text-secondary);
+    font-size: 1.125rem;
+    line-height: 1.5;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     text-align: left;
     text-decoration: none;
     cursor: pointer;
-    transition: color 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 
     @media (hover: hover) {
       &:hover {
-        color: var(--aq-accent-link, var(--aq-accent));
+        color: var(--aq-text);
+        background: var(--aq-surface-subtle);
       }
     }
 
     &[aria-current="page"] {
-      color: var(--aq-accent-link, var(--aq-accent));
-      text-decoration: underline;
-      text-underline-offset: 0.3em;
-      text-decoration-thickness: 2px;
+      color: var(--aq-accent-link);
+      background: var(--aq-accent-muted);
+      border-color: var(--aq-accent-edge);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
-      border-radius: 0.375rem;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
   }
 
   .mobileNavDivider {
     width: 100%;
-    max-width: 16rem;
     height: 1px;
-    margin: 0.5rem 0 1.25rem;
+    margin: 0.625rem 0;
     background: var(--aq-border);
   }
 
   .mobileNavList button[data-ui="mobile-nav-search"],
   .mobileNavList button.mobileLangToggleBtn {
-    font-size: 1.125rem;
-    line-height: 1.625rem;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    color: var(--aq-text-secondary, var(--aq-text));
+    font-size: 1rem;
+    line-height: 1.5;
+    font-weight: 500;
+    border-color: var(--aq-border);
+    background: var(--aq-surface-subtle);
+    color: var(--aq-text);
+
+    &:hover {
+      border-color: var(--aq-accent-edge);
+      background: var(--aq-accent-muted);
+      color: var(--aq-accent-link);
+    }
 
     svg {
-      width: 20px;
-      height: 20px;
+      width: 18px;
+      height: 18px;
       flex-shrink: 0;
     }
   }

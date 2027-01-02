@@ -1,5 +1,5 @@
 import styled from "@emotion/styled"
-import { boxShadowColor, breakpoint } from "src/design-system/tokens"
+import { breakpoint } from "src/design-system/tokens"
 import { FEED_TAG_RAIL_CHIP_MAX_PX } from "./feedUiTokens"
 
 const FEED_POST_COLUMN_MAX_WIDTH_REM = 100
@@ -29,8 +29,8 @@ export const ExplorerCard = styled.section`
     color: var(--aq-text);
     font-size: 1.875rem;
     line-height: 2.25rem;
-    letter-spacing: -0.028em;
-    font-weight: 800;
+    letter-spacing: -0.025em;
+    font-weight: 700;
     text-wrap: balance;
 
     @media (min-width: ${breakpoint.sm}px) {
@@ -54,10 +54,10 @@ export const ExplorerCard = styled.section`
   .sortTrigger {
     min-height: 36px;
     border: 1px solid var(--aq-border-strong);
-    border-radius: 6px;
+    border-radius: var(--aq-radius-xs);
     background: var(--aq-surface);
     display: inline-flex;
-    color: var(--aq-muted);
+    color: var(--aq-text-secondary);
     align-items: center;
     justify-content: space-between;
     gap: 12px;
@@ -65,13 +65,14 @@ export const ExplorerCard = styled.section`
     padding: 0.375rem 10px;
     font-size: 0.875rem;
     line-height: 1.25rem;
-    font-weight: 600;
+    font-weight: 500;
     letter-spacing: 0;
     cursor: pointer;
     transition:
-      border-color 180ms cubic-bezier(0.215, 0.61, 0.355, 1),
-      color 180ms cubic-bezier(0.215, 0.61, 0.355, 1),
-      background-color 180ms cubic-bezier(0.215, 0.61, 0.355, 1);
+      border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+      color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+      background-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .sortTrigger:hover,
@@ -84,8 +85,9 @@ export const ExplorerCard = styled.section`
   .sortTrigger:focus-visible {
     border-color: var(--aq-accent);
     color: var(--aq-text);
-    outline: 2px solid var(--aq-focus-ring);
-    outline-offset: 2px;
+    outline: 1px solid var(--aq-focus-ring);
+    outline-offset: 0;
+    box-shadow: 0 0 0 4px var(--aq-focus-halo);
   }
 
   .sortChevron {
@@ -93,8 +95,8 @@ export const ExplorerCard = styled.section`
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    color: var(--aq-muted);
-    transition: transform 180ms cubic-bezier(0.215, 0.61, 0.355, 1);
+    color: var(--aq-text-secondary);
+    transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
     pointer-events: none;
   }
 
@@ -114,11 +116,11 @@ export const ExplorerCard = styled.section`
     right: 0;
     top: calc(100% + 4px);
     z-index: 20;
-    min-width: 140px;
+    min-width: 148px;
     border: 1px solid var(--aq-border);
-    border-radius: 8px;
+    border-radius: var(--aq-radius-xs);
     background: var(--aq-surface);
-    box-shadow: 0 8px 24px ${boxShadowColor.cardHover};
+    box-shadow: var(--aq-elev-1);
     padding: 4px;
     display: grid;
     gap: 2px;
@@ -128,9 +130,9 @@ export const ExplorerCard = styled.section`
     width: 100%;
     min-height: 32px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--aq-radius-xs);
     background: transparent;
-    color: var(--aq-text-secondary, var(--aq-muted));
+    color: var(--aq-text-secondary);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -140,12 +142,12 @@ export const ExplorerCard = styled.section`
     font-size: 0.875rem;
     font-weight: 500;
     cursor: pointer;
-    transition: background-color 0.12s ease, color 0.12s ease;
+    transition: background-color 150ms ease, color 150ms ease;
   }
 
   .sortCheck {
     flex-shrink: 0;
-    color: var(--aq-text);
+    color: var(--aq-accent-link);
   }
 
   .sortOption:hover,
@@ -157,13 +159,14 @@ export const ExplorerCard = styled.section`
   .sortOption:focus-visible {
     background: var(--aq-surface-subtle);
     color: var(--aq-text);
-    outline: 2px solid var(--aq-focus-ring);
-    outline-offset: -2px;
+    outline: 1px solid var(--aq-focus-ring);
+    outline-offset: -1px;
   }
 
   .sortOption[aria-selected="true"],
   .sortOption[data-selected="true"] {
-    color: var(--aq-text);
+    background: var(--aq-accent-muted);
+    color: var(--aq-accent-link);
     font-weight: 600;
   }
 
@@ -203,7 +206,7 @@ export const FeedBody = styled.section`
   --feed-post-column-max-width: ${FEED_POST_COLUMN_MAX_WIDTH_REM}rem;
   display: flex;
   align-items: flex-start;
-  gap: 4rem;
+  gap: 3rem;
   min-width: 0;
   overflow: visible;
   padding: 2rem 0 4.5rem;
@@ -221,7 +224,7 @@ export const FeedBody = styled.section`
   }
 
   @media (min-width: ${breakpoint.xl}px) {
-    gap: 6rem;
+    gap: 4.5rem;
   }
 
   @media (max-width: ${breakpoint.lg - 1}px) {
@@ -240,8 +243,10 @@ export const FeedBody = styled.section`
 `
 
 export const FilterContextBar = styled.div`
-  min-height: 1.8rem;
-  margin: 12px 0 0;
+  min-height: 2rem;
+  margin: 0 0 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--aq-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -254,7 +259,7 @@ export const FilterContextBar = styled.div`
     display: flex;
     align-items: center;
     flex-wrap: nowrap;
-    gap: 0.38rem;
+    gap: 0.5rem;
   }
 
   .contextActions {
@@ -265,9 +270,10 @@ export const FilterContextBar = styled.div`
   }
 
   .contextCount {
+    font-family: var(--aq-font-mono);
     font-size: 0.875rem;
-    color: var(--aq-text);
-    font-weight: 700;
+    color: var(--aq-accent-link);
+    font-weight: 600;
     letter-spacing: -0.015em;
     font-variant-numeric: tabular-nums;
   }
@@ -287,25 +293,27 @@ export const FilterContextBar = styled.div`
 
   .resetButton {
     flex: 0 0 auto;
-    min-height: 1.75rem;
+    min-height: 1.875rem;
     padding: 0 0.625rem;
-    border-radius: 4px;
-    border: 0;
-    background: var(--aq-surface-subtle);
-    color: var(--aq-text-secondary, var(--aq-muted));
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface);
+    color: var(--aq-text-secondary);
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
-    transition: color 0.125s ease-in, background-color 0.125s ease-in;
+    transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
 
     &:hover {
-      background: var(--aq-surface-elevated);
+      border-color: var(--aq-border-strong);
+      background: var(--aq-surface-subtle);
       color: var(--aq-text);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
   }
 
@@ -317,8 +325,8 @@ export const FilterContextBar = styled.div`
   }
 
   @media (max-width: 768px) {
-    margin-top: 0.5rem;
-    margin-bottom: 0;
+    margin-top: 0;
+    margin-bottom: 0.75rem;
 
     .contextCount {
       font-size: 0.875rem;

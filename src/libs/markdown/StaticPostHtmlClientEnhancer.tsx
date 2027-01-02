@@ -526,10 +526,10 @@ const LinkPreviewPopover = styled.div`
   z-index: ${zIndexes.hoverCard};
   width: min(320px, calc(100vw - 32px));
   padding: 0.85rem 0.95rem;
-  border-radius: 10px;
-  border: 1px solid ${({ theme }) => theme.colors.gray6};
-  background: ${({ theme }) => theme.publicDesign.readableSurface};
-  box-shadow: 0 12px 32px ${boxShadowColor.cardFloating};
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid var(--aq-border);
+  background: var(--aq-surface);
+  box-shadow: var(--aq-elev-2, 0 12px 32px ${boxShadowColor.cardFloating});
   pointer-events: auto;
 
   .popoverKicker {
@@ -538,7 +538,7 @@ const LinkPreviewPopover = styled.div`
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: ${({ theme }) => theme.colors.gray10};
+    color: var(--aq-accent-link, var(--aq-accent));
     margin-bottom: 0.25rem;
   }
 
@@ -547,7 +547,7 @@ const LinkPreviewPopover = styled.div`
     font-size: 1rem;
     font-weight: 600;
     line-height: 1.5;
-    color: ${({ theme }) => theme.colors.gray12};
+    color: var(--aq-text);
     margin-bottom: 0.25rem;
   }
 
@@ -555,7 +555,7 @@ const LinkPreviewPopover = styled.div`
     margin: 0 0 0.5rem;
     font-size: 0.875rem;
     line-height: 1.5;
-    color: ${({ theme }) => theme.colors.gray11};
+    color: var(--aq-text-secondary);
     display: -webkit-box;
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
@@ -569,6 +569,6 @@ const LinkPreviewPopover = styled.div`
     font-size: 0.75rem;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-    color: ${({ theme }) => theme.colors.gray10};
+    color: var(--aq-muted);
   }
 `

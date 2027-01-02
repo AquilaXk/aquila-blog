@@ -46,23 +46,24 @@ export default memo(InitialLoadErrorState)
 
 const StyledWrapper = styled.section`
   grid-column: 1 / -1;
-  border: 1px dashed ${({ theme }) => theme.colors.red6};
-  border-radius: 12px;
-  min-height: 11rem;
-  padding: 2rem 1.25rem;
+  border: 1px solid var(--aq-status-danger-edge);
+  border-radius: var(--aq-radius-md);
+  background: var(--aq-surface);
+  min-height: 12rem;
+  padding: 2.25rem 1.5rem;
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 0.6rem;
+  gap: 0.65rem;
   text-align: center;
 
   .initialLoadErrorIcon {
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: 10px;
-    background: ${({ theme }) => theme.colors.statusDangerSurface};
-    border: 1px solid ${({ theme }) => theme.colors.red6};
-    color: ${({ theme }) => theme.colors.red11};
+    width: 3rem;
+    height: 3rem;
+    border-radius: var(--aq-radius-sm);
+    background: var(--aq-status-danger-bg);
+    border: 1px solid var(--aq-status-danger-edge);
+    color: var(--aq-status-danger);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -70,7 +71,7 @@ const StyledWrapper = styled.section`
 
   h2 {
     margin: 0;
-    color: ${({ theme }) => theme.colors.red11};
+    color: var(--aq-status-danger);
     font-size: 1.125rem;
     font-weight: 600;
     line-height: 1.5;
@@ -81,24 +82,31 @@ const StyledWrapper = styled.section`
     max-width: 29rem;
     color: var(--aq-muted);
     font-size: 0.875rem;
-    line-height: 1.55;
+    line-height: 1.625;
   }
 
   button,
   .retryBtn {
-    min-height: 36px;
-    padding: 0 0.875rem;
-    border-radius: 6px;
-    border: 1px solid var(--aq-border-strong);
-    background: var(--aq-surface-elevated);
-    color: var(--aq-text);
+    margin-top: 0.25rem;
+    min-height: 40px;
+    padding: 0 1.125rem;
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid transparent;
+    background: var(--aq-accent);
+    color: var(--aq-on-accent);
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
+    transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 
     &:hover {
-      border-color: var(--aq-text);
-      background: var(--aq-surface-subtle);
+      background: var(--aq-accent-hover);
+    }
+
+    &:focus-visible {
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     @media (max-width: 820px), (pointer: coarse) {

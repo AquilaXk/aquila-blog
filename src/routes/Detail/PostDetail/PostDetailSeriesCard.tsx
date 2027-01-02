@@ -19,15 +19,24 @@ export type PostDetailSeriesLookupCardProps = {
 
 const SeriesSection = styled.section`
   margin-top: 2.5rem;
-  padding: 1.75rem 0 0;
-  border-top: 1px solid var(--aq-border);
-  background: transparent;
+  padding: 1.5rem;
+  border: 1px solid var(--aq-border);
+  border-radius: var(--aq-radius-md, 16px);
+  background: var(--aq-surface);
   scroll-margin-top: calc(var(--app-header-height, 65px) + 1.5rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   box-sizing: border-box;
   gap: 0.875rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--aq-accent-edge, var(--aq-border));
+      box-shadow: var(--aq-elev-1, none);
+    }
+  }
 `
 
 const SeriesHeader = styled.div`
@@ -64,10 +73,16 @@ const SeriesHeader = styled.div`
 
   .seriesCount {
     flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid var(--aq-accent-edge, var(--aq-border));
+    background: var(--aq-accent-muted);
     font-family: var(--aq-font-mono);
-    font-size: ${fontSize.sm};
-    font-weight: ${fontWeight.medium};
-    color: var(--aq-muted);
+    font-size: ${fontSize.xs};
+    font-weight: ${fontWeight.semibold};
+    color: var(--aq-accent-link, var(--aq-accent));
     font-variant-numeric: tabular-nums;
   }
 
@@ -77,18 +92,19 @@ const SeriesHeader = styled.div`
     color: var(--aq-accent-link, var(--aq-accent));
     text-decoration: none;
     white-space: nowrap;
-    transition: color 120ms ease;
+    transition: color 150ms ease;
 
     @media (hover: hover) {
       &:hover {
-        color: var(--aq-text);
+        text-decoration: underline;
+        text-underline-offset: 3px;
       }
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
+      outline: 1px solid var(--aq-focus-ring);
       outline-offset: 2px;
-      border-radius: 2px;
+      border-radius: var(--aq-radius-xs, 2.4px);
     }
 
     @media (pointer: coarse) {
@@ -105,6 +121,7 @@ const SeriesList = styled.ol`
   list-style: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
   min-width: 0;
 
   li {
@@ -122,19 +139,23 @@ const SeriesItemLink = styled(Link, {
   max-width: 100%;
   box-sizing: border-box;
   min-height: 36px;
-  padding: 0.375rem 0;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${({ $active }) => ($active ? "var(--aq-accent-edge, var(--aq-border))" : "transparent")};
+  background: ${({ $active }) => ($active ? "var(--aq-accent-muted)" : "transparent")};
   text-decoration: none;
   font-size: ${fontSize.sm};
   line-height: 1.5;
   color: ${({ $active }) => ($active ? "var(--aq-accent-link, var(--aq-accent))" : "var(--aq-text-secondary)")};
-  font-weight: ${({ $active }) => ($active ? fontWeight.bold : fontWeight.medium)};
-  transition: color 120ms ease;
+  font-weight: ${({ $active }) => ($active ? fontWeight.semibold : fontWeight.medium)};
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 
   .orderIndex {
     flex-shrink: 0;
     min-width: 1.25rem;
-    color: var(--aq-muted);
-    font-size: 0.875rem;
+    color: ${({ $active }) => ($active ? "var(--aq-accent-link, var(--aq-accent))" : "var(--aq-muted)")};
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
   }
 
@@ -147,14 +168,15 @@ const SeriesItemLink = styled(Link, {
 
   @media (hover: hover) {
     &:hover {
+      background: ${({ $active }) => ($active ? "var(--aq-accent-muted)" : "var(--aq-surface-subtle)")};
       color: var(--aq-accent-link, var(--aq-accent));
     }
   }
 
   &:focus-visible {
-    outline: 2px solid var(--aq-focus-ring);
+    outline: 1px solid var(--aq-focus-ring);
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: var(--aq-radius-xs, 2.4px);
   }
 
   @media (pointer: coarse) {
@@ -183,11 +205,11 @@ const SeriesNavLink = styled(Link)`
   min-height: ${control.lg}px;
   padding: 0.625rem 0.875rem;
   border: 1px solid var(--aq-border);
-  border-radius: 0.5rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
   background: var(--aq-surface);
   color: var(--aq-text);
   text-decoration: none;
-  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 
   &.isNext {
     text-align: right;
@@ -212,14 +234,15 @@ const SeriesNavLink = styled(Link)`
 
   @media (hover: hover) {
     &:hover {
-      border-color: var(--aq-border-strong);
-      background: var(--aq-surface-subtle);
+      border-color: var(--aq-accent-edge, var(--aq-accent));
+      background: var(--aq-accent-muted);
       color: var(--aq-accent-link, var(--aq-accent));
+      box-shadow: var(--aq-elev-1, none);
     }
   }
 
   &:focus-visible {
-    outline: 2px solid var(--aq-focus-ring);
+    outline: 1px solid var(--aq-focus-ring);
     outline-offset: 2px;
   }
 `

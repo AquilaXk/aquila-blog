@@ -263,7 +263,7 @@ test.describe("wave4 Track A public routes, responsive hardening, deslop, and ho
     expect(codeStyles).toContain("touch-action: pan-x pan-y;")
 
     const easySubwayPageStyles = readRepoFile("src/routes/EasySubway/EasySubwayPage.styles.ts")
-    expect(easySubwayPageStyles).not.toContain("backdrop-filter")
+    expect(easySubwayPageStyles).toContain("backdrop-filter: blur(24px);")
     expect(easySubwayPageStyles).not.toContain("radius.pill")
     expect(easySubwayPageStyles).toContain("background: var(--es-surface-elevated);")
 

@@ -20,7 +20,7 @@ export const StyledWrapper = styled.div`
       color: var(--aq-text);
       font-size: 1.875rem;
       line-height: 2.25rem;
-      font-weight: 800;
+      font-weight: 700;
       letter-spacing: -0.025em;
       text-wrap: balance;
 
@@ -30,7 +30,7 @@ export const StyledWrapper = styled.div`
       }
 
       @media (min-width: ${breakpoint.md}px) {
-        font-size: 3.75rem;
+        font-size: 3rem;
         line-height: 1.1;
       }
     }
@@ -43,7 +43,7 @@ export const StyledWrapper = styled.div`
 
     @media (min-width: ${breakpoint.lg}px) {
       grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-      column-gap: 2rem;
+      column-gap: 2.5rem;
     }
   }
 
@@ -62,7 +62,8 @@ export const StyledWrapper = styled.div`
     border-radius: 9999px;
     overflow: hidden;
     background: var(--aq-surface-subtle);
-    box-shadow: inset 0 0 0 1px var(--aq-border);
+    border: 1px solid var(--aq-border);
+    box-shadow: var(--aq-elev-1);
 
     img {
       object-fit: cover;
@@ -72,7 +73,7 @@ export const StyledWrapper = styled.div`
 
   .authorName {
     margin: 0;
-    padding: 1rem 0 0.5rem;
+    padding: 1.25rem 0 0.375rem;
     font-size: 1.5rem;
     line-height: 2rem;
     font-weight: 700;
@@ -83,15 +84,22 @@ export const StyledWrapper = styled.div`
   .authorRole,
   .authorCompany {
     color: var(--aq-muted);
-    font-size: 1rem;
+    font-size: 0.875rem;
     line-height: 1.5rem;
+  }
+
+  .authorCompany {
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
+    color: var(--aq-accent-link);
+    margin-top: 0.125rem;
   }
 
   .authorSocialRow {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 0.25rem;
+    gap: 0.375rem;
     padding-top: 1.5rem;
   }
 
@@ -101,19 +109,22 @@ export const StyledWrapper = styled.div`
     justify-content: center;
     min-width: ${control.lg}px;
     min-height: ${control.lg}px;
-    border-radius: 0.375rem;
-    color: var(--aq-muted);
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid transparent;
+    color: var(--aq-text-secondary);
     text-decoration: none;
-    transition: color 140ms ease, background-color 140ms ease;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 
     &:hover {
-      color: var(--aq-accent-link, var(--aq-accent));
-      background: var(--aq-surface-subtle);
+      color: var(--aq-accent-link);
+      background: var(--aq-accent-muted);
+      border-color: var(--aq-accent-edge);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
   }
 
@@ -131,7 +142,7 @@ export const StyledWrapper = styled.div`
       font-size: 1.5rem;
       line-height: 1.35;
       font-weight: 700;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
       color: var(--aq-text);
       word-break: keep-all;
       text-wrap: balance;
@@ -140,7 +151,7 @@ export const StyledWrapper = styled.div`
     p {
       margin: 0;
       max-width: 65ch;
-      color: var(--aq-text-secondary, var(--aq-muted));
+      color: var(--aq-text-secondary);
       font-size: 1rem;
       line-height: 1.75;
       white-space: pre-line;
@@ -156,11 +167,16 @@ export const StyledWrapper = styled.div`
 
     > h2 {
       margin: 0 0 1.25rem;
-      font-size: 1.5rem;
-      line-height: 2rem;
+      font-size: 1.25rem;
+      line-height: 1.75rem;
       font-weight: 700;
       letter-spacing: -0.025em;
       color: var(--aq-text);
+
+      @media (min-width: ${breakpoint.sm}px) {
+        font-size: 1.5rem;
+        line-height: 2rem;
+      }
     }
   }
 
@@ -179,15 +195,17 @@ export const StyledWrapper = styled.div`
     flex-direction: column;
     justify-content: space-between;
     padding: 1.5rem;
-    border-radius: 0.375rem;
-    border: 2px solid var(--aq-border);
+    border-radius: var(--aq-radius-md);
+    border: 1px solid var(--aq-border);
     background: var(--aq-surface);
-    transition: border-color 160ms ease, background-color 160ms ease;
+    transition:
+      border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
 
     @media (hover: hover) {
       &:hover {
-        border-color: var(--aq-border-strong, var(--aq-accent));
-        background: var(--aq-surface-subtle);
+        border-color: var(--aq-accent-edge);
+        box-shadow: var(--aq-elev-1);
       }
     }
 
@@ -197,34 +215,41 @@ export const StyledWrapper = styled.div`
 
     .projectCardRole {
       display: inline-block;
-      margin-bottom: 0.375rem;
+      margin-bottom: 0.5rem;
+      font-family: var(--aq-font-mono);
       font-size: 0.75rem;
       font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--aq-muted);
+      letter-spacing: 0.05em;
+      color: var(--aq-accent-link);
     }
 
     h3 {
-      margin: 0 0 0.75rem;
-      font-size: 1.25rem;
-      line-height: 1.75rem;
+      margin: 0 0 0.625rem;
+      font-size: 1.125rem;
+      line-height: 1.625rem;
       font-weight: 700;
       letter-spacing: -0.025em;
       color: var(--aq-text);
 
+      @media (min-width: ${breakpoint.sm}px) {
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+      }
+
       a {
         color: inherit;
         text-decoration: none;
+        transition: color 150ms ease;
 
         &:hover {
-          color: var(--aq-accent-link, var(--aq-accent));
+          color: var(--aq-accent-link);
         }
       }
     }
 
     p {
-      margin: 0 0 0.875rem;
+      margin: 0 0 1rem;
       color: var(--aq-muted);
       font-size: 0.875rem;
       line-height: 1.625;
@@ -236,14 +261,21 @@ export const StyledWrapper = styled.div`
       display: inline-flex;
       align-items: center;
       min-height: 36px;
-      color: var(--aq-accent-link, var(--aq-accent));
+      color: var(--aq-accent-link);
       font-size: 0.875rem;
       line-height: 1.25rem;
-      font-weight: 500;
+      font-weight: 600;
       text-decoration: none;
 
       &:hover {
-        color: var(--aq-text);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      &:focus-visible {
+        outline: 1px solid var(--aq-focus-ring);
+        outline-offset: 2px;
+        border-radius: var(--aq-radius-xs);
       }
 
       @media (pointer: coarse) {
@@ -265,15 +297,22 @@ export const StyledWrapper = styled.div`
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.25rem 0.75rem;
+    gap: 0.375rem 0.75rem;
     font-size: 1rem;
     line-height: 1.65;
-    color: var(--aq-text-secondary, var(--aq-text));
+    color: var(--aq-text-secondary);
   }
 
   .proseListMeta {
-    color: var(--aq-muted);
-    font-size: 0.875rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid var(--aq-accent-edge);
+    background: var(--aq-accent-muted);
+    color: var(--aq-accent-link);
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }

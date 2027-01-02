@@ -64,7 +64,8 @@ export const markdownContentTypography = (selector: string, theme: ThemeLike) =>
   ${selector} h4,
   ${selector} h5,
   ${selector} h6 {
-    letter-spacing: -0.02em;
+    color: var(--aq-text, ${theme.colors.gray12});
+    letter-spacing: -0.025em;
     margin-top: 1.75rem;
     margin-bottom: 0.75rem;
     font-weight: ${fontWeight.semibold};
@@ -124,25 +125,25 @@ export const markdownContentTypography = (selector: string, theme: ThemeLike) =>
   }
 
   ${selector} a {
-    color: ${theme.publicDesign.accent};
+    color: var(--aq-accent-link, ${theme.publicDesign.accent});
     text-decoration: underline;
-    text-underline-offset: 0.16em;
+    text-underline-offset: 3px;
     text-decoration-thickness: 0.08em;
     word-break: keep-all;
     overflow-wrap: break-word;
   }
 
   ${selector} a:hover {
-    color: ${theme.publicDesign.accentHover};
+    color: var(--aq-accent-hover, ${theme.publicDesign.accentHover});
   }
 
   ${selector} blockquote {
-    margin: 0.95rem 0;
-    padding: 0.12rem 0 0.12rem 1rem;
-    border-left: 4px solid ${theme.colors.gray7};
-    border-radius: 0;
-    color: ${theme.colors.gray11};
-    background: transparent;
+    margin: 1rem 0;
+    padding: 0.75rem 1.125rem;
+    border-left: 3px solid var(--aq-accent, ${theme.publicDesign.accent});
+    border-radius: 0 var(--aq-radius-xs, 2.4px) var(--aq-radius-xs, 2.4px) 0;
+    color: var(--aq-text-secondary, ${theme.colors.gray11});
+    background: var(--aq-surface-subtle, transparent);
     text-wrap: pretty;
   }
 
@@ -182,16 +183,16 @@ export const markdownContentTypography = (selector: string, theme: ThemeLike) =>
   ${selector} p > code,
   ${selector} blockquote > code,
   ${selector} .aq-inline-code {
-    border-radius: 0.42rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     padding: 0.14em 0.4em 0.16em;
     background: var(
-      --aq-inline-code-bg,
+      --aq-surface-subtle,
       ${theme.publicDesign.inlineCodeBg}
     );
-    color: var(--aq-inline-code-fg, ${theme.colors.gray12});
+    color: var(--aq-text, ${theme.colors.gray12});
     box-shadow: inset 0 0 0 1px
       var(
-        --aq-inline-code-border,
+        --aq-border,
         ${theme.publicDesign.inlineCodeBorder}
       );
     overflow-wrap: break-word;

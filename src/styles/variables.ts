@@ -1,41 +1,40 @@
 export const variables = {
   breakpoint: 960,
-  headerHeight: 60,
+  headerHeight: 64,
   paddingLg: 24,
   paddingMd: 20,
   widthLg: 1480,
   widthMd: 1280,
   navControl: {
     height: 40,
-    radius: 6,
-    fontSize: 1,
+    radius: 2.4,
+    fontSize: 0.875,
   },
   ui: {
     card: {
-      radius: 8,
-      radiusLg: 12,
+      radius: 12,
+      radiusLg: 16,
       borderWidth: 1,
       padding: 16,
       paddingLg: 20,
-      shadow: "0 8px 20px rgba(0, 0, 0, 0.18)",
-      shadowHover: "0 14px 28px rgba(0, 0, 0, 0.24)",
+      shadow: "0 12px 34px rgba(47, 30, 105, 0.06)",
+      shadowHover: "0 18px 46px rgba(47, 30, 105, 0.09)",
       /**
-       * 랜딩 표면의 플로팅 시각 요소(hero 스크린샷 카드, 폰 목업 패널) 전용 그림자.
-       * 카드 목록에 쓰는 `shadow`보다 훨씬 옅고 넓다 - 면을 띄우는 것이 목적이고 카드를 구획하는
-       * 것이 목적이 아니다. 그림자는 그 두 용도에만 쓴다.
+       * 랜딩 표면·포컬 패널·다이얼로그 전용 확산 그림자 (FileFairy --elev-2).
+       * 카드 목록의 elev-1보다 깊고 넓게 면을 띄운다.
        */
-      shadowFloating: "0 24px 48px rgba(0, 0, 0, 0.08)",
-      shadowFloatingDark: "0 28px 56px rgba(0, 0, 0, 0.45)",
+      shadowFloating: "0 24px 70px rgba(47, 30, 105, 0.11)",
+      shadowFloatingDark: "0 28px 56px rgba(24, 19, 42, 0.42)",
     },
     button: {
-      radius: 6,
+      radius: 2.4,
       radiusPill: 999,
       minHeight: 44,
       minHeightSm: 36,
       fontSize: 0.875,
     },
     field: {
-      radius: 6,
+      radius: 2.4,
       minHeight: 44,
       fontSize: 1,
     },

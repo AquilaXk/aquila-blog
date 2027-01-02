@@ -135,10 +135,10 @@ const SkipToMainLink = styled.a`
   align-items: center;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 0.375rem;
-  border: 2px solid ${({ theme }) => theme.colors.indigo8};
-  background: ${({ theme }) => theme.colors.gray12};
-  color: ${({ theme }) => theme.publicDesign.readableSurface};
+  border-radius: var(--aq-radius-xs);
+  border: 1px solid var(--aq-accent-edge);
+  background: var(--aq-text);
+  color: var(--aq-page-bg);
   font-size: 0.875rem;
   font-weight: 700;
   line-height: 1;
@@ -154,8 +154,9 @@ const SkipToMainLink = styled.a`
     clip: auto;
     clip-path: none;
     overflow: visible;
-    outline: 2px solid var(--aq-focus-ring);
-    outline-offset: 2px;
+    outline: 1px solid var(--aq-focus-ring);
+    outline-offset: 0;
+    box-shadow: 0 0 0 4px var(--aq-focus-halo);
   }
 `
 
@@ -195,19 +196,6 @@ const StyledMain = styled.main<{ $fullBleed?: boolean }>`
 const StandaloneShell = StyledMain.withComponent("div")
 
 const SiteFooterShell = styled.div`
-  margin: 0 auto;
-  box-sizing: border-box;
   width: 100%;
-  max-width: 64rem;
-  padding: 0 1rem 2rem;
-
-  @media (min-width: 640px) {
-    padding-left: 1.5rem;
-    padding-right: 1.5rem;
-  }
-
-  @media (min-width: 1280px) {
-    padding-left: 0;
-    padding-right: 0;
-  }
+  margin-top: auto;
 `

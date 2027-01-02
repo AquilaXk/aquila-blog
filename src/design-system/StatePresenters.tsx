@@ -1,8 +1,54 @@
+import { css, type Theme } from "@emotion/react"
 import styled from "@emotion/styled"
 import { type ReactNode } from "react"
 import { focusVisibleRing } from "./focusRing"
-import { boxShadowColor, editorialLabel, semanticColors } from "./tokens"
+import { editorialLabel, semanticColors } from "./tokens"
 import { duration, easing, respectReducedMotion } from "./motion"
+
+const stateActionButtonStyles = (theme: Theme) => css`
+  .actions button,
+  .actions a {
+    ${focusVisibleRing};
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border: 1px solid ${theme.publicDesign.border};
+    border-radius: var(--aq-radius-xs);
+    background: ${theme.publicDesign.surface};
+    color: ${theme.colors.gray12};
+    box-shadow: none;
+    font: inherit;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .actions a[data-tone="primary"],
+  .actions button[data-tone="primary"] {
+    border-color: transparent;
+    background: ${theme.publicDesign.accent};
+    color: ${theme.colors.accentControlText};
+  }
+
+  .actions button:hover,
+  .actions a:hover {
+    border-color: ${theme.publicDesign.accentEdge};
+    background: ${theme.publicDesign.accentMuted};
+    color: ${theme.publicDesign.accentLink};
+  }
+
+  .actions a[data-tone="primary"]:hover,
+  .actions button[data-tone="primary"]:hover {
+    border-color: transparent;
+    background: ${theme.publicDesign.accentHover};
+    color: ${theme.colors.accentControlText};
+  }
+`
 
 const skeletonPulse = `
   @keyframes aq-skeleton-pulse {
@@ -114,7 +160,7 @@ const ErrorStateShell = styled.section`
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: ${({ theme }) => theme.colors.gray11};
+    color: ${({ theme }) => theme.publicDesign.accentLink};
 
     @media (min-width: 768px) {
       border-right: 2px solid ${({ theme }) => theme.publicDesign.border};
@@ -132,8 +178,9 @@ const ErrorStateShell = styled.section`
   h1 {
     margin: 0 0 1rem;
     font-size: 1.25rem;
-    line-height: 1.5;
+    line-height: 1.4;
     font-weight: 700;
+    letter-spacing: -0.025em;
     color: ${({ theme }) => theme.colors.gray12};
 
     @media (min-width: 768px) {
@@ -154,6 +201,7 @@ const ErrorStateShell = styled.section`
     color: ${({ theme }) => theme.colors.gray10};
     font-size: 0.875rem;
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
 
   .actions {
@@ -162,44 +210,7 @@ const ErrorStateShell = styled.section`
     gap: 0.75rem;
   }
 
-  .actions button,
-  .actions a {
-    ${focusVisibleRing};
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 44px;
-    padding: 0.5rem 1rem;
-    border: 1px solid ${({ theme }) => theme.publicDesign.border};
-    border-radius: 0.5rem;
-    background: ${({ theme }) => theme.publicDesign.surface};
-    color: ${({ theme }) => theme.colors.gray12};
-    box-shadow: 0 1px 2px ${boxShadowColor.cardSubtle};
-    font: inherit;
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-    font-weight: 500;
-    text-decoration: none;
-    cursor: pointer;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
-  }
-
-  .actions a[data-tone="primary"] {
-    border-color: transparent;
-    background: ${({ theme }) => theme.publicDesign.accent};
-    color: ${({ theme }) => theme.colors.accentControlText};
-  }
-
-  .actions button:hover,
-  .actions a:hover {
-    border-color: ${({ theme }) => theme.publicDesign.borderStrong};
-    background: ${({ theme }) => theme.publicDesign.surfaceElevated};
-  }
-
-  .actions a[data-tone="primary"]:hover {
-    border-color: transparent;
-    background: ${({ theme }) => theme.publicDesign.accentHover};
-  }
+  ${({ theme }) => stateActionButtonStyles(theme)}
 `
 
 export type EmptyStateProps = {
@@ -229,7 +240,7 @@ const EmptyStateShell = styled.section`
   gap: 0.75rem;
   padding: 2.5rem 1.5rem;
   border: 1px dashed ${({ theme }) => semanticColors(theme).border};
-  border-radius: 12px;
+  border-radius: var(--aq-radius-md);
   background: ${({ theme }) => semanticColors(theme).surface};
   color: ${({ theme }) => semanticColors(theme).textPrimary};
 
@@ -238,14 +249,15 @@ const EmptyStateShell = styled.section`
     align-items: center;
     justify-content: center;
     padding: 0.25rem 0.65rem;
-    border-radius: 0.25rem;
-    background: ${({ theme }) => semanticColors(theme).surfaceMuted};
+    border: 1px solid ${({ theme }) => semanticColors(theme).accentEdge};
+    border-radius: var(--aq-radius-xs);
+    background: ${({ theme }) => semanticColors(theme).accentSurface};
     font-family: ${editorialLabel.fontFamily};
     font-size: ${editorialLabel.fontSize};
     font-weight: ${editorialLabel.fontWeight};
     letter-spacing: ${editorialLabel.letterSpacing};
     text-transform: ${editorialLabel.textTransform};
-    color: ${({ theme }) => semanticColors(theme).textMuted};
+    color: ${({ theme }) => semanticColors(theme).accentLink};
   }
 
   h2 {
@@ -253,7 +265,7 @@ const EmptyStateShell = styled.section`
     font-size: 1.125rem;
     line-height: 1.35;
     font-weight: 600;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.025em;
   }
 
   p {
@@ -271,4 +283,6 @@ const EmptyStateShell = styled.section`
     gap: 0.55rem;
     margin-top: 0.25rem;
   }
+
+  ${({ theme }) => stateActionButtonStyles(theme)}
 `

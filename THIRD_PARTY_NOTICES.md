@@ -1,8 +1,15 @@
 # Third-Party Notices
 
-This repository includes code and assets from the following open-source projects, used in compliance with their respective MIT, ISC, and Apache-2.0 license terms.
+This repository includes code and assets from the following open-source projects, used in compliance with their respective MIT, ISC, Apache-2.0, and SIL OFL 1.1 license terms.
 
 ---
+
+## Pretendard Variable (Subset Web Font)
+
+- Repository: https://github.com/orioncactus/pretendard (v1.3.9)
+- Copyright: Copyright (c) 2021, Kil Hyung-jin, with Reserved Font Name `Pretendard`
+- Usage: Modified Latin/punctuation/arrow variable subset (`public/fonts/AquilaSans-latin.woff2`, weights 400–700) loaded under the non-reserved font family name `AquilaSans` in `src/styles/ThemeProvider.tsx` and preloaded in `src/pages/_document.tsx` in compliance with OFL 1.1 Clause 3. Full license text is vendored at `public/fonts/Pretendard-OFL.txt`.
+- License: SIL Open Font License, Version 1.1 (https://scripts.sil.org/OFL)
 
 ## Lucide Icons
 

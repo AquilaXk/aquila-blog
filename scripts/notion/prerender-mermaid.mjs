@@ -208,6 +208,7 @@ export const prerenderMermaidDiagrams = async ({
   postsDir = DEFAULT_POSTS_DIR,
   cachePath = DEFAULT_CACHE_PATH,
   pruneUnused = true,
+  executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim() || undefined,
 } = {}) => {
   const uniqueSources = new Map()
   if (fs.existsSync(postsDir)) {
@@ -243,7 +244,10 @@ export const prerenderMermaidDiagrams = async ({
     let browser = null
     try {
       const { chromium } = await import("@playwright/test")
-      browser = await chromium.launch({ headless: true })
+      browser = await chromium.launch({
+        headless: true,
+        ...(executablePath ? { executablePath } : {}),
+      })
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
       const page = await context.newPage()
       await page.setContent("<!doctype html><html><body><div id='stage'></div></body></html>")

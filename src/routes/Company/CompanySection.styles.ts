@@ -50,23 +50,20 @@ export const StatCell = styled.div`
   }
 
   .statEyebrow {
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.4;
-    color: ${light.inkMuted};
+    color: ${light.accentText};
   }
 
   .statValue {
     font-size: clamp(1.875rem, 3.2vw, 2.25rem);
     line-height: 1.08;
-    font-weight: 600;
-    letter-spacing: -0.03em;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
-    background: linear-gradient(to right, ${light.inkPrimary}, ${light.indigoAccent});
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: ${light.inkPrimary};
   }
 
   dd {
@@ -101,10 +98,10 @@ export const BentoCard = styled.article<{ $wide?: boolean }>`
   gap: 0.75rem;
   overflow: hidden;
   padding: 1.5rem;
-  border-radius: 1rem;
+  border-radius: var(--aq-radius-md, 16px);
   border: 1px solid ${light.border};
   background: ${light.surface};
-  box-shadow: ${light.bentoShadow};
+  box-shadow: none;
   grid-column: ${({ $wide }) => ($wide ? "span 2" : "span 1")};
   transition: border-color 180ms ease, box-shadow 180ms ease;
 
@@ -131,7 +128,7 @@ export const BentoCard = styled.article<{ $wide?: boolean }>`
 
   &:hover {
     border-color: ${light.borderBrand};
-    box-shadow: ${light.cardShadowXl};
+    box-shadow: ${light.elev1};
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -158,16 +155,16 @@ export const BentoIconBox = styled.span`
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.625rem;
-  height: 2.625rem;
-  border-radius: 0.75rem;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
   border: 1px solid ${light.borderBrand};
   background: ${light.surfaceBrand};
-  color: ${light.onSignature};
+  color: ${light.accentText};
 `
 
 export const BentoTag = styled.span`
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-family: var(--aq-font-mono);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -262,10 +259,10 @@ export const ComparisonCard = styled.div<{ $highlighted?: boolean }>`
   position: relative;
   overflow: hidden;
   padding: 1.75rem;
-  border-radius: 1.25rem;
+  border-radius: var(--aq-radius-md, 16px);
   background: ${light.surface};
   border: 1px solid ${({ $highlighted }) => ($highlighted ? light.borderBrand : light.border)};
-  box-shadow: ${({ $highlighted }) => ($highlighted ? light.bentoShadow : light.cardShadowSm)};
+  box-shadow: ${({ $highlighted }) => ($highlighted ? light.elev1 : "none")};
   transition: border-color 180ms ease, box-shadow 180ms ease;
 
   &::before {
@@ -291,6 +288,7 @@ export const ComparisonCard = styled.div<{ $highlighted?: boolean }>`
 
   &:hover {
     border-color: ${light.borderBrand};
+    box-shadow: ${light.elev1};
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -306,7 +304,7 @@ export const ComparisonCard = styled.div<{ $highlighted?: boolean }>`
     justify-content: space-between;
     gap: 0.5rem;
     padding-bottom: 1rem;
-    border-bottom: 1px solid ${light.gridBorder};
+    border-bottom: 1px solid ${light.border};
   }
 
   h3 {
@@ -317,12 +315,13 @@ export const ComparisonCard = styled.div<{ $highlighted?: boolean }>`
   }
 
   .cardTag {
-    padding: 0.1875rem 0.625rem;
-    border-radius: 9999px;
-    background: ${({ $highlighted }) => ($highlighted ? light.surfaceBrand : light.surfaceScaffold)};
+    padding: 0.1875rem 0.5rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid ${({ $highlighted }) => ($highlighted ? light.borderBrand : light.border)};
+    background: ${({ $highlighted }) => ($highlighted ? light.surfaceBrand : light.surfaceSubtle)};
     font-size: 0.75rem;
     font-weight: 600;
-    color: ${({ $highlighted }) => ($highlighted ? light.onSignature : light.inkMuted)};
+    color: ${({ $highlighted }) => ($highlighted ? light.accentText : light.inkSecondary)};
   }
 
   ul {
@@ -345,7 +344,7 @@ export const ComparisonCard = styled.div<{ $highlighted?: boolean }>`
   .itemIcon {
     flex-shrink: 0;
     margin-top: 2px;
-    color: ${({ $highlighted }) => ($highlighted ? light.accent : light.indigoAccent)};
+    color: ${light.accentText};
   }
 `
 

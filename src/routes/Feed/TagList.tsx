@@ -242,12 +242,13 @@ export default memo(TagList)
 const StyledWrapper = styled.div`
   min-width: 0;
   scroll-margin-top: calc(var(--app-header-height, 65px) + 12px);
-  border-radius: 0.25rem;
+  border-radius: var(--aq-radius-xs);
   transition: outline-color 180ms ease, background-color 180ms ease;
 
   &[data-topics-highlighted="true"] {
-    outline: 2px solid var(--aq-focus-ring);
+    outline: 1px solid var(--aq-focus-ring);
     outline-offset: 4px;
+    box-shadow: 0 0 0 4px var(--aq-focus-halo);
     background: var(--aq-surface-subtle);
   }
 
@@ -278,49 +279,62 @@ const StyledWrapper = styled.div`
   }
 
   .allPostsButton {
+    width: 100%;
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    justify-content: space-between;
+    gap: 0.5rem;
     padding: 0.25rem 0.75rem;
-    border: 0;
+    min-height: 36px;
+    border: 1px solid transparent;
+    border-radius: var(--aq-radius-xs);
     background: transparent;
-    color: var(--aq-text);
+    color: var(--aq-muted);
     font-size: 0.875rem;
     line-height: 1.25rem;
-    font-weight: 700;
+    font-weight: 500;
     text-align: left;
     cursor: pointer;
     flex-shrink: 0;
-    transition: color 120ms ease;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
 
     &[data-active="true"] {
-      color: var(--aq-accent-link, var(--aq-accent));
+      background: var(--aq-accent-muted);
+      border-color: var(--aq-accent-edge);
+      color: var(--aq-accent-link);
+      font-weight: 600;
       cursor: default;
     }
 
     @media (hover: hover) {
       &:hover:not([data-active="true"]) {
-        color: var(--aq-accent-link, var(--aq-accent));
+        background: var(--aq-surface-subtle);
+        color: var(--aq-text);
       }
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
-      border-radius: 0.25rem;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     .allCount {
-      font-weight: 600;
+      font-family: var(--aq-font-mono);
+      font-size: 0.75rem;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: inherit;
-      opacity: 0.82;
+      opacity: 0.85;
     }
   }
 
   .desktopList {
     list-style: none;
-    margin: 0.35rem 0 0;
+    margin: 0.375rem 0 0;
     padding: 0;
     flex: 1 1 auto;
     min-height: 0;
@@ -337,19 +351,20 @@ const StyledWrapper = styled.div`
   }
 
   .desktopList li {
-    margin: 0.75rem 0;
+    margin: 0.25rem 0;
     min-width: 0;
   }
 
   .desktopList button {
     width: 100%;
     display: flex;
-    align-items: baseline;
-    justify-content: flex-start;
-    gap: 0.35rem;
-    padding: 0.5rem 0.75rem;
-    border: 0;
-    border-radius: 0.25rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    min-height: 36px;
+    border: 1px solid transparent;
+    border-radius: var(--aq-radius-xs);
     background: transparent;
     color: var(--aq-muted);
     font-size: 0.875rem;
@@ -357,22 +372,29 @@ const StyledWrapper = styled.div`
     font-weight: 500;
     text-align: left;
     cursor: pointer;
-    transition: color 120ms ease;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
 
     @media (hover: hover) {
-      &:hover {
-        color: var(--aq-accent-link, var(--aq-accent));
+      &:hover:not([data-active="true"]) {
+        background: var(--aq-surface-subtle);
+        color: var(--aq-text);
       }
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 1px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     &[data-active="true"] {
-      color: var(--aq-accent-link, var(--aq-accent));
-      font-weight: 700;
+      background: var(--aq-accent-muted);
+      border-color: var(--aq-accent-edge);
+      color: var(--aq-accent-link);
+      font-weight: 600;
     }
 
     .name {
@@ -384,34 +406,39 @@ const StyledWrapper = styled.div`
 
     .count {
       flex-shrink: 0;
+      font-family: var(--aq-font-mono);
+      font-size: 0.75rem;
       font-variant-numeric: tabular-nums;
+      opacity: 0.85;
     }
   }
 
   .toggleButton {
     margin-top: 0.5rem;
-    min-height: 32px;
-    border: 0;
+    min-height: 36px;
+    border: 1px solid transparent;
+    border-radius: var(--aq-radius-xs);
     background: transparent;
     color: var(--aq-muted);
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 500;
     text-align: left;
     padding: 0.25rem 0.75rem;
     cursor: pointer;
     flex-shrink: 0;
-    transition: color 120ms ease;
+    transition: background-color 150ms ease, color 150ms ease;
 
     @media (hover: hover) {
       &:hover {
-        color: var(--aq-accent-link, var(--aq-accent));
+        background: var(--aq-surface-subtle);
+        color: var(--aq-text);
       }
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
-      border-radius: 0.25rem;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
   }
 
@@ -420,26 +447,27 @@ const StyledWrapper = styled.div`
     align-items: center;
     gap: 0.3rem;
     margin-top: 0.75rem;
-    padding: 0.5rem 0.75rem 0.25rem;
+    padding: 0.625rem 0.75rem 0.25rem;
     border-top: 1px solid var(--aq-border);
-    color: var(--aq-muted);
+    color: var(--aq-accent-link);
     font-size: 0.75rem;
     line-height: 1.25rem;
     font-weight: 600;
     text-decoration: none;
     flex-shrink: 0;
-    transition: color 120ms ease;
+    transition: color 150ms ease;
 
     @media (hover: hover) {
       &:hover {
-        color: var(--aq-accent-link, var(--aq-accent));
+        text-decoration: underline;
+        text-underline-offset: 3px;
       }
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
+      outline: 1px solid var(--aq-focus-ring);
       outline-offset: 2px;
-      border-radius: 0.25rem;
+      border-radius: var(--aq-radius-xs);
     }
   }
 
@@ -465,41 +493,47 @@ const StyledWrapper = styled.div`
   .chipRail button {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 0.35rem;
     min-height: ${MOBILE_TOUCH_TARGET_MIN_PX}px;
     padding: 0.25rem 0.75rem;
-    border-radius: 0.25rem;
+    border-radius: var(--aq-radius-xs);
     border: 1px solid var(--aq-border);
     background: var(--aq-surface);
-    color: var(--aq-muted);
+    color: var(--aq-text-secondary);
     font-size: 0.875rem;
     font-weight: 500;
     cursor: pointer;
     transition:
-      border-color 120ms ease,
-      color 120ms ease;
+      border-color 150ms ease,
+      background-color 150ms ease,
+      color 150ms ease;
 
     @media (hover: hover) {
-      &:hover {
-        border-color: var(--aq-border-strong);
+      &:hover:not([data-active="true"]) {
+        border-color: var(--aq-accent-edge);
+        background: var(--aq-surface-subtle);
         color: var(--aq-text);
       }
     }
 
     &[data-active="true"] {
-      border-color: var(--aq-accent);
-      background: var(--aq-surface-subtle);
-      color: var(--aq-accent-link, var(--aq-accent));
-      font-weight: 700;
+      border-color: var(--aq-accent-edge);
+      background: var(--aq-accent-muted);
+      color: var(--aq-accent-link);
+      font-weight: 600;
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     .count {
+      font-family: var(--aq-font-mono);
+      font-size: 0.75rem;
       font-variant-numeric: tabular-nums;
+      opacity: 0.85;
     }
   }
 
@@ -513,8 +547,8 @@ const StyledWrapper = styled.div`
     gap: 0.25rem;
     min-height: ${MOBILE_TOUCH_TARGET_MIN_PX}px;
     padding: 0.25rem 0.65rem;
-    border-radius: 0.25rem;
-    color: var(--aq-accent-link, var(--aq-accent));
+    border-radius: var(--aq-radius-xs);
+    color: var(--aq-accent-link);
     font-size: 0.875rem;
     font-weight: 600;
     text-decoration: none;
@@ -527,7 +561,7 @@ const StyledWrapper = styled.div`
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
+      outline: 1px solid var(--aq-focus-ring);
       outline-offset: 2px;
     }
   }

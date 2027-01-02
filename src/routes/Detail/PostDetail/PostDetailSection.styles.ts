@@ -16,8 +16,9 @@ export const mobileTocStyles = css`
       z-index: 20;
       margin: 0 0 1.5rem;
       border: 1px solid var(--aq-border);
-      border-radius: 0.5rem;
+      border-radius: var(--aq-radius-xs, 2.4px);
       background: var(--aq-surface);
+      box-shadow: var(--aq-elev-1, none);
     }
 
     .mobileTocSummary {
@@ -83,20 +84,27 @@ export const mobileTocStyles = css`
 
     .mobileTocDepthToggle {
       border: 1px solid var(--aq-border);
-      border-radius: 0.375rem;
+      border-radius: var(--aq-radius-xs, 2.4px);
       background: var(--aq-surface);
       color: var(--aq-text-secondary);
       font-size: 0.75rem;
-      font-weight: 600;
+      font-weight: 500;
       min-height: ${control.lg}px;
       min-width: ${control.lg}px;
       padding: 0 0.65rem;
       cursor: pointer;
+      transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+
+      &:hover {
+        border-color: var(--aq-accent-edge, var(--aq-accent));
+        background: var(--aq-accent-muted);
+        color: var(--aq-accent-link, var(--aq-accent));
+      }
     }
 
     .mobileTocList {
       margin: 0;
-      padding: 0 0.5rem 0.5rem;
+      padding: 0.35rem 0.5rem 0.5rem;
       list-style: none;
       border-top: 1px solid var(--aq-border);
       max-height: min(52dvh, 360px);
@@ -104,7 +112,9 @@ export const mobileTocStyles = css`
     }
 
     .mobileTocList li {
-      margin: 0;
+      margin: 0 0 0 0.25rem;
+      border-left: 1px solid var(--aq-border);
+      padding-left: 0.5rem;
       min-width: 0;
     }
 
@@ -127,9 +137,9 @@ export const mobileTocStyles = css`
       box-sizing: border-box;
       padding: 0.5rem 0.55rem;
       border: 0;
-      border-radius: 0.375rem;
+      border-radius: var(--aq-radius-xs, 2.4px);
       background: transparent;
-      color: var(--aq-text-secondary);
+      color: var(--aq-muted);
       font-size: 0.875rem;
       line-height: 1.4;
       text-align: left;
@@ -138,14 +148,19 @@ export const mobileTocStyles = css`
       white-space: normal;
       overflow-wrap: break-word;
       word-break: keep-all;
-      transition: background-color 140ms ease, color 140ms ease;
+      transition: background-color 150ms ease, color 150ms ease;
+
+      &:hover {
+        color: var(--aq-text);
+        background: var(--aq-surface-subtle);
+      }
     }
 
     .mobileTocList a[data-active="true"],
     .mobileTocList button[data-active="true"] {
-      background: var(--aq-surface-subtle);
+      background: var(--aq-accent-muted);
       color: var(--aq-accent-link, var(--aq-accent));
-      font-weight: 700;
+      font-weight: 600;
     }
   }
 `
@@ -170,12 +185,19 @@ export const MobileSummaryBar = styled.div`
       align-items: center;
       justify-content: center;
       padding: 0;
-      border-radius: 6px;
+      border-radius: var(--aq-radius-xs, 2.4px);
       border: 1px solid var(--aq-border);
       background: var(--aq-surface);
       color: var(--aq-text-secondary);
       box-shadow: none;
       cursor: pointer;
+      transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+
+      &:hover:not(:disabled) {
+        border-color: var(--aq-accent-edge, var(--aq-accent));
+        background: var(--aq-accent-muted);
+        color: var(--aq-accent-link, var(--aq-accent));
+      }
 
       &:disabled {
         cursor: default;
@@ -184,9 +206,9 @@ export const MobileSummaryBar = styled.div`
     }
 
     button[data-active="true"] {
-      border-color: var(--aq-accent);
-      background: var(--aq-surface);
-      color: var(--aq-accent-link);
+      border-color: var(--aq-accent-edge, var(--aq-accent));
+      background: var(--aq-accent-muted);
+      color: var(--aq-accent-link, var(--aq-accent));
     }
 
     button span,
@@ -215,7 +237,7 @@ export const MobileSummaryBar = styled.div`
       align-items: center;
       justify-content: center;
       gap: 6px;
-      border-radius: 6px;
+      border-radius: var(--aq-radius-xs, 2.4px);
       border: 1px solid var(--aq-border);
       background: var(--aq-surface);
       color: var(--aq-text-secondary);
@@ -223,9 +245,16 @@ export const MobileSummaryBar = styled.div`
       font-size: ${fontSize.xs};
       font-weight: ${fontWeight.semibold};
       text-decoration: none;
+      transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+
+      &:hover {
+        border-color: var(--aq-accent-edge, var(--aq-accent));
+        background: var(--aq-accent-muted);
+        color: var(--aq-accent-link, var(--aq-accent));
+      }
 
       &:focus-visible {
-        outline: 2px solid var(--aq-focus-ring);
+        outline: 1px solid var(--aq-focus-ring);
         outline-offset: 2px;
       }
     }
@@ -252,14 +281,12 @@ export const RelatedSection = styled.section`
     list-style: none;
     margin: 0;
     padding: 0;
+    display: grid;
+    gap: 0.75rem;
   }
 
   li {
     min-width: 0;
-  }
-
-  li + li a {
-    border-top: 1px solid var(--aq-border);
   }
 
   li a {
@@ -268,13 +295,18 @@ export const RelatedSection = styled.section`
     align-items: center;
     gap: 20px;
     min-width: 0;
-    padding: 18px 0;
+    padding: 1.125rem 1.25rem;
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-md, 16px);
+    background: var(--aq-surface);
     color: var(--aq-text);
     text-decoration: none;
-    transition: color 0.18s cubic-bezier(0.215, 0.61, 0.355, 1);
+    transition: border-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
 
     @media (hover: hover) and (pointer: fine) {
       &:hover {
+        border-color: var(--aq-accent-edge, var(--aq-accent));
+        box-shadow: var(--aq-elev-1, none);
         color: var(--aq-accent-link, var(--aq-accent));
 
         .relatedArrow {

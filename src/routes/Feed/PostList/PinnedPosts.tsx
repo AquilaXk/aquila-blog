@@ -31,25 +31,32 @@ export default memo(PinnedPosts)
 
 const StyledWrapper = styled.div`
   position: relative;
+  margin-bottom: 1.5rem;
+
   .wrapper {
     display: flex;
     margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
     justify-content: space-between;
     align-items: center;
     border-bottom: 1px solid var(--aq-border);
   }
+
   .header {
     display: flex;
-    margin-top: 0.5rem;
-    margin-bottom: 0.5rem;
-    gap: 0.25rem;
+    margin: 0.5rem 0 0;
+    gap: 0.375rem;
     align-items: center;
+    color: var(--aq-text);
     font-size: ${typeScale.cardTitle.size};
     line-height: ${typeScale.cardTitle.line};
     font-weight: ${typeScale.cardTitle.weight};
     letter-spacing: -0.025em;
   }
+
   .list {
-    margin: 0.5rem 0;
+    display: grid;
+    gap: 1rem;
+    margin: 0.75rem 0 0;
   }
 `

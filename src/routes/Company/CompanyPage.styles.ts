@@ -5,15 +5,16 @@ import { breakpoint, control } from "src/design-system/tokens"
 export const CompanySurface = styled.div`
   position: relative;
   min-height: 100vh;
-  background: ${light.surface};
+  background: ${light.surfaceScaffold};
   color: ${light.inkPrimary};
   font-family: var(--aq-font-sans, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif);
   line-height: 1.5;
 
   a:focus-visible,
   button:focus-visible {
-    outline: 2px solid var(--aq-focus-ring);
-    outline-offset: 3px;
+    outline: 1px solid var(--aq-focus-ring);
+    outline-offset: 0;
+    box-shadow: 0 0 0 4px var(--aq-focus-halo);
   }
 `
 
@@ -22,12 +23,15 @@ export const SurfaceHeader = styled.header`
   top: 0;
   z-index: 40;
   width: 100%;
-  border-bottom: 1px solid transparent;
-  background: ${light.surface};
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  border-bottom: 1px solid ${light.border};
+  background: ${light.surfaceGlass};
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 
   &.scrolled {
-    border-bottom-color: ${light.gridBorder};
+    background: ${light.surfaceGlassElevated};
+    border-bottom-color: ${light.border};
     box-shadow: ${light.cardShadowSm};
   }
 `
@@ -103,18 +107,26 @@ export const NavLink = styled.a`
   display: inline-flex;
   align-items: center;
   min-height: ${control.sm}px;
-  padding: 0.375rem 0.9375rem;
-  border-radius: 9999px;
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid transparent;
   color: ${light.inkSecondary};
   font-size: 0.875rem;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
-  transition: color 140ms ease, background-color 140ms ease;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
 
   &:hover {
-    background: ${light.surfaceScaffold};
+    background: ${light.surfaceSubtle};
     color: ${light.inkPrimary};
+  }
+
+  &[aria-current="page"] {
+    background: ${light.surfaceBrand};
+    border-color: ${light.borderBrand};
+    color: ${light.accentText};
+    font-weight: 600;
   }
 
   @media (max-width: ${breakpoint.md - 1}px) {
@@ -136,18 +148,18 @@ export const HeaderAction = styled.a`
   align-items: center;
   gap: 0.375rem;
   min-height: 2.375rem;
-  padding: 0 1rem;
-  border-radius: 9999px;
+  padding: 0 0.875rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
   background: ${light.inkPrimary};
-  color: ${light.surface};
+  color: ${light.surfaceScaffold};
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
   transition: background-color 140ms ease;
 
   &:hover {
-    background: ${light.accentPressed};
+    background: ${light.invertedHover};
   }
 
   @media (max-width: ${breakpoint.md - 1}px) {
@@ -164,11 +176,11 @@ export const HeaderAction = styled.a`
 export const GridBand = styled.section<{ $muted?: boolean; $lines?: boolean }>`
   position: relative;
   width: 100%;
-  border-bottom: 1px solid ${light.gridBorder};
+  border-bottom: 1px solid ${light.border};
   padding: 0 1.5rem;
   overflow-x: clip;
   scroll-margin-top: calc(var(--app-header-height, 4.25rem) + 0.5rem);
-  background-color: ${({ $muted }) => ($muted ? light.surfaceScaffold : light.surface)};
+  background-color: ${({ $muted }) => ($muted ? light.surfaceSubtle : light.surfaceScaffold)};
 
   @media (max-width: ${breakpoint.md - 1}px) {
     padding: 0 1rem;
@@ -202,7 +214,7 @@ export const HeroWash = styled.div`
     transform: translate(-50%, -50%);
     background: ${light.heroWashBg};
     filter: blur(88px);
-    opacity: 0.6;
+    opacity: 0.42;
     pointer-events: none;
     z-index: 0;
   }
@@ -232,11 +244,10 @@ export const NoticePill = styled.a`
   gap: 0.5rem;
   max-inline-size: 100%;
   min-block-size: 2.25rem;
-  padding: 0.25rem 0.875rem 0.25rem 0.375rem;
-  border-radius: 9999px;
+  padding: 0.25rem 0.75rem 0.25rem 0.375rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
   border: 1px solid ${light.border};
   background: ${light.surface};
-  box-shadow: ${light.cardShadowSm};
   color: ${light.inkPrimary};
   font-size: 0.875rem;
   line-height: 1.35;
@@ -248,10 +259,11 @@ export const NoticePill = styled.a`
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.1875rem 0.5625rem;
-    border-radius: 9999px;
-    background: ${light.inkPrimary};
-    color: ${light.surface};
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid ${light.borderBrand};
+    background: ${light.surfaceBrand};
+    color: ${light.accentText};
     font-size: 0.75rem;
     font-weight: 600;
     flex-shrink: 0;
@@ -271,7 +283,7 @@ export const NoticePill = styled.a`
 
   &:hover {
     border-color: ${light.borderBrand};
-    box-shadow: ${light.hoverRing};
+    box-shadow: ${light.elev1};
   }
 
   @media (max-width: ${breakpoint.md - 1}px) {
@@ -290,8 +302,8 @@ export const HeroTitle = styled.h1`
   color: ${light.inkPrimary};
   font-size: clamp(2.25rem, 5.4vw, 3.75rem);
   line-height: 1.13;
-  font-weight: 600;
-  letter-spacing: -0.035em;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   word-break: keep-all;
 
   span {
@@ -302,7 +314,7 @@ export const HeroTitle = styled.h1`
 export const HeroLead = styled.p`
   margin: 1.375rem auto 0;
   max-width: 36rem;
-  color: ${light.inkSecondary};
+  color: ${light.inkMuted};
   font-size: 1.125rem;
   line-height: 1.66;
   word-break: keep-all;
@@ -323,17 +335,16 @@ export const PrimaryCta = styled.a`
   gap: 0.5rem;
   min-height: ${control.lg}px;
   padding: 0 1.5rem;
-  border-radius: 9999px;
-  background: ${light.inkPrimary};
-  color: ${light.surface};
+  border-radius: var(--aq-radius-xs, 2.4px);
+  background: ${light.accent};
+  color: ${light.onAccent};
   font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
-  transition: box-shadow 160ms ease, background-color 160ms ease;
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 
   &:hover {
     background: ${light.accentPressed};
-    box-shadow: ${light.hoverRing};
   }
 `
 
@@ -344,19 +355,18 @@ export const SecondaryCta = styled.a`
   gap: 0.5rem;
   min-height: ${control.lg}px;
   padding: 0 1.5rem;
-  border-radius: 9999px;
+  border-radius: var(--aq-radius-xs, 2.4px);
   border: 1px solid ${light.border};
-  background: ${light.surfaceScaffold};
+  background: ${light.surface};
   color: ${light.inkPrimary};
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
-  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease;
 
   &:hover {
     border-color: ${light.borderStrong};
-    background: ${light.surface};
-    box-shadow: ${light.hoverRing};
+    background: ${light.surfaceSubtle};
   }
 `
 
@@ -373,13 +383,13 @@ export const SectionHeading = styled.h2`
   font-size: clamp(1.875rem, 3.6vw, 2.25rem);
   line-height: 1.18;
   font-weight: 600;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.025em;
   word-break: keep-all;
 `
 
 export const SectionLead = styled.p`
   margin: 0.875rem 0 0;
-  color: ${light.inkSecondary};
+  color: ${light.inkMuted};
   font-size: 1rem;
   line-height: 1.65;
   word-break: keep-all;
@@ -387,7 +397,8 @@ export const SectionLead = styled.p`
 
 export const SurfaceFooter = styled.footer`
   width: 100%;
-  background: ${light.surface};
+  border-top: 1px solid ${light.border};
+  background: ${light.surfaceSubtle};
   color: ${light.inkSecondary};
 `
 
@@ -444,12 +455,13 @@ export const FooterGroup = styled.div`
     display: inline-flex;
     align-items: center;
     min-height: 36px;
-    color: ${light.inkMuted};
+    color: ${light.accentText};
     font-size: 0.875rem;
+    font-weight: 500;
     text-decoration: none;
 
     &:hover {
-      color: ${light.inkPrimary};
+      text-decoration: underline;
     }
 
     @media (max-width: ${breakpoint.md - 1}px) {
@@ -464,7 +476,7 @@ export const FooterGroup = styled.div`
 `
 
 export const FooterBottomBar = styled.div`
-  border-top: 1px solid ${light.gridBorder};
+  border-top: 1px solid ${light.border};
   padding: 1.375rem 2.5rem;
   max-width: 75rem;
   margin: 0 auto;
@@ -473,7 +485,7 @@ export const FooterBottomBar = styled.div`
   justify-content: space-between;
   gap: 0.5rem;
   font-size: 0.875rem;
-  color: ${light.inkMuted};
+  color: ${light.inkPrimary};
 
   @media (max-width: ${breakpoint.md - 1}px) {
     padding: 1.25rem 1rem;

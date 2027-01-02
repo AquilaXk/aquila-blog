@@ -31,6 +31,7 @@ const StyledWrapper = styled(Link)`
   min-width: 0;
   max-width: 100%;
   min-height: 44px;
+  border-radius: var(--aq-radius-sm);
   color: var(--aq-text);
   text-decoration: none;
 
@@ -41,12 +42,11 @@ const StyledWrapper = styled(Link)`
   .logoRow {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 0.625rem;
     min-width: 0;
   }
 
   .brandMarkWrap {
-    margin-right: 0.75rem;
     flex-shrink: 0;
   }
 
@@ -58,9 +58,9 @@ const StyledWrapper = styled(Link)`
 
   .brandText {
     font-size: 1.5rem;
-    line-height: 2rem;
-    font-weight: 600;
-    letter-spacing: -0.02em;
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -68,12 +68,10 @@ const StyledWrapper = styled(Link)`
 
     @media (max-width: 767px) {
       font-size: 1.25rem;
-      line-height: 1.75rem;
     }
 
     @media (max-width: 639px) {
       font-size: 1.125rem;
-      line-height: 1.5rem;
     }
   }
 `

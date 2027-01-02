@@ -9,17 +9,22 @@ const preview: Preview = {
       defaultValue: "light",
       toolbar: {
         icon: "mirror",
-        items: [
-          { value: "light", title: "Light" },
-          { value: "dark", title: "Dark" },
-        ],
+        items: [{ value: "light", title: "Light" }],
       },
     },
   },
   decorators: [
-    (Story, context) => (
-      <ThemeProvider scheme={context.globals.scheme === "dark" ? "dark" : "light"}>
-        <div style={{ width: "100%", minHeight: "100vh", padding: "2rem" }}>
+    (Story) => (
+      <ThemeProvider scheme="light">
+        <div
+          style={{
+            width: "100%",
+            minHeight: "100vh",
+            padding: "2rem",
+            background: "var(--aq-page-bg)",
+            color: "var(--aq-text)",
+          }}
+        >
           <Story />
         </div>
       </ThemeProvider>

@@ -60,23 +60,23 @@ export const ComparisonTable = styled.table`
     font-size: 0.875rem;
     font-weight: 600;
     color: ${light.inkPrimary};
-    border-bottom: 1px solid ${light.gridBorder};
-    background: ${light.surface};
+    border-bottom: 1px solid ${light.border};
+    background: ${light.surfaceSubtle};
 
     &:first-of-type {
       text-align: left;
     }
 
     &.isHighlighted {
-      background: ${light.violetTint};
-      color: ${light.violetText};
+      background: ${light.surfaceBrand};
+      color: ${light.accentText};
     }
   }
 
   tbody tr.groupRow td {
     padding: 0.625rem 1.5rem;
-    background: ${light.surfaceScaffold};
-    border-bottom: 1px solid ${light.gridBorder};
+    background: ${light.surfaceSubtle};
+    border-bottom: 1px solid ${light.border};
     color: ${light.inkPrimary};
     font-size: 0.75rem;
     font-weight: 600;
@@ -92,7 +92,7 @@ export const ComparisonTable = styled.table`
     font-weight: 500;
     vertical-align: middle;
     background: ${light.surface};
-    border-bottom: 1px solid ${light.gridBorder};
+    border-bottom: 1px solid ${light.border};
 
     @media (max-width: ${breakpoint.md - 1}px) {
       box-shadow: ${light.tableStickyShadow};
@@ -103,11 +103,12 @@ export const ComparisonTable = styled.table`
     padding: 1rem 1.5rem;
     text-align: center;
     vertical-align: middle;
+    background: ${light.surface};
     color: ${light.inkSecondary};
-    border-bottom: 1px solid ${light.gridBorder};
+    border-bottom: 1px solid ${light.border};
 
     &.isHighlighted {
-      background: ${light.violetTint};
+      background: ${light.surfaceBrand};
       color: ${light.inkPrimary};
       font-weight: 600;
     }
@@ -172,8 +173,8 @@ export const ComparisonTable = styled.table`
 
     tbody tr:not(.groupRow) {
       margin: 0.75rem 1rem;
-      border: 1px solid ${light.gridBorder};
-      border-radius: 0.75rem;
+      border: 1px solid ${light.border};
+      border-radius: var(--aq-radius-md, 16px);
       background: ${light.surface};
       overflow: hidden;
     }
@@ -267,10 +268,15 @@ export const MetroBadgeCard = styled.li`
   align-items: center;
   gap: 0.625rem;
   padding: 0.625rem 0.75rem;
-  border-radius: 0.625rem;
-  border: 1px solid ${light.gridBorder};
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${light.border};
   background: ${light.surface};
-  box-shadow: ${light.cardShadowSm};
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+
+  &:hover {
+    border-color: ${light.borderBrand};
+    box-shadow: ${light.elev1};
+  }
 
   img {
     display: block;
@@ -314,18 +320,18 @@ export const CopyEmailButton = styled.button`
   gap: 0.5rem;
   min-height: ${control.lg}px;
   padding: 0 1.125rem;
-  border-radius: 0.5rem;
-  border: 1px solid ${light.gridBorder};
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${light.border};
   background: ${light.surface};
   color: ${light.inkPrimary};
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease;
 
   &:hover {
     border-color: ${light.borderStrong};
-    box-shadow: ${light.hoverRing};
+    background: ${light.surfaceSubtle};
   }
 `
 
@@ -336,11 +342,16 @@ export const CopyIconWrapper = styled.span`
 `
 
 export const ProofCard = styled.div`
-  border-radius: 1rem;
-  border: 1px solid ${light.gridBorder};
+  border-radius: var(--aq-radius-md, 16px);
+  border: 1px solid ${light.border};
   background: ${light.surface};
   padding: 1.5rem;
-  box-shadow: ${light.cardShadowXl};
+  box-shadow: ${light.elev2};
+  transition: border-color 150ms ease;
+
+  &:hover {
+    border-color: ${light.borderBrand};
+  }
 
   .proofTop {
     display: flex;
@@ -361,11 +372,11 @@ export const ProofCard = styled.div`
   }
 
   .proofBadge {
-    padding: 0.125rem 0.625rem;
-    border-radius: 9999px;
-    border: 1px solid ${light.gridBorder};
-    background: ${light.surfaceScaffold};
-    color: ${light.violetText};
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid ${light.borderBrand};
+    background: ${light.surfaceBrand};
+    color: ${light.accentText};
     font-size: 0.75rem;
     font-weight: 600;
   }
@@ -381,16 +392,16 @@ export const ProofCard = styled.div`
     margin: 1.25rem 0 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    border-radius: 0.75rem;
-    border: 1px solid ${light.gridBorder};
-    background: ${light.surfaceScaffold};
+    border-radius: var(--aq-radius-sm, 12px);
+    border: 1px solid ${light.border};
+    background: ${light.surfaceSubtle};
     overflow: hidden;
 
     > div {
       padding: 0.875rem 1rem;
 
       & + div {
-        border-left: 1px solid ${light.gridBorder};
+        border-left: 1px solid ${light.border};
       }
     }
 

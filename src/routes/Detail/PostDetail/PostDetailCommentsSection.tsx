@@ -149,8 +149,10 @@ export const PostDetailCommentsSection: React.FC<PostDetailCommentsSectionProps>
 
 const CommentsWrapper = styled.section`
   margin-top: 2.5rem;
-  padding-top: 1.75rem;
-  border-top: 1px solid var(--aq-border);
+  padding: 1.5rem;
+  border: 1px solid var(--aq-border);
+  border-radius: var(--aq-radius-md, 16px);
+  background: var(--aq-surface);
 
   .commentsHeading {
     margin: 0 0 1rem;

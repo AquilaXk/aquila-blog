@@ -182,6 +182,24 @@ const StyledWrapper = styled.div`
   position: relative;
   min-width: 0;
   color: var(--aq-text);
+  background: var(--aq-surface);
+  border: 1px solid var(--aq-border);
+  border-radius: var(--aq-radius-md);
+  padding: 1.5rem;
+  transition:
+    border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--aq-accent-edge);
+      box-shadow: var(--aq-elev-1);
+    }
+  }
+
+  @media (max-width: 640px) {
+    padding: 1.25rem;
+  }
 
   a:not(.postTitleLink),
   button {
@@ -190,8 +208,7 @@ const StyledWrapper = styled.div`
   }
 
   &[data-layout="pinned"] {
-    padding: 1.25rem 0;
-    border-bottom: 1px solid var(--aq-border);
+    border-color: var(--aq-accent-edge);
   }
 
   article {
@@ -225,25 +242,26 @@ const StyledWrapper = styled.div`
   .seriesBadge {
     display: inline-flex;
     align-items: center;
-    padding: 0.08rem 0.5rem;
-    border-radius: 0.375rem;
-    border: 1px solid var(--aq-border);
-    background: var(--aq-surface-subtle);
-    color: var(--aq-accent-link, var(--aq-accent));
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--aq-radius-xs);
+    border: 1px solid var(--aq-accent-edge);
+    background: var(--aq-accent-muted);
+    color: var(--aq-accent-link);
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.35;
     text-decoration: none;
-    transition: border-color 120ms ease, background-color 120ms ease;
+    transition: border-color 150ms ease, background-color 150ms ease;
 
     &:hover {
-      border-color: var(--aq-accent-link, var(--aq-accent));
+      border-color: var(--aq-accent);
       background: var(--aq-accent-muted);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     @media (pointer: coarse) {
@@ -266,7 +284,7 @@ const StyledWrapper = styled.div`
   .headingGroup {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.5rem;
     min-width: 0;
   }
 
@@ -283,77 +301,96 @@ const StyledWrapper = styled.div`
 
     &:hover h2,
     &:hover h3 {
-      color: var(--aq-accent-link, var(--aq-accent));
+      color: var(--aq-accent-link);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 4px;
-      border-radius: 4px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 2px;
+      border-radius: var(--aq-radius-xs);
     }
   }
 
   h2 {
     margin: 0;
     color: var(--aq-text);
-    font-size: 1.5rem;
-    line-height: 2rem;
+    font-size: 1.25rem;
+    line-height: 1.75rem;
     font-weight: 700;
     letter-spacing: -0.025em;
     overflow-wrap: break-word;
     word-break: keep-all;
     text-wrap: balance;
-    transition: color 120ms ease;
+    transition: color 150ms ease;
+
+    @media (min-width: 640px) {
+      font-size: 1.5rem;
+      line-height: 2rem;
+    }
   }
 
   h3 {
     margin: 0;
     color: var(--aq-text);
-    font-size: 1.25rem;
+    font-size: 1.125rem;
     line-height: 1.75rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-weight: 600;
+    letter-spacing: -0.025em;
     overflow-wrap: break-word;
     word-break: keep-all;
     text-wrap: balance;
-    transition: color 120ms ease;
+    transition: color 150ms ease;
+
+    @media (min-width: 640px) {
+      font-size: 1.25rem;
+    }
   }
 
   .tagRow {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem 0.5rem;
-    margin-top: 0.2rem;
+    gap: 0.375rem 0.5rem;
+    margin-top: 0.125rem;
   }
 
   .tagLink {
     display: inline-flex;
     align-items: center;
     padding: 0.125rem 0.5rem;
-    border-radius: 0.375rem;
+    border-radius: var(--aq-radius-xs);
     border: 1px solid var(--aq-border);
-    background: var(--aq-surface-subtle);
+    background: var(--aq-feed-chip-bg, var(--aq-surface-subtle));
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     line-height: 1.25rem;
     font-weight: 500;
-    color: var(--aq-text-secondary);
+    color: var(--aq-text);
     text-decoration: none;
-    transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+    transition:
+      color 150ms ease,
+      border-color 150ms ease,
+      background-color 150ms ease;
 
     .tagHash {
       color: var(--aq-muted);
-      margin-right: 0.1rem;
+      margin-right: 0.125rem;
+      transition: color 150ms ease;
     }
 
     &:hover {
-      border-color: var(--aq-border-strong);
-      background: var(--aq-surface);
-      color: var(--aq-accent-link, var(--aq-accent));
+      border-color: var(--aq-accent-edge);
+      background: var(--aq-accent-muted);
+      color: var(--aq-accent-link);
+
+      .tagHash {
+        color: var(--aq-accent-link);
+      }
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
-      outline-offset: 2px;
+      outline: 1px solid var(--aq-focus-ring);
+      outline-offset: 0;
+      box-shadow: 0 0 0 4px var(--aq-focus-halo);
     }
 
     @media (pointer: coarse) {
@@ -365,7 +402,7 @@ const StyledWrapper = styled.div`
   .summary {
     margin: 0;
     color: var(--aq-muted);
-    font-size: 1rem;
+    font-size: 0.875rem;
     line-height: 1.625;
     font-weight: 400;
     max-width: none;
@@ -376,17 +413,23 @@ const StyledWrapper = styled.div`
     -webkit-line-clamp: ${uiTokens.feed.card.summaryLines};
     -webkit-box-orient: vertical;
     overflow: hidden;
+
+    @media (min-width: 640px) {
+      font-size: 1rem;
+    }
   }
 
   mark {
     background: var(--aq-accent-muted);
-    color: var(--aq-accent-link, var(--aq-accent));
-    border-radius: 3px;
+    color: var(--aq-accent-link);
+    border-radius: var(--aq-radius-xs);
     padding: 0 0.14em;
-    font-weight: 700;
+    font-weight: 600;
   }
 
   @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
     h2,
     h3,
     .tagLink {

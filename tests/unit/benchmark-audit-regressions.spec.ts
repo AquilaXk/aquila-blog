@@ -236,7 +236,8 @@ test.describe("Benchmark audit P0-P2 regression suite", () => {
     for (const token of ["blue", "red", "purple", "pink", "gray", "brown", "teal", "cyan", "amber"]) {
       const resolved = resolveInlineColorValue(token)
       expect(resolved).toBeTruthy()
-      expect(contrast(resolved!, "#f7f7f5")).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(resolved!, "#faf9fe")).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(resolved!, "#f4f2fb")).toBeGreaterThanOrEqual(4.5)
     }
 
     expect(isPublicBlogRoutePath("/tags")).toBe(true)

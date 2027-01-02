@@ -5,11 +5,12 @@ import {
   useTheme,
 } from "@emotion/react"
 import { useMemo, type ReactNode } from "react"
-import { colors, createPublicDesignTokens, createTheme } from "src/styles"
+import { colors, createPublicDesignTokens, createTheme, variables } from "src/styles"
 import type { BlogDesignType, SchemeType } from "src/types"
 
 const lightDesign = createPublicDesignTokens("light")
 const lightColors = colors.light
+const VARIABLE_FONT_WEIGHT_RANGE = "400 700"
 
 const Global = () => {
   const theme = useTheme()
@@ -17,6 +18,15 @@ const Global = () => {
   return (
     <_Global
       styles={css`
+        @font-face {
+          font-family: "AquilaSans";
+          src: url("/fonts/AquilaSans-latin.woff2") format("woff2");
+          font-weight: ${VARIABLE_FONT_WEIGHT_RANGE};
+          font-style: normal;
+          font-display: swap;
+          unicode-range: U+0020-007E, U+00A0-00FF, U+2000-206F, U+2190-21FF;
+        }
+
         html {
           min-height: 100%;
           color-scheme: ${theme.scheme};
@@ -24,9 +34,9 @@ const Global = () => {
           text-size-adjust: 100%;
           overflow-x: visible;
           --article-readable-width: 44rem;
-          --app-header-height: 65px;
-          --aq-font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif;
-          --aq-font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+          --app-header-height: 64px;
+          --aq-font-sans: "AquilaSans", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+          --aq-font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
           --font-mono: var(--aq-font-mono);
           --editor-split-readable-width: 42rem;
           --aq-page-bg: ${lightDesign.pageBackgroundColor};
@@ -40,13 +50,33 @@ const Global = () => {
           --aq-text-secondary: ${lightColors.gray11};
           --aq-muted: ${lightColors.gray10};
           --aq-subtle: ${lightColors.gray9};
-          --aq-header-bg: color-mix(in srgb, ${lightDesign.pageBackgroundColor} 92%, transparent);
+          --aq-header-bg: color-mix(in srgb, var(--aq-surface) 80%, transparent);
           --aq-accent: ${lightDesign.accent};
+          --aq-accent-hover: ${lightDesign.accentHover};
+          --aq-accent-link: ${lightDesign.accentLink};
           --aq-accent-muted: ${lightDesign.accentMuted};
-          --aq-accent-link: ${lightDesign.accent};
+          --aq-accent-edge: ${lightDesign.accentEdge};
           --aq-on-accent: ${lightColors.accentControlText};
-          --aq-focus-ring: ${lightColors.indigo10};
-          --aq-feed-chip-bg: ${lightDesign.readableSurface};
+          --aq-focus-ring: ${lightColors.focusRing};
+          --aq-focus-halo: ${lightDesign.focusHalo};
+          --aq-elev-1: ${lightDesign.elev1};
+          --aq-elev-2: ${lightDesign.elev2};
+          --aq-feed-chip-bg: ${lightDesign.surfaceElevated};
+          --aq-inline-code-bg: ${lightDesign.inlineCodeBg};
+          --aq-inline-code-border: ${lightDesign.inlineCodeBorder};
+          --aq-status-success: ${lightColors.statusSuccessText};
+          --aq-status-success-bg: ${lightColors.statusSuccessSurface};
+          --aq-status-success-edge: ${lightColors.statusSuccessBorder};
+          --aq-status-warning: ${lightColors.statusWarningText};
+          --aq-status-warning-bg: ${lightColors.statusWarningSurface};
+          --aq-status-warning-edge: ${lightColors.statusWarningBorder};
+          --aq-status-danger: ${lightColors.statusDangerText};
+          --aq-status-danger-bg: ${lightColors.statusDangerSurface};
+          --aq-status-danger-edge: ${lightColors.statusDangerBorder};
+          --aq-radius-xs: ${variables.ui.button.radius}px;
+          --aq-radius-sm: ${variables.ui.card.radius}px;
+          --aq-radius-md: ${variables.ui.card.radiusLg}px;
+          --aq-radius-xl: 20px;
         }
 
         body {
@@ -59,11 +89,14 @@ const Global = () => {
           color: var(--aq-text);
           background-color: var(--aq-page-bg);
           background-image: var(--aq-page-bg-image);
+          accent-color: var(--aq-accent);
           font-family: var(--aq-font-sans);
           font-size: 1rem;
           line-height: 1.65;
           font-weight: 400;
           font-style: normal;
+          word-break: keep-all;
+          overflow-wrap: break-word;
           -webkit-font-smoothing: antialiased;
           -moz-osx-font-smoothing: grayscale;
         }
@@ -72,9 +105,32 @@ const Global = () => {
           font-family: var(--aq-font-mono);
         }
 
+        ::placeholder {
+          color: var(--aq-muted);
+          opacity: 1;
+        }
+
+        ::-webkit-scrollbar {
+          width: 8px;
+          height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+          background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+          background: var(--aq-border);
+          border-radius: 9999px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+          background: var(--aq-accent);
+        }
+
         @media (max-width: 820px) {
           html {
-            --app-header-height: 59px;
+            --app-header-height: 64px;
           }
         }
 
@@ -106,8 +162,8 @@ const Global = () => {
         }
 
         ::selection {
-          background: ${theme.colors.blue4};
-          color: ${theme.colors.gray12};
+          background: var(--aq-accent-edge);
+          color: var(--aq-text);
         }
 
         * {
@@ -162,8 +218,9 @@ const Global = () => {
         input:focus-visible,
         textarea:focus-visible,
         select:focus-visible {
-          outline: 2px solid var(--aq-focus-ring);
-          outline-offset: 2px;
+          outline: 1px solid var(--aq-focus-ring);
+          outline-offset: 0;
+          box-shadow: 0 0 0 4px var(--aq-focus-halo);
         }
 
         input {

@@ -61,7 +61,7 @@ const CompanyRedirectPage: NextPageWithLayout<CompanyRedirectPageProps> = ({ can
             justifyContent: "center",
             minHeight: "44px",
             padding: "0.5rem 1.25rem",
-            borderRadius: "0.5rem",
+            borderRadius: "var(--aq-radius-xs)",
             background: "var(--aq-accent)",
             color: "var(--aq-on-accent)",
             fontWeight: 600,

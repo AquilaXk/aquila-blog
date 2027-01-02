@@ -15,7 +15,7 @@ export const NewsHeaderAction = styled.a`
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  color: ${light.violetText};
+  color: ${light.accentText};
   font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
@@ -47,17 +47,17 @@ export const NewsCard = styled.a`
   flex-direction: column;
   height: 100%;
   padding: 1.25rem;
-  border-radius: 0.75rem;
-  border: 1px solid ${light.gridBorder};
+  border-radius: var(--aq-radius-md, 16px);
+  border: 1px solid ${light.border};
   background: ${light.surface};
-  box-shadow: ${light.cardShadowSm};
+  box-shadow: none;
   color: inherit;
   text-decoration: none;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 
   &:hover {
     border-color: ${light.borderBrand};
-    box-shadow: ${light.hoverRing};
+    box-shadow: ${light.elev1};
   }
 
   h3 {
@@ -85,10 +85,10 @@ export const NewsMedia = styled.div`
   width: 100%;
   aspect-ratio: 16 / 9;
   margin-bottom: 0.875rem;
-  border-radius: 0.5rem;
+  border-radius: var(--aq-radius-sm, 12px);
   overflow: hidden;
-  border: 1px solid ${light.gridBorder};
-  background: ${light.surfaceScaffold};
+  border: 1px solid ${light.border};
+  background: ${light.surfaceSubtle};
 
   img {
     display: block;
@@ -107,9 +107,9 @@ export const NewsMeta = styled.div`
 `
 
 export const NewsIndex = styled.span`
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-family: var(--aq-font-mono);
   font-weight: 600;
-  color: ${light.indigoAccent};
+  color: ${light.accentText};
 `
 
 export const NewsAction = styled.div`
@@ -118,7 +118,7 @@ export const NewsAction = styled.div`
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  color: ${light.violetText};
+  color: ${light.accentText};
   font-size: 0.875rem;
   font-weight: 600;
 `

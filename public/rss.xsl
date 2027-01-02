@@ -8,17 +8,19 @@
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <title><xsl:value-of select="/rss/channel/title"/> — RSS Feed</title>
         <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1.25rem; color: #0f172a; background: #ffffff; line-height: 1.6; }
-          header { border-bottom: 1px solid #e2e8f0; padding-bottom: 1rem; margin-bottom: 1.5rem; }
-          h1 { margin: 0 0 0.4rem; font-size: 1.5rem; }
-          .desc { color: #475569; margin: 0 0 0.75rem; }
-          .notice { font-size: 0.88rem; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem 1rem; }
-          article { padding: 1rem 0; border-bottom: 1px solid #f1f5f9; }
-          article h2 { margin: 0 0 0.35rem; font-size: 1.12rem; }
-          article a { color: #0f172a; text-decoration: none; }
-          article a:hover { color: #2563eb; text-decoration: underline; }
-          .meta { font-size: 0.82rem; color: #64748b; margin-bottom: 0.4rem; }
-          p { margin: 0; color: #334155; font-size: 0.94rem; }
+          body { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1.25rem; color: #18132a; background: #faf9fe; line-height: 1.65; word-break: keep-all; overflow-wrap: break-word; }
+          header { border-bottom: 1px solid #e7e3f4; padding-bottom: 1rem; margin-bottom: 1.5rem; }
+          h1 { margin: 0 0 0.4rem; font-size: 1.5rem; letter-spacing: -0.025em; }
+          .desc { color: #625c7c; margin: 0 0 0.75rem; }
+          .notice { font-size: 0.875rem; color: #3d3756; background: #f4f2fb; border: 1px solid #e7e3f4; border-radius: 12px; padding: 0.75rem 1rem; }
+          .notice a { color: #5937c7; font-weight: 500; text-decoration: none; }
+          .notice a:hover { color: #5433c2; text-decoration: underline; text-underline-offset: 3px; }
+          article { padding: 1rem 0; border-bottom: 1px solid #e7e3f4; }
+          article h2 { margin: 0 0 0.35rem; font-size: 1.125rem; letter-spacing: -0.015em; }
+          article a { color: #18132a; text-decoration: none; }
+          article a:hover { color: #5937c7; text-decoration: underline; text-underline-offset: 3px; }
+          .meta { font-size: 0.875rem; color: #625c7c; margin-bottom: 0.4rem; font-variant-numeric: tabular-nums; }
+          p { margin: 0; color: #3d3756; font-size: 0.875rem; }
         </style>
       </head>
       <body>

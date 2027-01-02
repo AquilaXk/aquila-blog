@@ -252,7 +252,7 @@ const EasySubwayPageView: React.FC<Props> = ({ surfaceUrl, language = "ko" }) =>
               alignItems: "center",
               justifyContent: "space-between",
               gap: "0.5rem 1rem",
-              borderRadius: "0.5rem",
+              borderRadius: "var(--aq-radius-xs)",
               border: "1px solid var(--aq-border)",
               background: "var(--aq-surface-subtle)",
               color: "var(--aq-text-secondary)",

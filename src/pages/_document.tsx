@@ -19,6 +19,7 @@ import {
   AQUILA_SCHEME_BOOTSTRAP_SCRIPT,
   CLIENT_RUNTIME_RECOVERY_SCRIPT,
 } from "src/libs/security/documentInlineScripts"
+import { THEME_COLOR_LIGHT } from "src/styles/theme"
 
 const AQUILA_BUILD_SHA =
   process.env.AQUILA_BUILD_SHA ||
@@ -83,6 +84,14 @@ class MyDocument extends Document<SurfaceAwareDocumentProps> {
     return (
       <Html lang={htmlLang} data-ssr-lang={ssrLanguage}>
         <Head>
+          <meta name="theme-color" content={THEME_COLOR_LIGHT} />
+          <link
+            rel="preload"
+            href="/fonts/AquilaSans-latin.woff2"
+            as="font"
+            type="font/woff2"
+            crossOrigin="anonymous"
+          />
           <script dangerouslySetInnerHTML={{ __html: AQUILA_SCHEME_BOOTSTRAP_SCRIPT }} />
           <script dangerouslySetInnerHTML={{ __html: AQUILA_LANGUAGE_BOOTSTRAP_SCRIPT }} />
           <link rel="icon" href="/favicon.ico" />

@@ -9,10 +9,10 @@ import { CompanyVectorIcon } from "src/routes/Company/CompanyIcons"
 
 const SafariWindowFrame = styled.figure`
   margin: 0;
-  border-radius: 0.875rem;
+  border-radius: var(--aq-radius-sm, 12px);
   border: 1px solid ${light.border};
   background: ${light.surface};
-  box-shadow: ${light.phoneShadow};
+  box-shadow: ${light.elev2};
   overflow: hidden;
 
   .safariToolbar {
@@ -21,8 +21,8 @@ const SafariWindowFrame = styled.figure`
     align-items: center;
     gap: 0.75rem;
     padding: 0.625rem 0.875rem;
-    border-bottom: 1px solid ${light.gridBorder};
-    background: ${light.surfaceScaffold};
+    border-bottom: 1px solid ${light.border};
+    background: ${light.surfaceSubtle};
   }
 
   .safariNavGroup {
@@ -60,11 +60,11 @@ const SafariWindowFrame = styled.figure`
     justify-content: center;
     gap: 0.375rem;
     padding: 0.25rem 0.75rem;
-    border-radius: 0.4375rem;
-    border: 1px solid ${light.gridBorder};
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid ${light.border};
     background: ${light.surface};
     color: ${light.inkMuted};
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     white-space: nowrap;
     overflow: hidden;

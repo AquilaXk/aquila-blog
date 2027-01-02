@@ -132,20 +132,23 @@ const StyledWrapper = styled.div`
     min-width: 0;
     min-height: 36px;
     padding: 0 0.75rem;
-    border-radius: 0.375rem;
+    border-radius: var(--aq-radius-xs);
     border: 1px solid var(--aq-border-strong);
     background: var(--aq-surface);
-    transition: border-color 0.125s ease-in, background-color 0.125s ease-in;
+    transition:
+      border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1),
+      background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 
     .searchIcon {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex: 0 0 auto;
-      color: var(--aq-subtle);
+      color: var(--aq-muted);
       width: 15px;
       height: 15px;
-      transition: color 0.125s ease-in;
+      transition: color 150ms ease;
 
       svg {
         width: 15px;
@@ -170,12 +173,11 @@ const StyledWrapper = styled.div`
     background: transparent;
     appearance: none;
     -webkit-appearance: none;
-    transition: border-color 0.125s ease-in, box-shadow 0.125s ease-in, background-color 0.125s ease-in;
 
     &::placeholder {
-      color: var(--aq-subtle);
+      color: var(--aq-muted);
       opacity: 1;
-      transition: opacity 0.12s ease-in;
+      transition: opacity 120ms ease;
     }
 
     &:focus::placeholder {
@@ -200,18 +202,21 @@ const StyledWrapper = styled.div`
     margin: -5px -10px -5px 0;
     padding: 0;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--aq-radius-xs);
     background: transparent;
-    color: var(--aq-subtle);
+    color: var(--aq-muted);
     cursor: pointer;
+    transition: color 150ms ease, background-color 150ms ease;
 
     &:hover {
       color: var(--aq-text);
+      background: var(--aq-surface-subtle);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
+      outline: 1px solid var(--aq-focus-ring);
       outline-offset: -2px;
+      box-shadow: inset 0 0 0 3px var(--aq-focus-halo);
       color: var(--aq-text);
     }
 
@@ -223,13 +228,13 @@ const StyledWrapper = styled.div`
 
   > .field:focus-within {
     border-color: var(--aq-accent);
-    outline: 2px solid var(--aq-focus-ring);
-    outline-offset: 2px;
+    outline: 1px solid var(--aq-focus-ring);
+    outline-offset: 0;
+    box-shadow: 0 0 0 4px var(--aq-focus-halo);
     background: var(--aq-surface);
-    box-shadow: none;
 
     .searchIcon {
-      color: var(--aq-muted);
+      color: var(--aq-accent-link);
     }
   }
 
@@ -237,8 +242,8 @@ const StyledWrapper = styled.div`
     > .field {
       height: auto;
       min-height: ${MOBILE_TOUCH_TARGET_MIN_PX}px;
-      padding: 0 0.5rem;
-      border-radius: 6px;
+      padding: 0 0.625rem;
+      border-radius: var(--aq-radius-xs);
     }
 
     > .field > .mid {

@@ -14,7 +14,7 @@ const REPO_ROOT = path.resolve(SCRIPT_DIR, "../..")
 const DEFAULT_PUBLIC_DIR = path.join(REPO_ROOT, "public")
 // Arbitrary/tunable worker concurrency bound for sharp OG PNG generation.
 const OG_RENDER_CONCURRENCY = 4
-const OG_CACHE_SCHEMA_VERSION = 1
+const OG_CACHE_SCHEMA_VERSION = 2
 
 // 근거·제약 고정 값: Open Graph 표준 1.91:1 공유 카드 해상도(재검증 없이 변경 금지).
 export const OG_WIDTH = 1200
@@ -101,8 +101,8 @@ export const buildOgCardSvg = ({
       const x = 84 + idx * 176
       const safeTag = escapeSvgText(tag.length > 14 ? `${tag.slice(0, 13)}…` : tag)
       return [
-        `<rect x="${x}" y="520" width="164" height="36" rx="18" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>`,
-        `<text x="${x + 82}" y="544" text-anchor="middle" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="16" font-weight="600" fill="#334155">#${safeTag}</text>`,
+        `<rect x="${x}" y="520" width="164" height="36" rx="4" fill="#f3efff" stroke="#d6c9fc" stroke-width="1"/>`,
+        `<text x="${x + 82}" y="544" text-anchor="middle" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="16" font-weight="600" fill="#5937c7">#${safeTag}</text>`,
       ].join("")
     })
     .join("")
@@ -110,29 +110,30 @@ export const buildOgCardSvg = ({
   const titleSvg = titleLines
     .map(
       (line, idx) =>
-        `<text x="84" y="${titleStartY + idx * titleLineHeight}" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="${titleFontSize}" font-weight="800" fill="#0f172a" letter-spacing="-0.02em">${escapeSvgText(line)}</text>`
+        `<text x="84" y="${titleStartY + idx * titleLineHeight}" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="${titleFontSize}" font-weight="800" fill="#18132a" letter-spacing="-0.025em">${escapeSvgText(line)}</text>`
     )
     .join("\n  ")
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_WIDTH}" height="${OG_HEIGHT}" viewBox="0 0 ${OG_WIDTH} ${OG_HEIGHT}">
   <defs>
     <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#f1f5f9"/>
+      <stop offset="0%" stop-color="#faf9fe"/>
+      <stop offset="100%" stop-color="#f4f2fb"/>
     </linearGradient>
     <linearGradient id="accentBar" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="100%" stop-color="#3b82f6"/>
+      <stop offset="0%" stop-color="#5e44c6"/>
+      <stop offset="60%" stop-color="#6644d6"/>
+      <stop offset="100%" stop-color="#c998f2"/>
     </linearGradient>
   </defs>
   <rect width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="url(#bgGrad)"/>
   <rect x="0" y="0" width="${OG_WIDTH}" height="10" fill="url(#accentBar)"/>
-  <rect x="44" y="42" width="${OG_WIDTH - 88}" height="${OG_HEIGHT - 84}" rx="20" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
-  <text x="84" y="114" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="24" font-weight="700" fill="#2563eb">${escapeSvgText(kicker)}</text>
+  <rect x="44" y="42" width="${OG_WIDTH - 88}" height="${OG_HEIGHT - 84}" rx="16" fill="#ffffff" stroke="#e7e3f4" stroke-width="2"/>
+  <text x="84" y="114" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="24" font-weight="700" fill="#5937c7">${escapeSvgText(kicker)}</text>
   ${titleSvg}
-  ${subtitleShort ? `<text x="84" y="${Math.min(486, subtitleY)}" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="22" font-weight="400" fill="#475569">${escapeSvgText(subtitleShort)}</text>` : ""}
+  ${subtitleShort ? `<text x="84" y="${Math.min(486, subtitleY)}" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="22" font-weight="400" fill="#3d3756">${escapeSvgText(subtitleShort)}</text>` : ""}
   ${tagPillsSvg}
-  <text x="1116" y="544" text-anchor="end" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="20" font-weight="600" fill="#64748b">${escapeSvgText(siteHost)}</text>
+  <text x="1116" y="544" text-anchor="end" font-family="Apple SD Gothic Neo, Noto Sans CJK KR, Noto Sans KR, sans-serif" font-size="20" font-weight="600" fill="#625c7c">${escapeSvgText(siteHost)}</text>
 </svg>`
 }
 

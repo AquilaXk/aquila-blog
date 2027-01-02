@@ -173,7 +173,7 @@ test.describe("wave3 public pages, responsive layout, deslop, and markdown hot p
     expect(tagListTsx).not.toContain("font-weight: 760")
 
     const headerTsx = readRepoFile("src/layouts/RootLayout/Header/index.tsx")
-    expect(headerTsx).not.toContain("backdrop-filter")
+    expect(headerTsx).toContain("backdrop-filter: blur(24px);")
 
     const navBarTsx = readRepoFile("src/layouts/RootLayout/Header/NavBar.tsx")
     expect(navBarTsx).not.toContain("linear-gradient")
@@ -181,7 +181,7 @@ test.describe("wave3 public pages, responsive layout, deslop, and markdown hot p
 
     expect(markdownModuleStyles).not.toContain("backdrop-filter")
     expect(markdownModuleStyles).toContain("@media (max-width: 820px), (pointer: coarse)")
-    expect(boxShadowColor.cardHover).toBe("rgba(15, 23, 42, 0.1)")
+    expect(boxShadowColor.cardHover).toBe("rgba(47, 30, 105, 0.09)")
     expect(markdownModuleStyles).toContain("0 2px 8px var(--aq-md-shadow-card-hover)")
     expect(markdownModuleStyles).not.toContain("0 8px 24px rgba(15, 23, 42, 0.14)")
 
@@ -189,7 +189,7 @@ test.describe("wave3 public pages, responsive layout, deslop, and markdown hot p
     expect(lightboxSource).not.toContain("backdropFilter")
 
     const companyPageStyles = readRepoFile("src/routes/Company/CompanyPage.styles.ts")
-    expect(companyPageStyles).not.toContain("backdrop-filter")
+    expect(companyPageStyles).toContain("backdrop-filter: blur(24px);")
     expect(companyPageStyles).not.toContain("radius.pill")
 
     const companySectionStyles = readRepoFile("src/routes/Company/CompanySection.styles.ts")

@@ -30,13 +30,13 @@ test.describe("Phase B UI/UX & Accessibility Polish (UX-1..UX-8)", () => {
     const theme = createTheme({ scheme: "light" })
     const semantic = semanticColors(theme)
 
-    expect(colors.light.accentLink).toBe("#155eef")
-    expect(colors.light.focusRing).toBe("#3a5ccc")
-    expect(semantic.accentLink).toBe("#155eef")
-    expect(semantic.focusRing).toBe("#3a5ccc")
+    expect(colors.light.accentLink).toBe("#5937c7")
+    expect(colors.light.focusRing).toBe("#6644d6")
+    expect(semantic.accentLink).toBe("#5937c7")
+    expect(semantic.focusRing).toBe("#6644d6")
 
     const themeProvider = readRepoFile("src/styles/ThemeProvider.tsx")
-    expect(themeProvider).toContain("--aq-focus-ring: ${lightColors.indigo10};")
+    expect(themeProvider).toContain("--aq-focus-ring: ${lightColors.focusRing};")
     expect(themeProvider).toContain("--article-readable-width: 44rem;")
 
     const searchInput = readRepoFile("src/routes/Feed/SearchInput.tsx")

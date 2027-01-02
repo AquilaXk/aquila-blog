@@ -3,9 +3,9 @@ import { marketingLight as light } from "src/design-system/marketingPalette"
 
 export const BentoStage = styled.div`
   position: relative;
-  border-radius: 0.75rem;
-  border: 1px solid ${light.gridBorder};
-  background: ${light.surfaceScaffold};
+  border-radius: var(--aq-radius-sm, 12px);
+  border: 1px solid ${light.border};
+  background: ${light.surfaceSubtle};
   padding: 0.875rem;
   overflow: hidden;
   -webkit-mask-image: linear-gradient(to bottom, black 74%, transparent 100%);
@@ -27,10 +27,9 @@ export const AnimatedListItem = styled.div<{ $highlight?: boolean }>`
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.625rem 0.8125rem;
-  border-radius: 0.6875rem;
-  border: 1px solid ${({ $highlight }) => ($highlight ? light.borderBrand : light.gridBorder)};
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${({ $highlight }) => ($highlight ? light.borderBrand : light.border)};
   background: ${light.surface};
-  box-shadow: ${light.cardShadowSm};
 
   .itemLeft {
     display: flex;
@@ -45,10 +44,11 @@ export const AnimatedListItem = styled.div<{ $highlight?: boolean }>`
     justify-content: center;
     width: 1.75rem;
     height: 1.75rem;
-    border-radius: 0.5rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid ${({ $highlight }) => ($highlight ? light.borderBrand : light.border)};
     flex-shrink: 0;
     background: ${({ $highlight }) => ($highlight ? light.surfaceBrand : light.surfaceSubtle)};
-    color: ${({ $highlight }) => ($highlight ? light.onSignature : light.inkPrimary)};
+    color: ${({ $highlight }) => ($highlight ? light.accentText : light.inkPrimary)};
   }
 
   .itemCopy {
@@ -79,20 +79,20 @@ export const AnimatedListItem = styled.div<{ $highlight?: boolean }>`
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.15rem 0.5rem;
-    border-radius: 9999px;
-    background: ${light.surfaceBrandChrome};
-    border: 1px solid ${light.border};
+    padding: 0.125rem 0.4375rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    background: ${light.successSoft};
+    border: 1px solid ${light.successEdge};
     color: ${light.emerald};
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     font-weight: 600;
   }
 `
 
 export const FileTreeWindow = styled.div`
-  border-radius: 0.625rem;
-  border: 1px solid ${light.gridBorder};
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${light.border};
   background: ${light.surface};
   overflow: hidden;
 
@@ -102,9 +102,9 @@ export const FileTreeWindow = styled.div`
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.45rem 0.75rem;
-    border-bottom: 1px solid ${light.gridBorder};
-    background: ${light.surfaceSubtle};
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    border-bottom: 1px solid ${light.border};
+    background: ${light.surfaceScaffold};
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     font-weight: 600;
     color: ${light.inkSecondary};
@@ -122,15 +122,15 @@ export const FileTreeWindow = styled.div`
     justify-content: space-between;
     gap: 0.5rem;
     padding: 0.28rem 0.45rem;
-    border-radius: 0.375rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     color: ${light.inkPrimary};
     font-size: 0.75rem;
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
   }
 
   .treeRow--active {
     background: ${light.surfaceBrand};
-    color: ${light.onSignature};
+    color: ${light.accentText};
     font-weight: 600;
   }
 
@@ -166,12 +166,11 @@ export const BeamGraphWrap = styled.div`
     justify-content: center;
     gap: 0.35rem;
     padding: 0.35rem 0.6rem;
-    border-radius: 0.55rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     border: 1px solid ${light.border};
     background: ${light.surface};
-    box-shadow: ${light.cardShadowSm};
     color: ${light.inkPrimary};
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     font-weight: 600;
     white-space: nowrap;
@@ -183,12 +182,12 @@ export const BeamGraphWrap = styled.div`
     align-items: center;
     gap: 0.25rem;
     padding: 0.55rem 0.7rem;
-    border-radius: 0.75rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     border: 1px solid ${light.borderBrand};
     background: ${light.surfaceBrand};
-    color: ${light.onSignature};
-    box-shadow: ${light.bentoShadow};
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    color: ${light.accentText};
+    box-shadow: ${light.elev1};
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     font-weight: 700;
   }
@@ -201,11 +200,11 @@ export const BeamGraphWrap = styled.div`
 `
 
 export const MagicTerminal = styled.div`
-  border-radius: 0.6875rem;
+  border-radius: var(--aq-radius-xs, 2.4px);
   border: 1px solid ${light.terminalBorder};
   background: ${light.terminalBg};
   overflow: hidden;
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-family: var(--aq-font-mono);
 
   .termBar {
     display: flex;
@@ -263,8 +262,8 @@ export const UptimePanel = styled.div`
   display: grid;
   gap: 0.65rem;
   padding: 0.75rem;
-  border-radius: 0.625rem;
-  border: 1px solid ${light.gridBorder};
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${light.border};
   background: ${light.surface};
 
   .uptimeHeader {
@@ -272,7 +271,7 @@ export const UptimePanel = styled.div`
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     font-weight: 600;
     color: ${light.inkPrimary};
@@ -282,10 +281,10 @@ export const UptimePanel = styled.div`
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    padding: 0.125rem 0.5rem;
-    border-radius: 9999px;
-    border: 1px solid ${light.border};
-    background: ${light.surfaceScaffold};
+    padding: 0.125rem 0.4375rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid ${light.successEdge};
+    background: ${light.successSoft};
     color: ${light.emerald};
     font-size: 0.75rem;
   }
@@ -298,7 +297,7 @@ export const UptimePanel = styled.div`
   }
 
   .uptimeBar {
-    border-radius: 0.2rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     background: ${light.emerald};
     opacity: 0.86;
   }
@@ -311,7 +310,7 @@ export const UptimePanel = styled.div`
   .uptimeMeta {
     display: flex;
     justify-content: space-between;
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     color: ${light.inkMuted};
   }
@@ -329,8 +328,8 @@ export const QualityGateCell = styled.div`
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.55rem 0.75rem;
-  border-radius: 0.625rem;
-  border: 1px solid ${light.gridBorder};
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid ${light.border};
   background: ${light.surface};
 
   .gateLeft {
@@ -346,7 +345,7 @@ export const QualityGateCell = styled.div`
   .gateStatus {
     flex-shrink: 0;
     color: ${light.emerald};
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-family: var(--aq-font-mono);
     font-size: 0.75rem;
     font-weight: 700;
   }

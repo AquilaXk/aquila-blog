@@ -34,7 +34,7 @@ export const StyledWrapper = styled.div`
       transform: scaleX(0);
       transform-origin: left center;
       will-change: transform;
-      background: var(--aq-accent-link);
+      background: var(--aq-accent, var(--aq-accent-link));
     }
   }
 
@@ -184,32 +184,40 @@ export const StyledWrapper = styled.div`
   .sidebarTagList {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 0.75rem;
+    gap: 0.375rem;
   }
 
   .sidebarTagLink {
-    color: var(--aq-accent-link, var(--aq-accent));
-    font-size: 0.875rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface-subtle);
+    color: var(--aq-text);
+    font-family: var(--aq-font-mono);
+    font-size: 0.75rem;
     line-height: 1.25rem;
     font-weight: 500;
     text-decoration: none;
-    transition: color 120ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 
     &:hover {
-      color: var(--aq-text);
+      background: var(--aq-accent-muted);
+      border-color: var(--aq-accent-edge, var(--aq-accent));
+      color: var(--aq-accent-link, var(--aq-accent));
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
+      outline: 1px solid var(--aq-focus-ring);
       outline-offset: 2px;
-      border-radius: 2px;
+      border-radius: var(--aq-radius-xs, 2.4px);
     }
 
     @media (pointer: coarse) {
-      display: inline-flex;
-      align-items: center;
       min-height: ${control.lg}px;
       min-width: ${control.lg}px;
+      justify-content: center;
     }
   }
 
@@ -226,24 +234,25 @@ export const StyledWrapper = styled.div`
     gap: 0.375rem;
     min-height: 36px;
     padding: 0 0.75rem;
-    border-radius: 0.375rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
     border: 1px solid var(--aq-border);
     background: var(--aq-surface);
     color: var(--aq-text-secondary);
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 500;
     text-decoration: none;
     cursor: pointer;
-    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+    transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
 
     &:hover:not(:disabled) {
-      border-color: var(--aq-accent-link, var(--aq-accent));
+      border-color: var(--aq-accent-edge, var(--aq-accent));
       color: var(--aq-accent-link, var(--aq-accent));
-      background: var(--aq-surface-subtle);
+      background: var(--aq-accent-muted);
     }
 
     &[data-active="true"] {
-      border-color: var(--aq-accent);
+      border-color: var(--aq-accent-edge, var(--aq-accent));
+      background: var(--aq-accent-muted);
       color: var(--aq-accent-link, var(--aq-accent));
     }
 
@@ -253,7 +262,7 @@ export const StyledWrapper = styled.div`
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
+      outline: 1px solid var(--aq-focus-ring);
       outline-offset: 2px;
     }
 
@@ -286,19 +295,26 @@ export const StyledWrapper = styled.div`
     align-items: center;
     gap: 0.375rem;
     min-height: 36px;
-    color: var(--aq-accent-link, var(--aq-accent));
+    padding: 0 0.75rem;
+    border-radius: var(--aq-radius-xs, 2.4px);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface);
+    color: var(--aq-text-secondary);
     font-size: 0.875rem;
     font-weight: 500;
     text-decoration: none;
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
 
     &:hover {
-      color: var(--aq-text);
+      border-color: var(--aq-accent-edge, var(--aq-accent));
+      background: var(--aq-accent-muted);
+      color: var(--aq-accent-link, var(--aq-accent));
     }
 
     &:focus-visible {
-      outline: 2px solid var(--aq-focus-ring);
+      outline: 1px solid var(--aq-focus-ring);
       outline-offset: 2px;
-      border-radius: 2px;
+      border-radius: var(--aq-radius-xs, 2.4px);
     }
 
     @media (pointer: coarse) {
@@ -342,25 +358,27 @@ export const StyledWrapper = styled.div`
     }
 
     .tocDepthToggle {
-      border: 0;
-      border-radius: 0.375rem;
-      background: var(--aq-surface-subtle);
+      border: 1px solid var(--aq-border);
+      border-radius: var(--aq-radius-xs, 2.4px);
+      background: var(--aq-surface);
       color: var(--aq-text-secondary);
       font-size: 0.75rem;
-      font-weight: 600;
+      font-weight: 500;
       line-height: 1;
       min-height: 28px;
       padding: 0 0.5rem;
       cursor: pointer;
       flex-shrink: 0;
+      transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
 
       &:hover {
-        color: var(--aq-text);
-        background: var(--aq-surface-elevated);
+        color: var(--aq-accent-link, var(--aq-accent));
+        background: var(--aq-accent-muted);
+        border-color: var(--aq-accent-edge, var(--aq-accent));
       }
 
       &:focus-visible {
-        outline: 2px solid var(--aq-focus-ring);
+        outline: 1px solid var(--aq-focus-ring);
         outline-offset: 2px;
       }
 
@@ -379,6 +397,7 @@ export const StyledWrapper = styled.div`
       padding: 0;
       list-style: none;
       display: block;
+      border-left: 1px solid var(--aq-border);
       max-height: min(28rem, calc(100vh - 14rem));
       overflow-y: auto;
       overflow-x: hidden;
@@ -388,15 +407,15 @@ export const StyledWrapper = styled.div`
 
     li {
       min-width: 0;
-      margin: 0;
-      border-left: 1px solid var(--aq-border);
+      margin: 0 0 0 -1px;
+      border-left: 1px solid transparent;
       padding: 0 0 0 0.875rem;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
     li[data-active="true"] {
       border-left-color: var(--aq-accent-link, var(--aq-accent));
-      box-shadow: inset 2px 0 0 var(--aq-accent-link, var(--aq-accent));
+      box-shadow: inset 1px 0 0 var(--aq-accent-link, var(--aq-accent));
     }
 
     li[data-level="3"] a,
@@ -423,9 +442,9 @@ export const StyledWrapper = styled.div`
       min-height: ${control.lg}px;
       box-sizing: border-box;
       max-width: 100%;
-      padding: 0.5rem 0;
+      padding: 0.45rem 0;
       background: transparent;
-      color: var(--aq-text-secondary);
+      color: var(--aq-muted);
       font-size: 0.875rem;
       line-height: 1.4;
       cursor: pointer;
@@ -443,7 +462,7 @@ export const StyledWrapper = styled.div`
     ol a[data-active="true"],
     ol button[data-active="true"] {
       color: var(--aq-accent-link, var(--aq-accent));
-      font-weight: 700;
+      font-weight: 600;
     }
   }
 

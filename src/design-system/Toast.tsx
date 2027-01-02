@@ -7,7 +7,7 @@ import { type ReactNode } from "react"
 import { useLanguage } from "src/libs/language"
 import { focusVisibleRing } from "./focusRing"
 import { fixedBottomSafeArea, fixedHorizontalSafeArea } from "./safeArea"
-import { boxShadowColor, layoutBreakpoint, radius, semanticColors, space } from "./tokens"
+import { layoutBreakpoint, semanticColors, space } from "./tokens"
 
 export type ToastTone = "neutral" | "success" | "danger"
 
@@ -103,7 +103,14 @@ const toneColor = (tone: ToastTone, theme: Parameters<typeof semanticColors>[0])
   const colors = semanticColors(theme)
   if (tone === "success") return colors.dotSuccess
   if (tone === "danger") return colors.dotDanger
-  return colors.dotNeutral
+  return colors.dotAccent
+}
+
+const toneBorderColor = (tone: ToastTone, theme: Parameters<typeof semanticColors>[0]) => {
+  const colors = semanticColors(theme)
+  if (tone === "success") return colors.successBorder
+  if (tone === "danger") return colors.dangerBorder
+  return colors.border
 }
 
 const ToastViewport = styled.div<{ "data-tone": ToastTone; $zIndex: number }>`
@@ -116,11 +123,11 @@ const ToastViewport = styled.div<{ "data-tone": ToastTone; $zIndex: number }>`
   min-width: min(22rem, calc(100vw - 2rem));
   max-width: min(26rem, calc(100vw - 2rem));
   padding: ${space[4]}px;
-  border-radius: ${radius.lg}px;
-  border: 1px solid ${({ theme }) => semanticColors(theme).border};
+  border-radius: var(--aq-radius-sm);
+  border: 1px solid ${({ theme, "data-tone": tone }) => toneBorderColor(tone, theme)};
   background: ${({ theme }) => semanticColors(theme).surface};
   color: ${({ theme }) => semanticColors(theme).textPrimary};
-  box-shadow: 0 4px 12px ${boxShadowColor.cardFloating};
+  box-shadow: var(--aq-elev-2);
 
   .copy {
     display: flex;
@@ -166,6 +173,7 @@ const ToastViewport = styled.div<{ "data-tone": ToastTone; $zIndex: number }>`
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      border-radius: var(--aq-radius-xs);
     }
 
     @media (max-width: ${layoutBreakpoint.editorCompact}px), (pointer: coarse) {
@@ -186,18 +194,21 @@ const ToastViewport = styled.div<{ "data-tone": ToastTone; $zIndex: number }>`
 `
 
 const DismissButton = styled.button`
-  border: 0;
+  border: 1px solid transparent;
+  border-radius: var(--aq-radius-xs);
   background: transparent;
   color: ${({ theme }) => semanticColors(theme).textSecondary};
-  padding: 0;
+  padding: 0 0.5rem;
   min-width: 44px;
   min-height: 44px;
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
   ${focusVisibleRing}
 
   &:hover {
+    background: var(--aq-surface-subtle);
     color: ${({ theme }) => semanticColors(theme).textPrimary};
   }
 `

@@ -55,11 +55,11 @@ dialog.aq-mermaid-dialog::backdrop {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--aq-radius-sm, 12px);
   border: 1px solid var(--aq-border);
   background: var(--aq-surface);
   color: var(--aq-text);
-  box-shadow: 0 24px 64px ${boxShadowColor.modalStrong};
+  box-shadow: var(--aq-elev-2, 0 24px 64px ${boxShadowColor.modalStrong});
 }
 
 .aq-mermaid-dialog-fallback .aq-mermaid-dialog-panel {
@@ -100,10 +100,10 @@ dialog.aq-mermaid-dialog::backdrop {
   display: inline-flex;
   align-items: center;
   padding: 0.2rem 0.55rem;
-  border-radius: 999px;
-  border: 1px solid var(--aq-border);
-  background: var(--aq-surface);
-  color: var(--aq-text-secondary);
+  border-radius: var(--aq-radius-xs, 2.4px);
+  border: 1px solid var(--aq-accent-edge, var(--aq-border));
+  background: var(--aq-accent-muted);
+  color: var(--aq-accent-link);
   font-family: var(--aq-font-mono);
   font-size: 0.75rem;
   font-weight: 600;
@@ -116,7 +116,7 @@ dialog.aq-mermaid-dialog::backdrop {
   display: inline-flex;
   align-items: center;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: var(--aq-radius-xs, 2.4px);
   border: 1px solid var(--aq-border);
   background: var(--aq-surface);
   gap: 2px;
@@ -130,7 +130,7 @@ dialog.aq-mermaid-dialog::backdrop {
   min-height: 30px;
   padding: 0 0.62rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--aq-radius-xs, 2.4px);
   background: transparent;
   color: var(--aq-text-secondary);
   font-size: 0.75rem;
@@ -167,7 +167,7 @@ dialog.aq-mermaid-dialog::backdrop {
   min-width: 34px;
   min-height: 34px;
   padding: 0 0.6rem;
-  border-radius: 7px;
+  border-radius: var(--aq-radius-xs, 2.4px);
   border: 1px solid var(--aq-border);
   background: var(--aq-surface);
   color: var(--aq-text);
@@ -238,7 +238,7 @@ dialog.aq-mermaid-dialog::backdrop {
   padding: 1.75rem;
   background-color: var(--aq-surface);
   background-image: radial-gradient(
-    color-mix(in srgb, var(--aq-border-strong) 55%, transparent) 1px,
+    color-mix(in srgb, var(--aq-accent-edge, var(--aq-border-strong)) 55%, transparent) 1px,
     transparent 1px
   );
   background-size: 18px 18px;
@@ -259,16 +259,26 @@ dialog.aq-mermaid-dialog::backdrop {
   transform-origin: center center;
 }
 
-.aq-mermaid-modal-canvas > svg {
-  display: block;
+.aq-mermaid-modal-canvas > svg,
+.aq-mermaid-modal-canvas > svg foreignObject {
   overflow: visible;
-  background: transparent;
+  word-break: normal;
+  overflow-wrap: normal;
+  line-height: normal;
 }
 
-.aq-mermaid-modal-canvas > svg foreignObject,
+.aq-mermaid-modal-canvas > svg { display: block; background: transparent; }
+
 .aq-mermaid-modal-canvas > svg .nodeLabel,
-.aq-mermaid-modal-canvas > svg .edgeLabel {
+.aq-mermaid-modal-canvas > svg .edgeLabel,
+.aq-mermaid-modal-canvas > svg .cluster-label {
   overflow: visible;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.aq-mermaid-modal-canvas > svg foreignObject p {
+  margin: 0; font-size: inherit; line-height: inherit; white-space: inherit; text-wrap: inherit; word-break: normal; overflow-wrap: normal;
 }
 
 .aq-mermaid-zoom-hud {

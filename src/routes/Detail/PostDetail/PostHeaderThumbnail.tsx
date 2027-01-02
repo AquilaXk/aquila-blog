@@ -21,7 +21,7 @@ const StyledThumbnailBox = styled.div`
   overflow: hidden;
   position: relative;
   margin-top: 2rem;
-  border-radius: 0.375rem;
+  border-radius: var(--aq-radius-md, 16px);
   width: 100%;
   border: 1px solid var(--aq-border);
   background-color: var(--aq-surface);

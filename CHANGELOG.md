@@ -2,6 +2,22 @@
 
 All notable changes to `AquilaLog (aquila-blog)` are documented in this file.
 
+## [1.3.0] - 2027-01-03
+
+### Highlights
+
+FileFairy의 Alabaster-Lavender + Violet-Iris 디자인 패밀리룩과 색감을 `AquilaLog` 전 표면(블로그·본문 리더·Mermaid·마케팅·다운로드·OG/RSS)에 통합한 릴리즈다.
+
+### Design System & Chrome
+
+- **라이트 전용 패밀리룩 팔레트 통합**: `#FAF9FE` 캔버스, `#FFFFFF` 서피스, `#F4F2FB` 선큰, `#E7E3F4` 헤어라인, `#6A6386` 컨트롤 보더, `#18132A`/`#3D3756`/`#625C7C` 잉크, `#6644D6`/`#5433C2`/`#5937C7`/`#F3EFFF`/`#D6C9FC` 바이올렛-아이리스 액센트와 4단계 반경(`2.4px`/`12px`/`16px`/`20px`), 보라 확산 그림자(`elev-1`/`elev-2`)를 정본 토큰과 CSS 변수로 통일했다.
+- **크롬 · 웹폰트 · 아티팩트 동기화**: `64px` 프로스트 스티키 헤더(`blur(24px)`), 풀블리드 `#F4F2FB` 푸터, FOUC 부트스트랩 및 `<meta name="theme-color">`, `AquilaSans-latin.woff2`(Pretendard Variable 기반 SIL OFL 1.1 라틴 서브셋, JS 번들 0B 증가) 정적 preload, OG PNG·RSS XSL 팔레트를 일괄 갱신했다.
+
+### Blog Surfaces, Reader & Marketing
+
+- **블로그 · 리더 · Mermaid**: 피드, 태그 아카이브, 연재 시리즈, 소개, 에러, 포스트 상세와 TOC 레일, `#13121A` 바이올렛-옵시디언 코드 블록, WCAG 2.2 AA 인라인 색상을 패밀리룩에 맞췄다. Mermaid 테마를 `filefairy-light-v1`로 갱신해 35건 프리렌더 캐시를 재생성했고, 본문 `word-break: keep-all`/`text-wrap: pretty` 상속으로 생기던 Mermaid `<foreignObject>` 한글 라벨 줄바꿈 겹침과 `/series` 빈 상태 버튼 스타일 누락을 수정했다.
+- **마케팅 · 독립 표면**: `marketingPalette.ts`와 `/projects`, `/company`, `/download`, `/easysubway`의 AST 격리를 유지하면서 동일 패밀리룩과 색감을 적용했다.
+
 ## [1.2.0] - 2026-12-29
 
 ### Highlights
@@ -39,5 +55,6 @@ Notion 데이터베이스와 전용 `프로필` 페이지를 단일 CMS 소스�
 - **자체 분할 BM25 역색인 및 한글 초성 검색**: `public/search-chunks/inverted-index.json`과 한글 초성·자모 검색으로 즉시 검색을 지원한다.
 - **SEO·피드·아카이브·품질 게이트**: 빌드 타임 정적 `1200x630` OG PNG, 정적 태그 아카이브(`/tags`, `/tags/[tag]`) 및 태그별 RSS, `unified` 기반 `rss.xml`·`feed.json`·`llms.txt`·글별 원문 `.md`, 정적 내보내기 무결성 검증(`yarn check:export-integrity`), 번들 예산·디자인 색상·리팩터 경계·보안 스캔 CI 게이트를 포함한다.
 
+[1.3.0]: https://github.com/AquilaXk/aquila-blog/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/AquilaXk/aquila-blog/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/AquilaXk/aquila-blog/releases/tag/v1.1.0
